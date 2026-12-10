@@ -1,0 +1,43 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}${{ matrix.spatie && format(' / spatie {0}', matrix.spatie) || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Filament 5 only. Never PHP 8.2 with Laravel 13. PHP 8.2 can only install spatie/laravel-permission 6,
+          # every other row resolves 8, and the last row is the only one on 7.
+          - { php: '8.2', laravel: '^12.0', testbench: '^10.0' }
+          - { php: '8.3', laravel: '^12.0', testbench: '^10.0' }
+          - { php: '8.4', laravel: '^12.0', testbench: '^10.0' }
+          - { php: '8.3', laravel: '^13.0', testbench: '^11.0' }
+          - { php: '8.4', laravel: '^13.0', testbench: '^11.0' }
+          - { php: '8.3', laravel: '^12.0', testbench: '^10.0', spatie: '^7.0' }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - name: Install dependencies
+        run: |
+          composer update --no-interaction --no-progress --prefer-dist \
+            --with "illuminate/contracts:${{ matrix.laravel }}" \
+            --with "orchestra/testbench:${{ matrix.testbench }}" \
+            --with "spatie/laravel-permission:${{ matrix.spatie || '^6.12|^7.0|^8.0' }}"
+          composer show | grep -E '^(filament/filament|livewire/livewire|laravel/framework|spatie/laravel-permission) '
+
+      - name: Run tests
+        run: vendor/bin/pest

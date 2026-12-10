@@ -54,7 +54,7 @@ jobs:
       # matching versions, so a floor can rot unnoticed — standaloneRecords()
       # needed Filament 4.12 while the constraint still said ^4.0 (mirror PR #1).
       matrix:
-        package: [fin-avatar, fin-codex, fin-mail, fin-modal-table-select, fin-sentinel, fin-support, lin-codex]
+        package: [fin-avatar, fin-codex, fin-mail, fin-modal-table-select, fin-protector, fin-sentinel, fin-support, lin-codex]
     steps:
       - uses: actions/checkout@v4
 
@@ -73,7 +73,7 @@ jobs:
         run: |
           composer config audit.block-insecure false
           composer update --no-interaction --prefer-dist --prefer-lowest --prefer-stable --no-progress
-          composer show | grep -E '^(filament/filament|livewire/livewire|laravel/framework) '
+          composer show | grep -E '^(filament/filament|livewire/livewire|laravel/framework|spatie/laravel-permission) '
 
       - name: Run tests
         working-directory: packages/${{ matrix.package }}
@@ -200,6 +200,46 @@ jobs:
             --with "illuminate/contracts:${{ matrix.laravel }}" \
             --with "orchestra/testbench:${{ matrix.testbench }}"
           composer show | grep -E '^(filament/filament|livewire/livewire|laravel/framework) '
+
+      - name: Run tests
+        working-directory: packages/${{ matrix.package }}
+        run: vendor/bin/pest
+
+  fin-protector:
+    name: ${{ matrix.package }} | PHP ${{ matrix.php }} / Filament ^5 / Laravel ${{ matrix.laravel }}${{ matrix.spatie && format(' / spatie {0}', matrix.spatie) || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # fin-protector only: Filament 5 on Laravel 12 and 13, so it stays out of the shared filament job, which also runs Filament ^4.
+      # The Filament floor is ^5.12.1 on purpose: the first Filament 5 release with no known advisory, and the one that fixes the
+      # mounted-action authorization bypass. An access-control package should not declare support for anything older.
+      # Never PHP 8.2 with Laravel 13. PHP 8.2 can only install spatie/laravel-permission 6, every other row resolves 8,
+      # and the last row is the only one on 7.
+      matrix:
+        include:
+          - { package: fin-protector, php: '8.2', laravel: '^12.0', testbench: '^10.0' }
+          - { package: fin-protector, php: '8.3', laravel: '^12.0', testbench: '^10.0' }
+          - { package: fin-protector, php: '8.4', laravel: '^12.0', testbench: '^10.0' }
+          - { package: fin-protector, php: '8.3', laravel: '^13.0', testbench: '^11.0' }
+          - { package: fin-protector, php: '8.4', laravel: '^13.0', testbench: '^11.0' }
+          - { package: fin-protector, php: '8.3', laravel: '^12.0', testbench: '^10.0', spatie: '^7.0' }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - name: Install dependencies
+        working-directory: packages/${{ matrix.package }}
+        run: |
+          composer update --no-interaction --no-progress --prefer-dist \
+            --with "illuminate/contracts:${{ matrix.laravel }}" \
+            --with "orchestra/testbench:${{ matrix.testbench }}" \
+            --with "spatie/laravel-permission:${{ matrix.spatie || '^6.12|^7.0|^8.0' }}"
+          composer show | grep -E '^(filament/filament|livewire/livewire|laravel/framework|spatie/laravel-permission) '
 
       - name: Run tests
         working-directory: packages/${{ matrix.package }}

@@ -1,0 +1,68 @@
+{
+    "name": "finity-labs/fin-protector",
+    "description": "Roles and permissions for Filament, declared on the resource, with a grouped role editor and plain generated policies",
+    "keywords": [
+        "laravel",
+        "filament",
+        "roles",
+        "permissions",
+        "access-control"
+    ],
+    "homepage": "https://github.com/finity-labs/fin-protector",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Finity Labs",
+            "email": "filament.infinity@gmail.com",
+            "role": "Developer"
+        }
+    ],
+    "type": "library",
+    "require": {
+        "php": "^8.2",
+        "filament/filament": "^5.12.1",
+        "illuminate/contracts": "^12.0|^13.0",
+        "spatie/laravel-package-tools": "^1.92",
+        "spatie/laravel-permission": "^6.12|^7.0|^8.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.0",
+        "orchestra/testbench": "^10.0|^11.0",
+        "pestphp/pest": "^3.7|^4.0",
+        "pestphp/pest-plugin-laravel": "^3.1|^4.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "FinityLabs\\FinProtector\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FinityLabs\\FinProtector\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "vendor/bin/pest",
+        "analyse": "vendor/bin/phpstan analyse",
+        "format": "vendor/bin/pint"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.1.x-dev"
+        },
+        "laravel": {
+            "providers": [
+                "FinityLabs\\FinProtector\\FinProtectorServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
