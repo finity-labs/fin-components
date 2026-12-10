@@ -11,7 +11,8 @@ use FinityLabs\FinProtector\Enums\FindingType;
 
 /**
  * Applies the layers in order. Each layer acts on what the one before left:
- * only, then except, then add. Nothing here touches the framework.
+ * only, then except, then add. An exact key is taken per ability from the
+ * last layer that gives one. Nothing here touches the framework.
  */
 final class AbilityResolver
 {
@@ -20,12 +21,14 @@ final class AbilityResolver
      * @param  list<string>  $base  what convention gives
      * @param  array<string, Declaration>  $layers  keyed by the layer's name, in order: class, config
      *
-     * @return array{abilities: list<string>, labels: array<string, string>, findings: list<Finding>}
+     * @return array{abilities: list<string>, labels: array<string, string>, keys: array<string, string>, findings: list<Finding>}
      */
     public function resolve(EntityType $type, string $class, array $base, array $layers): array
     {
         $abilities = array_values(array_unique($base));
         $labels = [];
+        $keys = [];
+        $keyLayers = [];
         $findings = [];
 
         foreach ($layers as $layer => $declaration) {
@@ -58,8 +61,21 @@ final class AbilityResolver
                     $labels[$ability] = $label;
                 }
             }
+
+            // An exact key: per ability, the later layer wins.
+            foreach ($declaration->keys ?? [] as $ability => $key) {
+                $keys[$ability] = $key;
+                $keyLayers[$ability] = $layer;
+            }
         }
 
-        return ['abilities' => $abilities, 'labels' => array_intersect_key($labels, array_flip($abilities)), 'findings' => $findings];
+        // Checked against what the class ends up with, so a key for an ability a later layer adds still counts.
+        foreach (array_diff(array_keys($keys), $abilities) as $unknown) {
+            $findings[] = new Finding(FindingType::UnknownAbility, $class, ['layer' => $keyLayers[$unknown], 'field' => 'keys', 'ability' => $unknown]);
+        }
+
+        $offered = array_flip($abilities);
+
+        return ['abilities' => $abilities, 'labels' => array_intersect_key($labels, $offered), 'keys' => array_intersect_key($keys, $offered), 'findings' => $findings];
     }
 }

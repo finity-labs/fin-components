@@ -29,8 +29,9 @@ it('reads the custom permissions a plugin declares, with the panel it is on', fu
             description: 'Deletes every file',
             panels: ['admin'],
             plugin: 'acme',
+            plugins: ['acme'],
         ),
-        'acme.export' => new CustomPermission(key: 'acme.export', label: 'Export media', panels: ['admin'], plugin: 'acme'),
+        'acme.export' => new CustomPermission(key: 'acme.export', label: 'Export media', panels: ['admin'], plugin: 'acme', plugins: ['acme']),
     ])
         ->and(array_keys($result->customPermissions))->toBe(['acme.purge', 'acme.export']);
 });
@@ -48,8 +49,8 @@ it('stores a key exactly as the plugin writes it', function (): void {
 
     $custom = finProtectorDiscover()->customPermissions;
 
-    expect($custom['Reports:export-all.v2'])->toEqual(new CustomPermission(key: 'Reports:export-all.v2', label: 'Export every report', panels: ['staff'], plugin: 'odd-keys'))
-        ->and($custom['plain'])->toEqual(new CustomPermission(key: 'plain', panels: ['staff'], plugin: 'odd-keys'));
+    expect($custom['Reports:export-all.v2'])->toEqual(new CustomPermission(key: 'Reports:export-all.v2', label: 'Export every report', panels: ['staff'], plugin: 'odd-keys', plugins: ['odd-keys']))
+        ->and($custom['plain'])->toEqual(new CustomPermission(key: 'plain', panels: ['staff'], plugin: 'odd-keys', plugins: ['odd-keys']));
 });
 
 it('reads the host\'s own custom permissions from the config, by key as written', function (): void {
@@ -84,6 +85,7 @@ it('lets the host\'s text replace the plugin\'s, field by field', function (): v
         description: 'Deletes every file',
         panels: ['admin'],
         plugin: 'acme',
+        plugins: ['acme'],
     ));
 });
 
@@ -108,6 +110,15 @@ it('carries every panel a plugin offers a key on', function (): void {
         ->and($custom['acme.export']->panels)->toBe(['admin']);
 });
 
+it('names a plugin once for a key it offers on two panels', function (): void {
+    Filament::getPanel('staff')->plugins([AcmePlugin::make()->export(false)]);
+
+    $custom = finProtectorDiscover()->customPermissions;
+
+    expect($custom['acme.purge']->plugins)->toBe(['acme'])
+        ->and($custom['acme.purge']->panels)->toBe(['admin', 'staff']);
+});
+
 it('keeps the first text given for each field when two plugins offer one key, and adds the panel', function (): void {
     Filament::getPanel('staff')->plugins([
         new CallbackPlugin('second', fn (): array => [
@@ -125,6 +136,7 @@ it('keeps the first text given for each field when two plugins offer one key, an
         description: 'Deletes every file',
         panels: ['admin', 'staff'],
         plugin: 'acme',
+        plugins: ['acme', 'second'],
     ))
         ->and($custom['acme.export'])->toEqual(new CustomPermission(
             key: 'acme.export',
@@ -132,6 +144,7 @@ it('keeps the first text given for each field when two plugins offer one key, an
             group: 'Second group',
             panels: ['admin', 'staff'],
             plugin: 'acme',
+            plugins: ['acme', 'second'],
         ));
 });
 
@@ -166,7 +179,7 @@ it('skips and records one bad entry and keeps the good ones next to it', functio
 
     $result = finProtectorDiscover();
 
-    expect($result->customPermissions['good.key'])->toEqual(new CustomPermission(key: 'good.key', label: 'Good', panels: ['staff'], plugin: 'mixed-entries'))
+    expect($result->customPermissions['good.key'])->toEqual(new CustomPermission(key: 'good.key', label: 'Good', panels: ['staff'], plugin: 'mixed-entries', plugins: ['mixed-entries']))
         ->and($result->customPermissions)->not->toHaveKey('list.one')
         ->and($result->customPermissions)->not->toHaveKey('bad.fields')
         ->and(finProtectorFindings($result, 'mixed-entries'))->toBe([
@@ -199,7 +212,7 @@ it('records a text of a custom permission that is not a string, a plugin\'s and 
 
     $result = finProtectorDiscover();
 
-    expect($result->customPermissions['odd.key'])->toEqual(new CustomPermission(key: 'odd.key', group: 'Odd', panels: ['staff'], plugin: 'odd-text'))
+    expect($result->customPermissions['odd.key'])->toEqual(new CustomPermission(key: 'odd.key', group: 'Odd', panels: ['staff'], plugin: 'odd-text', plugins: ['odd-text']))
         ->and($result->customPermissions['impersonate-users'])->toEqual(new CustomPermission(key: 'impersonate-users', description: 'Sign in as someone else'))
         ->and(finProtectorFindings($result, 'odd.key'))->toBe([
             [FindingType::InvalidValue, ['layer' => 'plugin', 'plugin' => 'odd-text', 'field' => 'label', 'expected' => 'string'], 'staff'],
@@ -217,7 +230,7 @@ it('records a field of a custom permission that this version does not know', fun
 
     $result = finProtectorDiscover();
 
-    expect($result->customPermissions['newer.key'])->toEqual(new CustomPermission(key: 'newer.key', label: 'Newer', panels: ['staff'], plugin: 'newer'))
+    expect($result->customPermissions['newer.key'])->toEqual(new CustomPermission(key: 'newer.key', label: 'Newer', panels: ['staff'], plugin: 'newer', plugins: ['newer']))
         ->and($result->customPermissions['impersonate-users'])->toEqual(new CustomPermission(key: 'impersonate-users'))
         ->and(finProtectorFindings($result, 'newer.key'))->toBe([
             [FindingType::UnknownArgument, ['layer' => 'plugin', 'plugin' => 'newer', 'argument' => 'icon'], 'staff'],

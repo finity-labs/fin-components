@@ -11,8 +11,8 @@ use FinityLabs\FinProtector\Enums\EntityType;
  * convention, the class and the config. Build it with named arguments only,
  * so a property can be added at the end without touching a caller.
  *
- * group, label, description and key are carried as written. Nothing here
- * resolves or translates them.
+ * group, label, description, key and keys are carried as written. Nothing
+ * here resolves or translates them.
  */
 final class Entity
 {
@@ -25,6 +25,9 @@ final class Entity
      * @param  bool  $registeredPlainly  false when the class is on the panel only as a configuration
      * @param  bool  $declaredOnClass  the class carries the attribute or a permission method
      * @param  bool  $namedInConfig  the host names the class under overrides
+     * @param  array<string, string>  $keys  ability => exact key, stored as written; an ability not named here gets a built key
+     * @param  string|null  $package  the Composer name, without the vendor part, of the package the class lives in; null for the app's own
+     * @param  list<class-string>  $resources  widgets only: the resources of this panel that show it
      */
     public function __construct(
         public readonly EntityType $type,
@@ -42,5 +45,18 @@ final class Entity
         public readonly ?string $label = null,
         public readonly ?string $description = null,
         public readonly ?string $key = null,
+        public readonly array $keys = [],
+        public readonly ?string $package = null,
+        public readonly array $resources = [],
     ) {}
+
+    /**
+     * A copy with the named properties replaced: with(abilities: [...],
+     * keys: [...]). This is how a discovery class that wraps the package's
+     * own changes an entry.
+     */
+    public function with(mixed ...$changes): self
+    {
+        return new self(...[...get_object_vars($this), ...$changes]);
+    }
 }

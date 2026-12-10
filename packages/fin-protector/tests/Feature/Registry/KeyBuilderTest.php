@@ -1,0 +1,180 @@
+<?php
+
+declare(strict_types=1);
+
+use Acme\Audit\Pages\Reports\ActivityReport;
+use Acme\Audit\Pages\Timeline;
+use Acme\Audit\Resources\Entries\EntryResource;
+use Acme\Audit\Resources\Entries\UserResource;
+use Acme\Audit\Widgets\EntryCount;
+use Filament\Facades\Filament;
+use FinityLabs\FinProtector\Contracts\BuildsPermissionKeys;
+use FinityLabs\FinProtector\Data\Entity;
+use FinityLabs\FinProtector\Enums\EntityType;
+use FinityLabs\FinProtector\Registry\KeyBuilder;
+use FinityLabs\FinProtector\Tests\Fixtures\Declarations\MissingModel;
+use FinityLabs\FinProtector\Tests\Fixtures\Keys\PinnedRoleResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Pages\Reports\SalesReport;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Orders\OrderResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\Widgets\PostStats;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Roles\RoleResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Shop\OrderItems\OrderItemResource;
+
+/**
+ * The classes the key rules are shown on, put on the staff panel.
+ */
+function finProtectorKeyClasses(): void
+{
+    Filament::getPanel('staff')
+        ->resources([OrderItemResource::class, EntryResource::class, UserResource::class, RoleResource::class, PinnedRoleResource::class])
+        ->pages([SalesReport::class, Timeline::class]);
+
+    config()->set('fin-protector.overrides', [Timeline::class => []]);
+}
+
+/**
+ * The key the package's own builder gives one ability of a class on the
+ * staff panel.
+ */
+function finProtectorBuiltKey(string $class, string $ability): string
+{
+    return app(KeyBuilder::class)->key(finProtectorEntity(finProtectorDiscover(), $class, 'staff'), $ability);
+}
+
+it('builds a resource\'s key from its model: folders, the model, the ability', function (): void {
+    finProtectorKeyClasses();
+
+    $keys = array_map(fn (string $ability): string => finProtectorBuiltKey(OrderItemResource::class, $ability), ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny']);
+
+    expect($keys)->toBe(['shop.order-item.viewAny', 'shop.order-item.view', 'shop.order-item.create', 'shop.order-item.update', 'shop.order-item.delete', 'shop.order-item.deleteAny'])
+        ->and(finProtectorBuiltKey(OrderResource::class, 'update'))->toBe('order.update');
+});
+
+it('builds a page\'s and a widget\'s key from its folders and class', function (): void {
+    finProtectorKeyClasses();
+
+    expect(finProtectorBuiltKey(SalesReport::class, 'view'))->toBe('reports.sales-report.view')
+        ->and(finProtectorBuiltKey(PostStats::class, 'view'))->toBe('post-stats.view');
+});
+
+it('prefixes a key with the package of the model, and a page\'s or widget\'s with the package of its class', function (): void {
+    finProtectorKeyClasses();
+
+    expect(finProtectorBuiltKey(EntryResource::class, 'viewAny'))->toBe('audit.entry.viewAny')
+        ->and(finProtectorBuiltKey(UserResource::class, 'viewAny'))->toBe('fixtures.user.viewAny')
+        ->and(finProtectorBuiltKey(RoleResource::class, 'viewAny'))->toBe('laravel-permission.role.viewAny')
+        ->and(finProtectorBuiltKey(Timeline::class, 'view'))->toBe('audit.timeline.view')
+        ->and(finProtectorBuiltKey(EntryCount::class, 'view'))->toBe('audit.entry-count.view');
+});
+
+it('puts a pinned base where prefix, folders and model would go, as written', function (): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.overrides', [OrderItemResource::class => ['key' => 'Warehouse.Lines']]);
+
+    expect(finProtectorBuiltKey(PinnedRoleResource::class, 'viewAny'))->toBe('role.viewAny')
+        ->and(finProtectorBuiltKey(OrderItemResource::class, 'update'))->toBe('Warehouse.Lines.update');
+});
+
+it('builds the key of a resource whose model was not found from the resource\'s own class', function (): void {
+    Filament::getPanel('staff')->resources([MissingModel::class]);
+
+    expect(finProtectorBuiltKey(MissingModel::class, 'viewAny'))->toBe('fixtures.declarations.missing-model.viewAny');
+});
+
+it('takes the folders of a resource whose model was not found from below Resources, not from the root', function (): void {
+    // The entry discovery gives such a resource: its class, and no model.
+    $entity = new Entity(type: EntityType::Resource, class: OrderItemResource::class, panel: 'staff', abilities: ['viewAny']);
+
+    expect(app(KeyBuilder::class)->key($entity, 'viewAny'))->toBe('shop.order-items.order-item-resource.viewAny');
+});
+
+it('counts a model\'s folders from the last Models folder when its namespace has two', function (): void {
+    $entity = new Entity(type: EntityType::Resource, class: 'Northwind\\Filament\\Resources\\InvoiceResource', panel: 'staff', abilities: ['viewAny'], model: 'Northwind\\Models\\Legacy\\Models\\Billing\\Invoice');
+
+    expect(app(KeyBuilder::class)->key($entity, 'viewAny'))->toBe('billing.invoice.viewAny');
+});
+
+it('gives a class under no root that Composer knows no folders', function (): void {
+    $entity = new Entity(type: EntityType::Page, class: 'Legacy\\Admin\\Screens\\AuditTrail', panel: 'staff', abilities: ['view']);
+
+    expect(app(KeyBuilder::class)->key($entity, 'view'))->toBe('audit-trail.view');
+});
+
+it('changes the case of folders and names, and never of the ability', function (string $case, string $orderItem, string $page, string $vendor): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.keys.case', $case);
+
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe($orderItem)
+        ->and(finProtectorBuiltKey(SalesReport::class, 'view'))->toBe($page)
+        ->and(finProtectorBuiltKey(RoleResource::class, 'deleteAny'))->toBe($vendor)
+        ->and(finProtectorBuiltKey(PinnedRoleResource::class, 'deleteAny'))->toBe('role.deleteAny');
+})->with([
+    'kebab' => ['kebab', 'shop.order-item.viewAny', 'reports.sales-report.view', 'laravel-permission.role.deleteAny'],
+    'snake' => ['snake', 'shop.order_item.viewAny', 'reports.sales_report.view', 'laravel_permission.role.deleteAny'],
+    'camel' => ['camel', 'shop.orderItem.viewAny', 'reports.salesReport.view', 'laravelPermission.role.deleteAny'],
+    'pascal' => ['pascal', 'Shop.OrderItem.viewAny', 'Reports.SalesReport.view', 'LaravelPermission.Role.deleteAny'],
+]);
+
+it('builds from the template, and drops the separator of a part that is empty', function (string $format, string $case, string $orderItem, string $order, string $pinned): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.keys', ['format' => $format, 'case' => $case]);
+
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe($orderItem)
+        ->and(finProtectorBuiltKey(OrderResource::class, 'viewAny'))->toBe($order)
+        ->and(finProtectorBuiltKey(PinnedRoleResource::class, 'viewAny'))->toBe($pinned)
+        ->and(app(KeyBuilder::class)->problems())->toBe([]);
+})->with([
+    'the default' => ['{folders}.{model}.{ability}', 'kebab', 'shop.order-item.viewAny', 'order.viewAny', 'role.viewAny'],
+    'ability first' => ['{ability}:{model}', 'pascal', 'viewAny:OrderItem', 'viewAny:Order', 'viewAny:role'],
+    'folders last' => ['{model}.{ability}@{folders}', 'kebab', 'order-item.viewAny@shop', 'order.viewAny', 'role.viewAny'],
+    'text around it' => ['can:{folders}/{model}/{ability}', 'snake', 'can:shop/order_item/viewAny', 'can:order/viewAny', 'can:role/viewAny'],
+]);
+
+it('joins folders with a dot, whatever the template puts around them', function (): void {
+    Filament::getPanel('staff')->resources([MissingModel::class]);
+    config()->set('fin-protector.keys', ['format' => '{folders}/{model}/{ability}']);
+
+    expect(finProtectorBuiltKey(MissingModel::class, 'viewAny'))->toBe('fixtures.declarations/missing-model/viewAny');
+});
+
+it('puts the package\'s prefix first among the folders, so a template without folders has neither', function (): void {
+    Filament::getPanel('staff')->resources([EntryResource::class]);
+    config()->set('fin-protector.keys', ['format' => '{model}:{ability}']);
+
+    expect(finProtectorBuiltKey(EntryResource::class, 'view'))->toBe('entry:view');
+});
+
+it('leads the folders with the package\'s prefix when a package\'s class sits in a sub-folder', function (): void {
+    Filament::getPanel('staff')->pages([ActivityReport::class]);
+    config()->set('fin-protector.overrides', [ActivityReport::class => []]);
+
+    expect(finProtectorBuiltKey(ActivityReport::class, 'view'))->toBe('audit.reports.activity-report.view');
+});
+
+it('says what is wrong with a template or a case that cannot work, and builds with the default', function (mixed $keys, array $fields): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.keys', $keys);
+
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe('shop.order-item.viewAny')
+        ->and(array_column(app(KeyBuilder::class)->problems(), 0))->toBe($fields);
+})->with([
+    'no ability' => [['format' => '{folders}.{model}'], ['keys.format']],
+    'no model' => [['format' => '{folders}.{ability}'], ['keys.format']],
+    'an unknown placeholder' => [['format' => '{folder}.{model}.{ability}'], ['keys.format']],
+    'not a string' => [['format' => ['{model}.{ability}'], 'case' => 'SCREAMING'], ['keys.format', 'keys.case']],
+    'a host file that sets only the case, wrongly' => [['case' => 'Kebab'], ['keys.case']],
+    'the whole block replaced by a string' => ['{model}.{ability}', ['keys']],
+]);
+
+it('reads each of the two settings by itself, so a host file may set only one', function (): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.keys', ['case' => 'snake']);
+
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe('shop.order_item.viewAny')
+        ->and(app(KeyBuilder::class)->problems())->toBe([]);
+});
+
+it('is a final class behind the contract a host\'s builder implements', function (): void {
+    expect(app(KeyBuilder::class))->toBeInstanceOf(BuildsPermissionKeys::class)
+        ->and((new ReflectionClass(KeyBuilder::class))->isFinal())->toBeTrue();
+});

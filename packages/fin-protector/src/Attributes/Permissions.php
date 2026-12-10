@@ -21,6 +21,7 @@ final class Permissions
      * @param  array<int|string, string>  $add  abilities to add, as 'ability' or 'ability' => 'Label'
      * @param  list<string>  $only  keep only these of the abilities the class has
      * @param  list<string>  $except  drop these
+     * @param  array<string, string>  $keys  an exact key for single abilities, as 'ability' => 'key', stored as written
      */
     public function __construct(
         public array $add = [],
@@ -30,5 +31,6 @@ final class Permissions
         public ?string $label = null,
         public ?string $description = null,
         public ?string $key = null,
+        public array $keys = [],
     ) {}
 }

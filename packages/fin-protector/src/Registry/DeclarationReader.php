@@ -24,9 +24,9 @@ use Throwable;
 final class DeclarationReader
 {
     /** The attribute's arguments in constructor order, which is also the order positional arguments map to. */
-    private const FIELDS = ['add', 'only', 'except', 'group', 'label', 'description', 'key'];
+    private const FIELDS = ['add', 'only', 'except', 'group', 'label', 'description', 'key', 'keys'];
 
-    private const LISTS = ['add', 'only', 'except'];
+    private const LISTS = ['add', 'only', 'except', 'keys'];
 
     /** @var list<Finding> */
     private array $findings = [];
@@ -39,6 +39,19 @@ final class DeclarationReader
     public function fromClass(string $class): array
     {
         $this->findings = [];
+
+        // Asked first, so that a name that does not load is recorded here and not thrown from reflection.
+        try {
+            $loads = class_exists($class);
+            $message = 'Class "'.$class.'" not found';
+        } catch (Throwable $exception) {
+            $loads = false;
+            $message = $exception->getMessage();
+        }
+
+        if (! $loads) {
+            return [new Declaration, [new Finding(FindingType::ClassFailed, $class, ['method' => null, 'message' => $message])]];
+        }
 
         [$hasAttribute, $fields] = $this->readAttribute($class);
         $hasMethod = false;
@@ -192,6 +205,7 @@ final class DeclarationReader
             $clean[$name] = match ($name) {
                 'add' => $this->abilityLabels($class, $value, $layer),
                 'only', 'except' => $this->abilityNames($class, $name, $value, $layer),
+                'keys' => $this->exactKeys($class, $value, $layer),
                 default => $value,
             };
         }
@@ -246,5 +260,30 @@ final class DeclarationReader
         }
 
         return $abilities;
+    }
+
+    /**
+     * keys: ['view' => 'view-audit-log']. An entry that is not ability =>
+     * key is recorded and left out.
+     *
+     * @param  array<int|string, mixed>  $value
+     *
+     * @return array<string, string>
+     */
+    private function exactKeys(string $class, array $value, string $layer): array
+    {
+        $keys = [];
+
+        foreach ($value as $ability => $key) {
+            if (! is_string($ability) || $ability === '' || ! is_string($key) || $key === '') {
+                $this->findings[] = new Finding(FindingType::InvalidValue, $class, ['layer' => $layer, 'field' => 'keys', 'expected' => 'ability => key']);
+
+                continue;
+            }
+
+            $keys[$ability] = $key;
+        }
+
+        return $keys;
     }
 }

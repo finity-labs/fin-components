@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FinityLabs\FinProtector\Enums;
 
 /**
- * The mistakes discovery can record. Never stored, so string-backed.
+ * The mistakes discovery and the registry can record. Never stored, so string-backed.
  */
 enum FindingType: string
 {
@@ -22,4 +22,6 @@ enum FindingType: string
     case ClassFailed = 'class-failed';
     case PluginFailed = 'plugin-failed';
     case UnmatchedConfigEntry = 'unmatched-config-entry';
+    case UnsafeKey = 'unsafe-key';
+    case ResolverFailed = 'resolver-failed';
 }

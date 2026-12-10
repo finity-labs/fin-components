@@ -8,6 +8,7 @@ use Filament\Facades\Filament;
 use Filament\Panel;
 use Filament\Resources\Pages\Page as ResourcePage;
 use Filament\Widgets\WidgetConfiguration;
+use FinityLabs\FinProtector\Contracts\DiscoversPermissions;
 use FinityLabs\FinProtector\Data\CustomPermission;
 use FinityLabs\FinProtector\Data\DiscoveryResult;
 use FinityLabs\FinProtector\Data\Entity;
@@ -17,6 +18,7 @@ use FinityLabs\FinProtector\Enums\FindingType;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use ReflectionMethod;
 use Throwable;
+use TypeError;
 
 /**
  * Walks every panel and returns what has permissions: each class with the
@@ -24,7 +26,7 @@ use Throwable;
  * the custom permissions of the plugins and the host. Builds on every call
  * and keeps nothing between calls.
  */
-final class PanelDiscovery
+final class PanelDiscovery implements DiscoversPermissions
 {
     private const SOFT_DELETE_ABILITIES = ['restore', 'restoreAny', 'forceDelete', 'forceDeleteAny'];
 
@@ -52,6 +54,8 @@ final class PanelDiscovery
     public function __construct(
         private readonly DeclarationReader $reader,
         private readonly AbilityResolver $resolver,
+        private readonly PanelContext $context,
+        private readonly PackageLocator $packages,
     ) {}
 
     public function discover(): DiscoveryResult
@@ -60,39 +64,13 @@ final class PanelDiscovery
         $this->readConfig();
 
         foreach (Filament::getPanels() as $panel) {
-            $this->within($panel, fn () => $this->readPanel($panel));
+            $this->context->within($panel, fn () => $this->readPanel($panel));
         }
 
         $this->readConfiguredCustomPermissions();
         $this->reportUnmatchedConfigEntries();
 
         return new DiscoveryResult($this->entities, $this->custom, $this->findings);
-    }
-
-    /**
-     * Statics of a class may read its plugin or its configuration, so the
-     * panel being read is the current one, with no configuration key, and
-     * whatever was current comes back afterwards. The panel is never booted
-     * here: Filament boots one panel per request, and it has to be the
-     * request's own.
-     */
-    private function within(Panel $panel, callable $callback): void
-    {
-        $previousPanel = Filament::getCurrentPanel();
-        $previousResourceKey = Filament::getCurrentResourceConfigurationKey();
-        $previousPageKey = Filament::getCurrentPageConfigurationKey();
-
-        Filament::setCurrentPanel($panel);
-        Filament::setCurrentResourceConfigurationKey(null);
-        Filament::setCurrentPageConfigurationKey(null);
-
-        try {
-            $callback();
-        } finally {
-            Filament::setCurrentPanel($previousPanel);
-            Filament::setCurrentResourceConfigurationKey($previousResourceKey);
-            Filament::setCurrentPageConfigurationKey($previousPageKey);
-        }
     }
 
     private function readPanel(Panel $panel): void
@@ -114,7 +92,7 @@ final class PanelDiscovery
         }
 
         foreach ($resources as $class => $registration) {
-            if ($this->isExcluded($class)) {
+            if ($this->isExcluded($class) || ! $this->loads($class, $id)) {
                 continue;
             }
 
@@ -128,7 +106,7 @@ final class PanelDiscovery
 
             $this->guard($class, $id, 'getWidgets', function () use ($class, &$resourceWidgets): void {
                 foreach ($class::getWidgets() as $widget) {
-                    $resourceWidgets[] = $widget instanceof WidgetConfiguration ? $widget->widget : $widget;
+                    $resourceWidgets[] = [$widget instanceof WidgetConfiguration ? $widget->widget : $widget, $class];
                 }
             });
         }
@@ -150,7 +128,7 @@ final class PanelDiscovery
         }
 
         foreach ($pages as $class => $registration) {
-            if ($this->isExcluded($class)) {
+            if ($this->isExcluded($class) || ! $this->loads($class, $id)) {
                 continue;
             }
 
@@ -170,33 +148,58 @@ final class PanelDiscovery
             });
         }
 
-        // Widgets: the panel's list, unwrapped, and each resource's.
+        // Widgets: the panel's list, unwrapped, and each resource's. Filament sorts the panel's list by asking every widget on it, so one that fails costs the whole list and nothing else.
         $widgets = [];
 
-        foreach ($panel->getWidgets() as $widget) {
-            $widgets[$widget instanceof WidgetConfiguration ? $widget->widget : $widget] = true;
+        $this->guard($id, $id, 'getWidgets', function () use ($panel, &$widgets): void {
+            foreach ($panel->getWidgets() as $widget) {
+                $widgets[$widget instanceof WidgetConfiguration ? $widget->widget : $widget] = ['plain' => true, 'keys' => [], 'resources' => []];
+            }
+        });
+
+        foreach ($resourceWidgets as [$class, $resource]) {
+            $widgets[$class] ??= ['plain' => false, 'keys' => [], 'resources' => []];
+            $widgets[$class]['resources'][] = $resource;
         }
 
-        foreach ($resourceWidgets as $class) {
-            $widgets[$class] = true;
-        }
-
-        foreach (array_keys($widgets) as $class) {
-            if ($this->isExcluded($class)) {
+        foreach ($widgets as $class => $registration) {
+            if ($this->isExcluded($class) || ! $this->loads($class, $id)) {
                 continue;
             }
 
-            $this->guard($class, $id, null, function () use ($class, $id): void {
+            $this->guard($class, $id, null, function () use ($class, $id, $registration): void {
                 if ($this->asks($class)) {
-                    $this->addEntity(EntityType::Widget, $class, $id, ['plain' => true, 'keys' => []]);
+                    $this->addEntity(EntityType::Widget, $class, $id, $registration);
                 }
             });
         }
 
-        // Plugins are read while their panel is still the current one.
+        // Each plugin is read with its panel current, whatever the one before it left behind.
         foreach ($panel->getPlugins() as $pluginId => $plugin) {
-            $this->readPlugin((string) $pluginId, $plugin, $id);
+            $this->context->within($panel, fn () => $this->readPlugin((string) $pluginId, $plugin, $id));
         }
+    }
+
+    /**
+     * A name a panel lists that is not a class that loads is recorded once
+     * and asked nothing.
+     */
+    private function loads(string $class, string $panel): bool
+    {
+        try {
+            $loads = class_exists($class);
+            $message = 'Class "'.$class.'" not found';
+        } catch (Throwable $exception) {
+            $loads = false;
+            $message = $exception->getMessage();
+        }
+
+        if (! $loads) {
+            $this->seen[$class] = true;
+            $this->findings[] = new Finding(FindingType::ClassFailed, $class, ['method' => null, 'message' => $message], $panel);
+        }
+
+        return $loads;
     }
 
     /**
@@ -223,7 +226,7 @@ final class PanelDiscovery
 
     /**
      * @param  class-string  $class
-     * @param  array{plain: bool, keys: list<string>}  $registration
+     * @param  array{plain: bool, keys: list<string>, resources?: list<class-string>}  $registration
      */
     private function addEntity(EntityType $type, string $class, string $panel, array $registration): void
     {
@@ -291,6 +294,9 @@ final class PanelDiscovery
             label: $text('label'),
             description: $text('description'),
             key: $text('key'),
+            keys: $resolved['keys'],
+            package: $this->packages->packageOf($class),
+            resources: $registration['resources'] ?? [],
         );
     }
 
@@ -316,6 +322,12 @@ final class PanelDiscovery
 
         try {
             $permissions = $plugin->getCustomPermissions();
+        } catch (TypeError $exception) {
+            // Under an array return type PHP refuses the wrong value itself. That is still a wrong return, not a failure inside the method.
+            $wrongReturn = str_contains($exception->getMessage(), '::getCustomPermissions(): Return value must be of type');
+            $this->findings[] = new Finding(FindingType::PluginFailed, $pluginId, $wrongReturn ? ['reason' => 'did not return an array'] : ['reason' => 'threw', 'message' => $exception->getMessage()], $panel);
+
+            return;
         } catch (Throwable $exception) {
             $this->findings[] = new Finding(FindingType::PluginFailed, $pluginId, ['reason' => 'threw', 'message' => $exception->getMessage()], $panel);
 
@@ -329,8 +341,13 @@ final class PanelDiscovery
         }
 
         foreach ($permissions as $key => $fields) {
+            // PHP turns a key made only of digits into an integer. Next to an array of fields it is still the key as written.
+            $key = is_int($key) && is_array($fields) ? (string) $key : $key;
+
             if (! is_string($key) || $key === '' || ! is_array($fields)) {
-                $this->findings[] = new Finding(FindingType::PluginFailed, $pluginId, ['reason' => 'entry is not key => fields', 'entry' => is_string($key) ? $key : $fields], $panel);
+                // The entry is named by text only, so a finding never carries an object.
+                $entry = is_string($key) ? $key : (is_string($fields) ? $fields : get_debug_type($fields));
+                $this->findings[] = new Finding(FindingType::PluginFailed, $pluginId, ['reason' => 'entry is not key => fields', 'entry' => $entry], $panel);
 
                 continue;
             }
@@ -351,6 +368,7 @@ final class PanelDiscovery
                 description: $existing->description ?? $texts['description'],
                 panels: array_values(array_unique([...($existing->panels ?? []), $panel])),
                 plugin: $existing->plugin ?? $pluginId,
+                plugins: array_values(array_unique([...($existing->plugins ?? []), $pluginId])),
             );
         }
     }
@@ -362,6 +380,8 @@ final class PanelDiscovery
     private function readConfiguredCustomPermissions(): void
     {
         foreach ($this->configured('custom') as $key => $fields) {
+            $key = is_int($key) && is_array($fields) ? (string) $key : $key;
+
             if (! is_string($key) || $key === '' || ! is_array($fields)) {
                 $subject = is_string($key) ? $key : (is_string($fields) ? $fields : (string) $key);
                 $this->findings[] = new Finding(FindingType::InvalidValue, $subject, ['layer' => 'config', 'field' => 'custom', 'expected' => 'key => fields']);
@@ -383,6 +403,7 @@ final class PanelDiscovery
                 description: $texts['description'] ?? $existing?->description,
                 panels: $existing->panels ?? [],
                 plugin: $existing?->plugin,
+                plugins: $existing->plugins ?? [],
             );
         }
     }

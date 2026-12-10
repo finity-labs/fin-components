@@ -1,0 +1,297 @@
+<?php
+
+declare(strict_types=1);
+
+use Acme\Audit\Resources\Entries\EntryResource;
+use Filament\Facades\Filament;
+use Filament\FilamentManager;
+use Filament\Pages\Dashboard;
+use Filament\Panel;
+use FinityLabs\FinProtector\Contracts\BuildsPermissionKeys;
+use FinityLabs\FinProtector\Contracts\DiscoversPermissions;
+use FinityLabs\FinProtector\Contracts\ResolvesGroups;
+use FinityLabs\FinProtector\Contracts\ResolvesLabels;
+use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Enums\PolicyGap;
+use FinityLabs\FinProtector\Facades\FinProtector;
+use FinityLabs\FinProtector\Registry\GroupResolver;
+use FinityLabs\FinProtector\Registry\KeyBuilder;
+use FinityLabs\FinProtector\Registry\LabelResolver;
+use FinityLabs\FinProtector\Registry\PanelDiscovery;
+use FinityLabs\FinProtector\Registry\PermissionRegistry;
+use FinityLabs\FinProtector\Tests\Fixtures\Keys\PinnedRoleResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Models\Post;
+use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesSomePostKeys;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ColonKeys;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\FailingLabels;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\FitsNoContract;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\RenamingDiscovery;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ShoutingLabels;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\StrayPanelDiscovery;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ThrowingDiscovery;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\UnbuildableGroups;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\WrappingGroups;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Orders\OrderResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\PostResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Shop\OrderItems\OrderItemResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Staff\Resources\PostReviews\PostReviewResource;
+use FinityLabs\FinProtector\Tests\Fixtures\User;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Livewire;
+
+it('lets a host\'s discovery drop a class, replace abilities and set exact keys', function (): void {
+    Gate::policy(Post::class, NamesSomePostKeys::class);
+    config()->set('fin-protector.resolvers', ['discovery' => RenamingDiscovery::class]);
+
+    $posts = finProtectorEntry(PostResource::class, 'admin');
+    $orders = finProtectorEntry(OrderResource::class, 'staff');
+
+    expect(finProtectorEntry(PostReviewResource::class, 'staff'))->toBeNull()
+        ->and($posts->keys)->toBe(['viewAny' => 'ViewAny:Post', 'update' => 'Update:Post'])
+        ->and($posts->abilityLabels)->toBe(['viewAny' => 'List', 'update' => 'Edit'])
+        ->and($posts->group)->toBe('Blog')
+        ->and($posts->policy->gaps)->toBe(['viewAny' => PolicyGap::KeyNotNamed, 'update' => PolicyGap::KeyNotNamed])
+        ->and($orders->keys['viewAny'])->toBe('ViewAny:Order')
+        ->and($orders->keys['view'])->toBe('order.view')
+        ->and(FinProtector::keys())->toContain('ViewAny:Post')
+        ->and(FinProtector::keys())->not->toContain('post.viewAny')
+        ->and(FinProtector::keys())->not->toContain('post.approve')
+        ->and(FinProtector::find('acme.purge'))->not->toBeNull()
+        ->and(FinProtector::collisions())->toBe([])
+        ->and(FinProtector::findings())->toHaveCount(2);
+});
+
+it('builds every key with the host\'s builder, except the exact ones, and records an ability it fails on', function (): void {
+    Filament::getPanel('staff')->resources([PinnedRoleResource::class, OrderItemResource::class]);
+    config()->set('fin-protector.resolvers', ['keys' => ColonKeys::class]);
+    config()->set('fin-protector.keys', ['format' => 'ignored']);
+
+    $orderItems = finProtectorEntry(OrderItemResource::class, 'staff');
+
+    expect($orderItems->keys)->toBe(['viewAny' => 'ViewAny:OrderItem', 'view' => 'View:OrderItem', 'create' => 'Create:OrderItem', 'update' => 'Update:OrderItem'])
+        ->and(array_keys($orderItems->abilityLabels))->toBe(['viewAny', 'view', 'create', 'update'])
+        ->and($orderItems->entity->abilities)->toContain('deleteAny')
+        ->and(finProtectorRegistryFindings(OrderItemResource::class))->toBe([
+            [FindingType::UnsafeKey, ['reason' => 'empty', 'ability' => 'delete'], 'staff'],
+            [FindingType::ClassFailed, ['method' => 'key', 'message' => 'no key for deleteAny'], 'staff'],
+        ])
+        ->and(finProtectorEntry(PinnedRoleResource::class, 'staff')->keys['deleteAny'])->toBe('roles:purge')
+        ->and(finProtectorEntry(PinnedRoleResource::class, 'staff')->keys['view'])->toBe('View:Role')
+        ->and(finProtectorRegistryFindings('keys.format'))->toBe([]);
+});
+
+it('lets a host wrap the package\'s own class for groups and for labels', function (): void {
+    Filament::getPanel('staff')->resources([EntryResource::class]);
+    config()->set('fin-protector.resolvers', ['groups' => WrappingGroups::class, 'labels' => ShoutingLabels::class]);
+
+    expect(finProtectorEntry(EntryResource::class, 'staff')->group)->toBe('Audit trail')
+        ->and(finProtectorEntry(PostResource::class, 'admin')->group)->toBe('Blog')
+        ->and(finProtectorEntry(PostResource::class, 'admin')->label)->toBe('POSTS')
+        ->and(finProtectorEntry(PostResource::class, 'admin')->abilityLabels['update'])->toBe('Edit');
+});
+
+it('keeps the package\'s own classes closed and their contracts typed', function (): void {
+    foreach ([PanelDiscovery::class, KeyBuilder::class, GroupResolver::class, LabelResolver::class, PermissionRegistry::class] as $class) {
+        expect((new ReflectionClass($class))->isFinal())->toBeTrue();
+    }
+
+    expect(array_values(class_implements(PanelDiscovery::class)))->toBe([DiscoversPermissions::class])
+        ->and(array_values(class_implements(KeyBuilder::class)))->toBe([BuildsPermissionKeys::class])
+        ->and(array_values(class_implements(GroupResolver::class)))->toBe([ResolvesGroups::class])
+        ->and(array_values(class_implements(LabelResolver::class)))->toBe([ResolvesLabels::class]);
+});
+
+it('records a resolver the config names that cannot be used, and goes on with the package\'s own', function (string $name, mixed $class, ?string $message): void {
+    config()->set('fin-protector.resolvers', [$name => $class]);
+
+    expect(finProtectorEntry(OrderResource::class, 'staff')->keys['view'])->toBe('order.view')
+        ->and(finProtectorRegistryFindings('resolvers.'.$name))->toHaveCount(1)
+        ->and(finProtectorRegistryFindings('resolvers.'.$name)[0][0])->toBe(FindingType::ResolverFailed)
+        ->and(finProtectorRegistryFindings('resolvers.'.$name)[0][1]['message'])->toBe($message);
+})->with([
+    'a class that does not exist' => ['discovery', 'App\\Protector\\Gone', null],
+    'a class of the wrong contract' => ['keys', WrappingGroups::class, null],
+    'not a class name' => ['labels', ['a', 'list'], null],
+    'a class the container cannot build' => ['groups', UnbuildableGroups::class, 'groups cannot be built'],
+]);
+
+it('never builds a class the config names that is not of the contract', function (): void {
+    config()->set('fin-protector.resolvers', ['keys' => FitsNoContract::class]);
+
+    // The constructor throws, and its message would be the finding's. A null message says nothing built the class.
+    expect(finProtectorEntry(OrderResource::class, 'staff')->keys['view'])->toBe('order.view')
+        ->and(finProtectorRegistryFindings('resolvers.keys'))->toBe([
+            [FindingType::ResolverFailed, ['class' => FitsNoContract::class, 'expected' => BuildsPermissionKeys::class, 'message' => null], null],
+        ]);
+});
+
+it('names the type of a resolver entry that is no class name, and the contract it was read for', function (): void {
+    config()->set('fin-protector.resolvers', ['labels' => ['a', 'list']]);
+
+    expect(finProtectorRegistryFindings('resolvers.labels'))->toBe([
+        [FindingType::ResolverFailed, ['class' => 'array', 'expected' => ResolvesLabels::class, 'message' => null], null],
+    ]);
+});
+
+it('records a discovery class that throws, and reads with the package\'s own', function (): void {
+    config()->set('fin-protector.resolvers', ['discovery' => ThrowingDiscovery::class]);
+
+    expect(finProtectorEntry(OrderResource::class, 'staff'))->not->toBeNull()
+        ->and(finProtectorRegistryFindings('resolvers.discovery'))->toBe([
+            [FindingType::ResolverFailed, ['class' => ThrowingDiscovery::class, 'message' => 'discovery failed'], null],
+        ]);
+});
+
+it('records its own discovery throwing, and reads as empty instead of throwing', function (): void {
+    $manager = Filament::getFacadeRoot();
+
+    // Filament's manager with one answer that throws: the one the discovery asks for before it reads a panel.
+    Filament::swap(new class extends FilamentManager
+    {
+        public function getCurrentPanel(): ?Panel
+        {
+            throw new RuntimeException('no current panel');
+        }
+    });
+
+    try {
+        $entities = FinProtector::entities();
+    } finally {
+        Filament::swap($manager);
+    }
+
+    expect($entities)->toBe([])
+        ->and(FinProtector::keys())->toBe([])
+        ->and(FinProtector::collisions())->toBe([])
+        ->and(FinProtector::findings())->toHaveCount(1)
+        ->and(finProtectorRegistryFindings('resolvers.discovery'))->toBe([
+            [FindingType::ResolverFailed, ['class' => PanelDiscovery::class, 'message' => 'no current panel'], null],
+        ]);
+});
+
+it('records an entry a host\'s discovery returns on a panel that is not registered, and leaves it out', function (): void {
+    config()->set('fin-protector.resolvers', ['discovery' => StrayPanelDiscovery::class]);
+
+    expect(finProtectorRegistryFindings(OrderResource::class))->toBe([
+        [FindingType::ResolverFailed, ['message' => 'Panel [backstage] is not registered'], 'backstage'],
+    ])
+        ->and(finProtectorEntry(OrderResource::class, 'backstage'))->toBeNull()
+        ->and(FinProtector::find('backstage.order.view'))->toBeNull()
+        ->and(finProtectorEntry(OrderResource::class, 'staff')->keys['view'])->toBe('order.view')
+        ->and(FinProtector::find('order.view')->panels)->toBe(['staff']);
+});
+
+it('records resolvers that is not an array, and reads with the package\'s own four classes', function (): void {
+    config()->set('fin-protector.resolvers', ShoutingLabels::class);
+
+    expect(finProtectorRegistryFindings('resolvers'))->toBe([
+        [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'resolvers', 'expected' => 'array'], null],
+    ])
+        ->and(finProtectorEntry(PostResource::class, 'admin')->label)->toBe('Posts')
+        ->and(finProtectorEntry(PostResource::class, 'admin')->group)->toBe('Blog')
+        ->and(finProtectorEntry(OrderResource::class, 'staff')->keys['view'])->toBe('order.view')
+        ->and(FinProtector::findings())->toHaveCount(3);
+});
+
+it('records a name under resolvers that is none of the four', function (): void {
+    config()->set('fin-protector.resolvers', ['key' => KeyBuilder::class]);
+
+    expect(finProtectorRegistryFindings('resolvers'))->toBe([
+        [FindingType::UnknownArgument, ['layer' => 'config', 'argument' => 'key'], null],
+    ]);
+});
+
+it('reads a host file that names one resolver and leaves the others out', function (): void {
+    config()->set('fin-protector.resolvers', ['labels' => ShoutingLabels::class]);
+
+    expect(finProtectorEntry(PostResource::class, 'admin')->label)->toBe('POSTS')
+        ->and(finProtectorEntry(PostResource::class, 'admin')->keys['viewAny'])->toBe('post.viewAny')
+        ->and(FinProtector::findings())->toHaveCount(2);
+});
+
+it('gives an ability its name as words when the host\'s label resolver throws for it, and records it', function (): void {
+    config()->set('fin-protector.resolvers', ['labels' => FailingLabels::class]);
+    config()->set('fin-protector.overrides', [OrderResource::class => ['add' => ['markPaid' => 'fails', 'refund' => 'Refund the order']]]);
+
+    $orders = finProtectorEntry(OrderResource::class, 'staff');
+
+    expect($orders->abilityLabels['markPaid'])->toBe('Mark Paid')
+        ->and($orders->abilityLabels['refund'])->toBe('Refund the order')
+        ->and($orders->abilityLabels['viewAny'])->toBe('List')
+        ->and($orders->keys['markPaid'])->toBe('order.markPaid')
+        ->and(FinProtector::find('order.markPaid')->label)->toBe('Mark Paid')
+        ->and(finProtectorRegistryFindings(OrderResource::class))->toBe([
+            [FindingType::ClassFailed, ['method' => 'abilityLabel', 'message' => 'ability label failed'], 'staff'],
+        ]);
+});
+
+it('gives an entry no description when the host\'s label resolver throws for it, and records it', function (): void {
+    config()->set('fin-protector.resolvers', ['labels' => FailingLabels::class]);
+    config()->set('fin-protector.overrides', [OrderResource::class => ['description' => 'fails'], PostResource::class => ['description' => 'Everything on the blog']]);
+
+    $orders = finProtectorEntry(OrderResource::class, 'staff');
+
+    expect($orders->description)->toBeNull()
+        ->and($orders->label)->toBe('Orders')
+        ->and($orders->keys['view'])->toBe('order.view')
+        ->and(finProtectorEntry(PostResource::class, 'staff')->description)->toBe('Everything on the blog')
+        ->and(finProtectorRegistryFindings(OrderResource::class))->toBe([
+            [FindingType::ClassFailed, ['method' => 'description', 'message' => 'description failed'], 'staff'],
+        ]);
+});
+
+it('labels a custom permission by its key as words when the host\'s label resolver throws for it, and records it', function (): void {
+    config()->set('fin-protector.resolvers', ['labels' => FailingLabels::class]);
+    config()->set('fin-protector.custom', ['impersonate-users' => ['label' => 'fails'], 'reports.export' => ['label' => 'Export reports']]);
+
+    expect(FinProtector::find('impersonate-users')->label)->toBe('Impersonate Users')
+        ->and(FinProtector::find('reports.export')->label)->toBe('Export reports')
+        ->and(FinProtector::find('acme.purge')->label)->toBe('Purge the media library')
+        ->and(finProtectorRegistryFindings('impersonate-users'))->toBe([
+            [FindingType::ClassFailed, ['method' => 'customLabel', 'message' => 'custom label failed'], null],
+        ]);
+});
+
+it('runs discovery once per build', function (): void {
+    config()->set('fin-protector.resolvers', ['discovery' => RenamingDiscovery::class]);
+    RenamingDiscovery::$runs = 0;
+
+    FinProtector::keys();
+    FinProtector::find('order.view');
+    FinProtector::entities();
+    FinProtector::collisions();
+
+    expect(RenamingDiscovery::$runs)->toBe(1);
+
+    app()->setLocale('fr');
+    FinProtector::entities();
+
+    expect(RenamingDiscovery::$runs)->toBe(2);
+
+    FinProtector::forget();
+    FinProtector::entities();
+
+    expect(RenamingDiscovery::$runs)->toBe(3);
+});
+
+it('runs no discovery when the app boots or when a panel page is served, and one on the first read', function (): void {
+    config()->set('fin-protector.resolvers', ['discovery' => RenamingDiscovery::class]);
+    RenamingDiscovery::$runs = 0;
+
+    expect(app()->resolved(PermissionRegistry::class))->toBeFalse();
+
+    $user = User::create(['name' => 'Probe', 'email' => 'probe@example.com']);
+
+    $this->actingAs($user)->get('/admin')->assertOk();
+    $this->actingAs($user)->get('/admin/things/archive')->assertOk();
+    $this->usesPanel('admin', $user);
+    Livewire::test(Dashboard::class)->assertOk();
+
+    expect(app()->resolved(PermissionRegistry::class))->toBeFalse()
+        ->and(RenamingDiscovery::$runs)->toBe(0);
+
+    FinProtector::keys();
+
+    expect(app()->resolved(PermissionRegistry::class))->toBeTrue()
+        ->and(RenamingDiscovery::$runs)->toBe(1);
+});

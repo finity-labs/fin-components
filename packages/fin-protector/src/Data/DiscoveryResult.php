@@ -23,6 +23,14 @@ final class DiscoveryResult
     ) {}
 
     /**
+     * A copy with the named lists replaced: with(entities: [...]).
+     */
+    public function with(mixed ...$changes): self
+    {
+        return new self(...[...get_object_vars($this), ...$changes]);
+    }
+
+    /**
      * The one set of abilities a model has: the union of what each of its
      * resources ended up with, on every panel, in first-seen order. Each
      * resource's own entry still holds only what that resource offers.

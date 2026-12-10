@@ -54,12 +54,66 @@ return [
     |
     | Changes for a class you can't edit, by class name. An entry takes the
     | same fields as the #[Permissions] attribute: add, only, except, group,
-    | label, description and key. Its only, except and add act on what the
-    | class ended up with. For a page or widget, the entry is also what
+    | label, description, key and keys. Its only, except and add act on what
+    | the class ended up with. For a page or widget, the entry is also what
     | lists it.
     |
     */
     'overrides' => [
         // Vendor\Package\Resources\MediaResource::class => ['group' => 'Content', 'except' => ['deleteAny']],
+        // Vendor\Package\Pages\AuditLog::class => ['keys' => ['view' => 'view-audit-log']],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Keys
+    |--------------------------------------------------------------------------
+    |
+    | How a key is built. {folders} is the folders below Models (for a page
+    | or widget, below Pages or Widgets), joined with a dot and led by the
+    | package's name for a class the app does not own. {model} is the model,
+    | or the page's or widget's class. {ability} is the ability as Laravel
+    | writes it. A part that comes out empty takes its separator with it.
+    |
+    | case changes folders and names only: kebab, snake, camel or pascal.
+    |
+    */
+    'keys' => [
+        'format' => '{folders}.{model}.{ability}',
+        'case' => 'kebab',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Ability labels
+    |--------------------------------------------------------------------------
+    |
+    | Your own word for an ability, by ability. A value is plain text or a
+    | translation key. It replaces Filament's word for one of the twelve
+    | standard abilities, and names an ability you add wherever it is added
+    | without a label.
+    |
+    */
+    'ability_labels' => [
+        // 'viewAny' => 'Browse',
+        // 'publish' => 'permissions.publish',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Resolvers
+    |--------------------------------------------------------------------------
+    |
+    | A class of yours for one of the four steps, by class name, or null for
+    | the package's own. Your class implements the contract and can take the
+    | package's class as a constructor argument to reuse it. A class under
+    | keys replaces the format and case settings above.
+    |
+    */
+    'resolvers' => [
+        'discovery' => null, // FinityLabs\FinProtector\Contracts\DiscoversPermissions
+        'keys' => null,      // FinityLabs\FinProtector\Contracts\BuildsPermissionKeys
+        'groups' => null,    // FinityLabs\FinProtector\Contracts\ResolvesGroups
+        'labels' => null,    // FinityLabs\FinProtector\Contracts\ResolvesLabels
     ],
 ];

@@ -31,7 +31,7 @@ function finProtectorFindingRows(array $findings): array
 it('gives back what convention gives when no layer says anything', function (): void {
     $resolved = (new AbilityResolver)->resolve(EntityType::Resource, 'App\\PostResource', finProtectorSixAbilities(), ['class' => new Declaration]);
 
-    expect($resolved)->toBe(['abilities' => finProtectorSixAbilities(), 'labels' => [], 'findings' => []]);
+    expect($resolved)->toBe(['abilities' => finProtectorSixAbilities(), 'labels' => [], 'keys' => [], 'findings' => []]);
 });
 
 it('walks the worked example: convention, then the class, then the config', function (): void {
@@ -101,7 +101,7 @@ it('keeps an ability that is added again in its place, with its label and no fin
         'class' => new Declaration(declared: true, add: ['view' => 'Open']),
     ]);
 
-    expect($resolved)->toBe(['abilities' => finProtectorSixAbilities(), 'labels' => ['view' => 'Open'], 'findings' => []]);
+    expect($resolved)->toBe(['abilities' => finProtectorSixAbilities(), 'labels' => ['view' => 'Open'], 'keys' => [], 'findings' => []]);
 });
 
 it('takes an empty only literally and lets add build the list', function (): void {

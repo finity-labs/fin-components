@@ -1,0 +1,457 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FinityLabs\FinProtector\Registry;
+
+use Filament\Facades\Filament;
+use FinityLabs\FinProtector\Contracts\BuildsPermissionKeys;
+use FinityLabs\FinProtector\Contracts\DiscoversPermissions;
+use FinityLabs\FinProtector\Contracts\ResolvesGroups;
+use FinityLabs\FinProtector\Contracts\ResolvesLabels;
+use FinityLabs\FinProtector\Data\Collision;
+use FinityLabs\FinProtector\Data\DiscoveryResult;
+use FinityLabs\FinProtector\Data\Entity;
+use FinityLabs\FinProtector\Data\EntityEntry;
+use FinityLabs\FinProtector\Data\Finding;
+use FinityLabs\FinProtector\Data\Permission;
+use FinityLabs\FinProtector\Enums\CollisionType;
+use FinityLabs\FinProtector\Enums\EntityType;
+use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Support\Text;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\Schema\Builder as SchemaBuilder;
+use Throwable;
+
+/**
+ * Every permission the panels offer, read from code. Built on the first
+ * read, in the language of that moment, and kept only as long as this
+ * object lives, which is one request or one job. It reads no role, no user
+ * and no table, and writes nothing.
+ */
+final class PermissionRegistry
+{
+    /** @var array<string, array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>}> by locale */
+    private array $built = [];
+
+    public function __construct(
+        private readonly Container $container,
+        private readonly PanelContext $context,
+        private readonly PolicyInspector $policies,
+    ) {}
+
+    /**
+     * Every key, for a seeder.
+     *
+     * @return list<string>
+     */
+    public function keys(): array
+    {
+        return array_keys($this->build()['permissions']);
+    }
+
+    /**
+     * One entry per key.
+     *
+     * @return array<string, Permission>
+     */
+    public function permissions(): array
+    {
+        return $this->build()['permissions'];
+    }
+
+    public function find(string $key): ?Permission
+    {
+        return $this->build()['permissions'][$key] ?? null;
+    }
+
+    /**
+     * One entry per class per panel, for the screen.
+     *
+     * @return list<EntityEntry>
+     */
+    public function entities(): array
+    {
+        return $this->build()['entities'];
+    }
+
+    /**
+     * Mistakes in declarations and in the config. The developer's business.
+     *
+     * @return list<Finding>
+     */
+    public function findings(): array
+    {
+        return $this->build()['findings'];
+    }
+
+    /**
+     * Permissions claimed by more than one source. These change what a
+     * checkbox does.
+     *
+     * @return list<Collision>
+     */
+    public function collisions(): array
+    {
+        return $this->build()['collisions'];
+    }
+
+    /**
+     * Drops what was built, so the next read builds again. For a test or a
+     * command that changes the config or the panels between two reads.
+     */
+    public function forget(): void
+    {
+        $this->built = [];
+    }
+
+    /**
+     * @return array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>}
+     */
+    private function build(): array
+    {
+        return $this->built[$this->container->make('translator')->getLocale()] ??= $this->read();
+    }
+
+    /**
+     * @return array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>}
+     */
+    private function read(): array
+    {
+        $findings = [];
+        $resolvers = config('fin-protector.resolvers');
+
+        // A name under resolvers that is none of the four would otherwise do nothing in silence.
+        if (! is_array($resolvers)) {
+            $findings[] = new Finding(FindingType::InvalidValue, 'resolvers', ['layer' => 'config', 'field' => 'resolvers', 'expected' => 'array']);
+        } else {
+            foreach (array_diff(array_keys($resolvers), ['discovery', 'keys', 'groups', 'labels']) as $unknown) {
+                $findings[] = new Finding(FindingType::UnknownArgument, 'resolvers', ['layer' => 'config', 'argument' => $unknown]);
+            }
+        }
+
+        $discovery = $this->resolver('discovery', DiscoversPermissions::class, PanelDiscovery::class, $findings);
+        $builder = $this->resolver('keys', BuildsPermissionKeys::class, KeyBuilder::class, $findings);
+        $groups = $this->resolver('groups', ResolvesGroups::class, GroupResolver::class, $findings);
+        $labels = $this->resolver('labels', ResolvesLabels::class, LabelResolver::class, $findings);
+
+        // The template and the case setting belong to the package's own builder. A host's builder replaces both.
+        if ($builder instanceof KeyBuilder) {
+            foreach ($builder->problems() as [$field, $expected]) {
+                $findings[] = new Finding(FindingType::InvalidValue, $field, ['layer' => 'config', 'field' => $field, 'expected' => $expected]);
+            }
+        }
+
+        // The same for the map of ability labels and the package's own label resolver.
+        if ($labels instanceof LabelResolver) {
+            foreach ($labels->problems() as [$field, $expected]) {
+                $findings[] = new Finding(FindingType::InvalidValue, $field, ['layer' => 'config', 'field' => $field, 'expected' => $expected]);
+            }
+        }
+
+        try {
+            $result = $discovery->discover();
+        } catch (Throwable $exception) {
+            $findings[] = new Finding(FindingType::ResolverFailed, 'resolvers.discovery', ['class' => $discovery::class, 'message' => $exception->getMessage()]);
+            $result = $discovery instanceof PanelDiscovery ? new DiscoveryResult([], [], []) : $this->container->make(PanelDiscovery::class)->discover();
+        }
+
+        $findings = [...$findings, ...$result->findings];
+        $panels = Filament::getPanels();
+
+        /** @var array<string, array{0: Entity, 1: array<string, string>, 2: string, 3: ?string, 4: ?string, 5: array<string, string>}> $described */
+        $described = [];
+
+        foreach ($result->entities as $index => $entity) {
+            if (! isset($panels[$entity->panel])) {
+                $findings[] = new Finding(FindingType::ResolverFailed, $entity->class, ['message' => 'Panel ['.$entity->panel.'] is not registered'], $entity->panel);
+
+                continue;
+            }
+
+            // A widget that only a resource shows sits in that resource's group, unless a group was declared for it.
+            $groupOf = $entity;
+
+            if ($entity->type === EntityType::Widget && ! $entity->registeredPlainly && $entity->group === null) {
+                foreach ($result->entities as $other) {
+                    if ($other->panel === $entity->panel && $other->class === ($entity->resources[0] ?? null)) {
+                        $groupOf = $other;
+                    }
+                }
+            }
+
+            $described[$index] = $this->context->within($panels[$entity->panel], function () use ($entity, $groupOf, $builder, $groups, $labels, &$findings): array {
+                $keys = [];
+                $abilityLabels = [];
+
+                foreach ($entity->abilities as $ability) {
+                    $key = $entity->keys[$ability] ?? $this->attempt(fn () => $builder->key($entity, $ability), $entity, 'key', $findings);
+
+                    // An ability with no usable key cannot be offered. A throw was recorded already, an empty answer is recorded here.
+                    if (! is_string($key) || $key === '') {
+                        if ($key !== null) {
+                            $findings[] = new Finding(FindingType::UnsafeKey, $entity->class, ['reason' => 'empty', 'ability' => $ability], $entity->panel);
+                        }
+
+                        continue;
+                    }
+
+                    $keys[$ability] = $key;
+                    $abilityLabels[$ability] = $this->attempt(fn () => $labels->abilityLabel($entity, $ability), $entity, 'abilityLabel', $findings) ?? Text::headline($ability);
+                }
+
+                return [
+                    $entity,
+                    $keys,
+                    $this->attempt(fn () => $labels->label($entity), $entity, 'label', $findings) ?? Text::headline(class_basename($entity->class)),
+                    $this->attempt(fn () => $groups->group($groupOf), $entity, 'group', $findings),
+                    $this->attempt(fn () => $labels->description($entity), $entity, 'description', $findings),
+                    $abilityLabels,
+                ];
+            });
+        }
+
+        // Who claims each key. Two resources on one model claim it as one owner, and so does one class on two panels.
+        $owners = [];
+
+        foreach ($described as [$entity, $keys]) {
+            foreach ($keys as $key) {
+                $owners[$key][$entity->model ?? $entity->class] = true;
+            }
+        }
+
+        foreach ($result->customPermissions as $key => $custom) {
+            foreach ($custom->plugins === [] ? ['config'] : array_map(fn (string $plugin): string => 'plugin:'.$plugin, $custom->plugins) as $owner) {
+                $owners[$key][$owner] = true;
+            }
+        }
+
+        $owners = array_map(array_keys(...), $owners);
+        [$collisions, $others, $named] = $this->detectCollisions($owners, $described);
+
+        foreach ($owners as $key => $sources) {
+            $key = (string) $key;
+
+            foreach (['*', ',', '|'] as $character) {
+                if (str_contains($key, $character)) {
+                    $findings[] = new Finding(FindingType::UnsafeKey, $key, ['reason' => 'character', 'character' => $character, 'sources' => $sources]);
+                }
+            }
+
+            if (mb_strlen($key) > SchemaBuilder::$defaultStringLength) {
+                $findings[] = new Finding(FindingType::UnsafeKey, $key, ['reason' => 'length', 'limit' => SchemaBuilder::$defaultStringLength, 'sources' => $sources]);
+            }
+        }
+
+        $entities = [];
+        $permissions = [];
+        $flagged = [];
+
+        foreach ($described as [$entity, $keys, $label, $group, $description, $abilityLabels]) {
+            $policy = $entity->type === EntityType::Resource
+                ? $this->attempt(fn () => $this->policies->inspect($entity->model, $keys), $entity, 'policy', $findings)
+                : null;
+
+            $owner = $entity->model ?? $entity->class;
+            $entityCollisions = [];
+            $entityNamed = [];
+
+            foreach ($keys as $ability => $key) {
+                $collidesWith = array_values(array_diff($others[$key] ?? [], [$owner]));
+
+                if ($collidesWith !== []) {
+                    $entityCollisions[$ability] = $collidesWith;
+                }
+
+                // A key that is an ability's name has two sides, and both are flagged. The row whose key it is...
+                $sides = isset($named[$key]) ? [$key => $named[$key]] : [];
+
+                // ...and the row of every model that offers that ability, at that ability, with its own permission.
+                if (isset($named[$ability]) && in_array($entity->model, $named[$ability]->models, true)) {
+                    $sides[$ability] = $named[$ability];
+                }
+
+                if ($sides !== []) {
+                    $entityNamed[$ability] = array_values($sides);
+                }
+
+                $flagged[$key] = ($flagged[$key] ?? []) + $sides;
+                $existing = $permissions[$key] ?? null;
+
+                $permissions[$key] = new Permission(
+                    key: $key,
+                    ability: $existing->ability ?? $ability,
+                    label: $existing->label ?? $abilityLabels[$ability],
+                    entityLabel: $existing->entityLabel ?? $label,
+                    group: $existing !== null ? $existing->group : $group,
+                    description: $existing !== null ? $existing->description : $description,
+                    model: $existing !== null ? $existing->model : $entity->model,
+                    panels: array_values(array_unique([...($existing->panels ?? []), $entity->panel])),
+                    sources: array_values(array_unique([...($existing->sources ?? []), $entity->class])),
+                    policyState: $existing !== null ? $existing->policyState : $policy?->state,
+                    collidesWith: array_values(array_unique([...($existing->collidesWith ?? []), ...$collidesWith])),
+                    abilityNameCollisions: array_values($flagged[$key]),
+                );
+            }
+
+            $entities[] = new EntityEntry($entity, $label, $group, $description, $keys, $abilityLabels, $policy, $entityCollisions, $entityNamed);
+        }
+
+        foreach ($result->customPermissions as $key => $custom) {
+            $key = (string) $key;
+            $sources = $custom->plugins === [] ? ['config'] : array_map(fn (string $plugin): string => 'plugin:'.$plugin, $custom->plugins);
+            $existing = $permissions[$key] ?? null;
+
+            // A custom key an entry also built is one permission. The entry's text stays, and both are flagged.
+            $permissions[$key] = new Permission(
+                key: $key,
+                ability: $existing?->ability,
+                label: $existing->label ?? $this->attempt(fn () => $labels->customLabel($custom), null, 'customLabel', $findings, $key) ?? Text::headline($key),
+                entityLabel: $existing?->entityLabel,
+                group: $existing !== null ? $existing->group : ($custom->group === null ? null : Text::translate($custom->group)),
+                description: $existing !== null ? $existing->description : ($custom->description === null ? null : Text::translate($custom->description)),
+                model: $existing?->model,
+                panels: array_values(array_unique([...($existing->panels ?? []), ...$custom->panels])),
+                sources: array_values(array_unique([...($existing->sources ?? []), ...$sources])),
+                policyState: $existing?->policyState,
+                collidesWith: array_values(array_unique($others[$key] ?? [])),
+                abilityNameCollisions: array_values(($flagged[$key] ?? []) + (isset($named[$key]) ? [$key => $named[$key]] : [])),
+            );
+        }
+
+        return ['entities' => $entities, 'permissions' => $permissions, 'findings' => $findings, 'collisions' => $collisions];
+    }
+
+    /**
+     * The three ways a permission is claimed twice. Nothing is dropped:
+     * every source keeps its key, and each is told who else claims it.
+     *
+     * @param  array<string, list<string>>  $owners  key => who claims it
+     * @param  array<int, array{0: Entity, 1: array<string, string>}>  $described
+     *
+     * @return array{0: list<Collision>, 1: array<string, list<string>>, 2: array<string, Collision>} the collisions; per key every source that claims that one permission; and per key that is an ability's name its collision
+     */
+    private function detectCollisions(array $owners, array $described): array
+    {
+        $collisions = [];
+        $others = [];
+        $named = [];
+
+        // Two different sources with one key.
+        foreach ($owners as $key => $sources) {
+            if (count($sources) > 1) {
+                $collisions[] = new Collision(CollisionType::SameKey, [(string) $key], $sources);
+                $others[$key] = $sources;
+            }
+        }
+
+        // Keys that differ only by case: one row on a database that compares without case.
+        $spellings = [];
+
+        foreach (array_keys($owners) as $key) {
+            $spellings[mb_strtolower((string) $key)][] = (string) $key;
+        }
+
+        foreach ($spellings as $keys) {
+            if (count($keys) < 2) {
+                continue;
+            }
+
+            $sources = array_values(array_unique(array_merge(...array_map(fn (string $key): array => $owners[$key], $keys))));
+            $collisions[] = new Collision(CollisionType::CaseOnly, $keys, $sources);
+
+            foreach ($keys as $key) {
+                $others[$key] = array_values(array_unique([...($others[$key] ?? []), ...$sources]));
+            }
+        }
+
+        // A key that is also an ability's name. The permission answers that ability's check on every model that has it.
+        $offering = array_fill_keys(array_keys(LabelResolver::ABILITIES), []);
+
+        foreach ($described as [$entity, $keys]) {
+            foreach (array_keys($keys) as $ability) {
+                // The check it answers is a policy's, so beyond the twelve only a resource with a model offers a name, and the models are listed. A page or a widget has none.
+                if ($entity->type === EntityType::Resource && $entity->model !== null) {
+                    $offering[$ability][] = $entity->model;
+                }
+            }
+        }
+
+        foreach ($owners as $key => $sources) {
+            if (! isset($offering[$key])) {
+                continue;
+            }
+
+            // Who claims the key and whose check it answers are kept apart: a notice needs both to say why it matters.
+            // The key and a model's own key are two permissions, so nothing is added to $others, which links the claims on one.
+            $models = array_values(array_unique($offering[$key]));
+            $collisions[] = $named[$key] = new Collision(CollisionType::AbilityName, [(string) $key], $sources, $models);
+        }
+
+        return [$collisions, $others, $named];
+    }
+
+    /**
+     * One of the four replaceable classes: the host's when the config names
+     * one that fits the contract, else the package's own.
+     *
+     * @template TContract of object
+     *
+     * @param  class-string<TContract>  $contract
+     * @param  class-string<TContract>  $default
+     * @param  list<Finding>  $findings
+     *
+     * @return TContract
+     */
+    private function resolver(string $name, string $contract, string $default, array &$findings): object
+    {
+        $class = config('fin-protector.resolvers.'.$name);
+
+        if ($class === null) {
+            return $this->container->make($default);
+        }
+
+        $message = null;
+
+        try {
+            $instance = is_string($class) && class_exists($class) && is_a($class, $contract, true) ? $this->container->make($class) : null;
+        } catch (Throwable $exception) {
+            $instance = null;
+            $message = $exception->getMessage();
+        }
+
+        if ($instance instanceof $contract) {
+            return $instance;
+        }
+
+        $findings[] = new Finding(FindingType::ResolverFailed, 'resolvers.'.$name, [
+            'class' => is_string($class) ? $class : get_debug_type($class),
+            'expected' => $contract,
+            'message' => $message,
+        ]);
+
+        return $this->container->make($default);
+    }
+
+    /**
+     * One question to a resolver. A throw costs that one answer and is
+     * recorded.
+     *
+     * @template TReturn
+     *
+     * @param  callable(): TReturn  $callback
+     * @param  list<Finding>  $findings
+     *
+     * @return TReturn|null
+     */
+    private function attempt(callable $callback, ?Entity $entity, string $question, array &$findings, ?string $subject = null): mixed
+    {
+        try {
+            return $callback();
+        } catch (Throwable $exception) {
+            $findings[] = new Finding(FindingType::ClassFailed, $entity->class ?? (string) $subject, ['method' => $question, 'message' => $exception->getMessage()], $entity?->panel);
+
+            return null;
+        }
+    }
+}

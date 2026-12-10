@@ -16,6 +16,7 @@ final class Declaration
      * @param  array<string, ?string>|null  $add  ability => label, or null for no label
      * @param  list<string>|null  $only
      * @param  list<string>|null  $except
+     * @param  array<string, string>|null  $keys  ability => exact key
      */
     public function __construct(
         public readonly bool $declared = false,
@@ -26,5 +27,6 @@ final class Declaration
         public readonly ?string $label = null,
         public readonly ?string $description = null,
         public readonly ?string $key = null,
+        public readonly ?array $keys = null,
     ) {}
 }

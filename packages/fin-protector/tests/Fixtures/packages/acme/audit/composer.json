@@ -1,0 +1,8 @@
+{
+    "name": "acme/audit",
+    "autoload": {
+        "psr-4": {
+            "Acme\\Audit\\": "src/"
+        }
+    }
+}
