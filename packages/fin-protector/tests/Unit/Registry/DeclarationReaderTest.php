@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+use FinityLabs\FinProtector\Data\Declaration;
+use FinityLabs\FinProtector\Data\Finding;
+use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Registry\DeclarationReader;
+use FinityLabs\FinProtector\Tests\Fixtures\Declarations as Declared;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
+
+/**
+ * @param  list<Finding>  $findings
+ *
+ * @return list<array{0: FindingType, 1: array<string, mixed>}>
+ */
+function finProtectorReaderFindings(array $findings): array
+{
+    return array_map(fn (Finding $finding): array => [$finding->type, $finding->details], $findings);
+}
+
+it('reads every field of the attribute', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\ByAttribute::class);
+
+    expect($declaration)->toEqual(new Declaration(
+        declared: true,
+        add: ['publish' => 'Publish post'],
+        except: ['delete'],
+        group: 'Blog',
+        label: 'Posts',
+        description: 'Articles',
+        key: 'post',
+    ))
+        ->and($declaration->only)->toBeNull()
+        ->and($findings)->toBe([]);
+});
+
+it('gives the same declaration from the attribute and from the methods', function (): void {
+    $reader = new DeclarationReader;
+
+    [$fromAttribute, $attributeFindings] = $reader->fromClass(Declared\ByAttribute::class);
+    [$fromMethods, $methodFindings] = $reader->fromClass(Declared\ByMethods::class);
+
+    expect($fromMethods)->toEqual($fromAttribute)
+        ->and($fromMethods->add)->toBe(['publish' => 'Publish post'])
+        ->and($fromMethods->declared)->toBeTrue()
+        ->and($attributeFindings)->toBe([])
+        ->and($methodFindings)->toBe([]);
+});
+
+it('lets the method win field by field and keeps the rest from the attribute', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\AttributeAndMethods::class);
+
+    expect($declaration->add)->toBe(['export' => 'Export'])
+        ->and($declaration->group)->toBe('From method')
+        ->and($declaration->label)->toBe('From attribute')
+        ->and($findings)->toBe([]);
+});
+
+it('does not fall back to the attribute when the method returns null', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\NullFromMethod::class);
+
+    expect($declaration->group)->toBeNull()
+        ->and($declaration->label)->toBe('From attribute')
+        ->and($declaration->declared)->toBeTrue()
+        ->and($findings)->toBe([]);
+});
+
+it('maps positional arguments through the constructor order and gives add as ability => label', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\PositionalArguments::class);
+
+    expect($declaration)->toEqual(new Declaration(
+        declared: true,
+        add: ['publish' => null, 'export' => 'Export posts'],
+        only: ['viewAny', 'view', 'update'],
+        except: ['update'],
+        group: 'Blog',
+        key: 'post',
+    ))
+        ->and($findings)->toBe([]);
+});
+
+it('counts a bare attribute as a declaration', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\BareAttribute::class);
+
+    expect($declaration)->toEqual(new Declaration(declared: true))
+        ->and($findings)->toBe([]);
+});
+
+it('reads nothing from a class that declares nothing', function (string $class): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass($class);
+
+    expect($declaration)->toEqual(new Declaration)
+        ->and($declaration->declared)->toBeFalse()
+        ->and($findings)->toBe([]);
+})->with([
+    'a plain resource' => [ThingResource::class],
+    'a class with some other getPermission method' => [Declared\OtherPermissionMethod::class],
+]);
+
+it('reads the nearest attribute up the parent chain, whole', function (): void {
+    $reader = new DeclarationReader;
+
+    [$inherits] = $reader->fromClass(Declared\InheritsDeclaration::class);
+    [$replaces] = $reader->fromClass(Declared\ReplacesDeclaration::class);
+
+    expect($inherits)->toEqual($reader->fromClass(Declared\ByAttribute::class)[0])
+        ->and($replaces)->toEqual(new Declaration(declared: true, group: 'Own'))
+        ->and($replaces->add)->toBeNull();
+});
+
+it('skips and records an argument this version does not know', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\UnknownArgument::class);
+
+    expect($declaration)->toEqual(new Declaration(declared: true, add: ['publish' => null], group: 'Blog'))
+        ->and(finProtectorReaderFindings($findings))->toBe([
+            [FindingType::UnknownArgument, ['layer' => 'class', 'argument' => 'future']],
+        ])
+        ->and($findings[0]->subject)->toBe(Declared\UnknownArgument::class);
+});
+
+it('reads the first of a repeated attribute and records the repeat', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\Repeated::class);
+
+    expect($declaration)->toEqual(new Declaration(declared: true, add: ['publish' => null]))
+        ->and(finProtectorReaderFindings($findings))->toBe([
+            [FindingType::RepeatedAttribute, ['on' => Declared\Repeated::class]],
+        ]);
+});
+
+it('drops and records a value of the wrong type and keeps the rest', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\WrongTypes::class);
+
+    expect($declaration)->toEqual(new Declaration(declared: true, only: ['viewAny']))
+        ->and(finProtectorReaderFindings($findings))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'class', 'field' => 'add', 'expected' => 'array']],
+            [FindingType::InvalidValue, ['layer' => 'class', 'field' => 'group', 'expected' => 'string']],
+            [FindingType::InvalidValue, ['layer' => 'class', 'field' => 'only', 'expected' => 'list of abilities']],
+        ]);
+});
+
+it('counts a class as declaring when its attribute cannot be read', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\UnreadableArgument::class);
+
+    expect($declaration)->toEqual(new Declaration(declared: true))
+        ->and($findings)->toHaveCount(1)
+        ->and($findings[0]->type)->toBe(FindingType::UnreadableAttribute)
+        ->and($findings[0]->details['on'])->toBe(Declared\UnreadableArgument::class)
+        ->and($findings[0]->details['message'])->toContain('Labels');
+});
+
+it('records a method it cannot call, or that throws, and keeps going', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\BadMethods::class);
+
+    expect($declaration)->toEqual(new Declaration(declared: true))
+        ->and(finProtectorReaderFindings($findings))->toBe([
+            [FindingType::MethodFailed, ['method' => 'getPermissionAdd', 'message' => 'boom']],
+            [FindingType::MethodNotCallable, ['method' => 'getPermissionGroup', 'reason' => 'not static']],
+            [FindingType::MethodNotCallable, ['method' => 'getPermissionLabel', 'reason' => 'not public']],
+            [FindingType::MethodNotCallable, ['method' => 'getPermissionKey', 'reason' => 'requires parameters']],
+            [FindingType::InvalidValue, ['layer' => 'class', 'field' => 'only', 'expected' => 'array']],
+        ]);
+});
+
+it('records an abstract method and still counts the class as declaring', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromClass(Declared\AbstractMethod::class);
+
+    expect($declaration)->toEqual(new Declaration(declared: true))
+        ->and(finProtectorReaderFindings($findings))->toBe([
+            [FindingType::MethodNotCallable, ['method' => 'getPermissionGroup', 'reason' => 'abstract']],
+        ]);
+});
+
+it('reads an overrides entry through the same checks as a class', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromOverride(ThingResource::class, [
+        'add' => ['purge', 'export' => 'Export'],
+        'except' => ['deleteAny'],
+        'group' => 'Content',
+        'label' => 'Media library',
+        'description' => 'Every file',
+        'key' => 'media',
+    ]);
+
+    expect($declaration)->toEqual(new Declaration(
+        declared: true,
+        add: ['purge' => null, 'export' => 'Export'],
+        except: ['deleteAny'],
+        group: 'Content',
+        label: 'Media library',
+        description: 'Every file',
+        key: 'media',
+    ))
+        ->and($findings)->toBe([]);
+});
+
+it('counts an overrides entry as a declaration even when it holds only a label', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromOverride(ThingResource::class, ['label' => 'Audit log']);
+
+    expect($declaration)->toEqual(new Declaration(declared: true, label: 'Audit log'))
+        ->and($findings)->toBe([]);
+});
+
+it('records a broken overrides entry and reads what it can', function (): void {
+    $reader = new DeclarationReader;
+
+    [$notAnArray, $first] = $reader->fromOverride(ThingResource::class, 'Content');
+    [$mixed, $second] = $reader->fromOverride(ThingResource::class, [
+        'colour' => 'red',
+        'group' => ['Content'],
+        'except' => ['deleteAny', 7],
+        'label' => 'Things',
+    ]);
+
+    expect($notAnArray)->toEqual(new Declaration(declared: true))
+        ->and(finProtectorReaderFindings($first))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => null, 'expected' => 'array']],
+        ])
+        ->and($mixed)->toEqual(new Declaration(declared: true, except: ['deleteAny'], label: 'Things'))
+        ->and(finProtectorReaderFindings($second))->toBe([
+            [FindingType::UnknownArgument, ['layer' => 'config', 'argument' => 'colour']],
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'group', 'expected' => 'string']],
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'except', 'expected' => 'list of abilities']],
+        ]);
+});
+
+it('starts each read with no findings left over from the one before', function (): void {
+    $reader = new DeclarationReader;
+
+    [, $bad] = $reader->fromClass(Declared\BadMethods::class);
+    [, $good] = $reader->fromClass(Declared\ByAttribute::class);
+
+    expect($bad)->toHaveCount(5)
+        ->and($good)->toBe([]);
+});

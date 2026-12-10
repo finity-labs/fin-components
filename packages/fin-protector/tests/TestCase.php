@@ -19,6 +19,7 @@ use Filament\Tables\TablesServiceProvider;
 use Filament\Widgets\WidgetsServiceProvider;
 use FinityLabs\FinProtector\FinProtectorServiceProvider;
 use FinityLabs\FinProtector\Tests\Fixtures\AdminPanelProvider;
+use FinityLabs\FinProtector\Tests\Fixtures\StaffPanelProvider;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Schema\Blueprint;
@@ -29,11 +30,12 @@ use Orchestra\Testbench\TestCase as Orchestra;
 use Spatie\Permission\PermissionServiceProvider;
 
 /**
- * Package test harness: one real Filament panel (admin, default, web guard)
- * carrying the plugin, over in-memory SQLite with a users table, the probe
- * model's table and the permission tables of whichever spatie major is
- * installed. Filament before Livewire, as every fin-* harness does (Filament
- * rebinds Livewire's DataStore; Livewire's own registration must come last).
+ * Package test harness: two real Filament panels on the web guard (admin, the
+ * default, carrying the plugin; staff, without it), over in-memory SQLite with
+ * a users table, the probe model's table and the permission tables of
+ * whichever spatie major is installed. Filament before Livewire, as every
+ * fin-* harness does (Filament rebinds Livewire's DataStore; Livewire's own
+ * registration must come last).
  */
 class TestCase extends Orchestra
 {
@@ -55,6 +57,7 @@ class TestCase extends Orchestra
             PermissionServiceProvider::class,
             FinProtectorServiceProvider::class,
             AdminPanelProvider::class,
+            StaffPanelProvider::class,
         ];
     }
 
