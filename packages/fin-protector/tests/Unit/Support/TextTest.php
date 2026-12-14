@@ -36,3 +36,25 @@ it('translates a text, and keeps it as written when the translator does not hand
         ->and(Text::translate('validation'))->toBe('validation')
         ->and(Text::translate(''))->toBe('');
 });
+
+it('tells a name made only of digits, or one PHP keeps as a number in an array, from any other', function (mixed $name, bool $isNumber): void {
+    expect(Text::isNumber($name))->toBe($isNumber);
+})->with([
+    'digits' => ['2024', true],
+    'digits with a leading zero' => ['007', true],
+    'zero' => ['0', true],
+    'a number' => [2024, true],
+    'a negative number as text' => ['-5', true],
+    'the smallest number as text' => [(string) PHP_INT_MIN, true],
+    'more digits than a number holds' => ['99999999999999999999', true],
+    'a negative one that PHP keeps as text' => ['-99999999999999999999', false],
+    'minus zero' => ['-0', false],
+    'a plus sign' => ['+5', false],
+    'a leading space' => [' 5', false],
+    'an exponent' => ['1e3', false],
+    'digits and a dot' => ['2024.1', false],
+    'digits and a letter' => ['v2', false],
+    'a key' => ['order.view', false],
+    'an empty string' => ['', false],
+    'null' => [null, false],
+]);

@@ -11,6 +11,7 @@ use FinityLabs\FinProtector\Contracts\BuildsPermissionKeys;
 use FinityLabs\FinProtector\Contracts\DiscoversPermissions;
 use FinityLabs\FinProtector\Contracts\ResolvesGroups;
 use FinityLabs\FinProtector\Contracts\ResolvesLabels;
+use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Enums\PolicyGap;
 use FinityLabs\FinProtector\Facades\FinProtector;
@@ -23,8 +24,11 @@ use FinityLabs\FinProtector\Tests\Fixtures\Keys\PinnedRoleResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Post;
 use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesSomePostKeys;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ColonKeys;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\DigitDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\FailingLabels;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\FitsNoContract;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\IntegerKeyDiscovery;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\NonStringAbilitiesDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\RenamingDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ShoutingLabels;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\StrayPanelDiscovery;
@@ -34,6 +38,7 @@ use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\WrappingGroups;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Orders\OrderResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\PostResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Shop\OrderItems\OrderItemResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Staff\Resources\PostReviews\PostReviewResource;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
 use Illuminate\Support\Facades\Gate;
@@ -70,6 +75,8 @@ it('builds every key with the host\'s builder, except the exact ones, and record
 
     expect($orderItems->keys)->toBe(['viewAny' => 'ViewAny:OrderItem', 'view' => 'View:OrderItem', 'create' => 'Create:OrderItem', 'update' => 'Update:OrderItem'])
         ->and(array_keys($orderItems->abilityLabels))->toBe(['viewAny', 'view', 'create', 'update'])
+        // An empty answer is kept with its label, so the editor can draw a box nobody can tick. A throw is not.
+        ->and($orderItems->refused)->toBe(['delete' => ['reason' => 'empty', 'label' => 'Delete', 'key' => null]])
         ->and($orderItems->entity->abilities)->toContain('deleteAny')
         ->and(finProtectorRegistryFindings(OrderItemResource::class))->toBe([
             [FindingType::UnsafeKey, ['reason' => 'empty', 'ability' => 'delete'], 'staff'],
@@ -179,6 +186,75 @@ it('records an entry a host\'s discovery returns on a panel that is not register
         ->and(FinProtector::find('backstage.order.view'))->toBeNull()
         ->and(finProtectorEntry(OrderResource::class, 'staff')->keys['view'])->toBe('order.view')
         ->and(FinProtector::find('order.view')->panels)->toBe(['staff']);
+});
+
+it('records an ability and keys made only of digits that a host\'s discovery hands over, and reads everything else', function (): void {
+    config()->set('fin-protector.resolvers.discovery', DigitDiscovery::class);
+
+    expect(finProtectorEntry(OrderResource::class, 'staff')->keys)->toBe([
+        'view' => 'order.view',
+        'create' => 'order.create',
+        'update' => 'order.update',
+        'delete' => 'order.delete',
+        'deleteAny' => 'order.deleteAny',
+    ])
+        ->and(finProtectorRegistryFindings(OrderResource::class))->toBe([
+            [FindingType::UnsafeKey, ['reason' => 'digits', 'ability' => 'viewAny', 'key' => '123'], 'staff'],
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'an ability that is not made only of digits', 'ability' => '2025'], 'staff'],
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'an ability that is not made only of digits', 'ability' => '-5'], 'staff'],
+        ])
+        ->and(finProtectorRegistryFindings('555'))->toBe([[FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'custom', 'expected' => 'a key that is not made only of digits', 'sources' => ['config']], null]])
+        ->and(finProtectorEntry(OrderResource::class, 'staff')->refused)->toBe(['viewAny' => ['reason' => 'digits', 'label' => 'List', 'key' => '123']])
+        ->and(FinProtector::find('555'))->toBeNull()
+        ->and(FinProtector::keys())->toContain('post.viewAny');
+});
+
+it('records each ability that is no text that a host\'s discovery hands over, leaves it out and throws nothing', function (): void {
+    config()->set('fin-protector.resolvers.discovery', NonStringAbilitiesDiscovery::class);
+
+    $keys = FinProtector::keys();
+    $tree = app(PermissionTree::class)->for('web');
+    $orders = array_values(array_filter($tree['sections'][1]['groups'][0]['rows'], fn (array $row): bool => $row['label'] === 'Orders'))[0];
+
+    expect($keys)->toContain('order.viewAny', 'order.deleteAny', 'post.viewAny')
+        ->and(array_keys(FinProtector::permissions()))->toBe($keys)
+        ->and(finProtectorEntry(OrderResource::class, 'staff')->keys)->toBe([
+            'viewAny' => 'order.viewAny',
+            'view' => 'order.view',
+            'create' => 'order.create',
+            'update' => 'order.update',
+            'delete' => 'order.delete',
+            'deleteAny' => 'order.deleteAny',
+        ])
+        ->and(finProtectorEntry(OrderResource::class, 'staff')->refused)->toBe([])
+        // Left out of the entry too, so whatever reads the entry meets text only.
+        ->and(finProtectorEntry(OrderResource::class, 'staff')->entity->abilities)->toBe(['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'])
+        // The row is drawn with its six boxes, each offered.
+        ->and(array_map(fn (array $cell): string => $tree['keys'][$cell[0]], $orders['boxes']))->toBe(['order.viewAny', 'order.view', 'order.create', 'order.update', 'order.delete', 'order.deleteAny'])
+        ->and(finProtectorRegistryFindings(OrderResource::class))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'string', 'given' => 'array'], 'staff'],
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'string', 'given' => 'float'], 'staff'],
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'string', 'given' => 'bool'], 'staff'],
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'string', 'given' => 'null'], 'staff'],
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'string', 'given' => 'stdClass'], 'staff'],
+        ]);
+});
+
+it('reads an exact key that a host\'s discovery hands over as a number like the text of that number: refused as made only of digits', function (): void {
+    config()->set('fin-protector.resolvers.discovery', IntegerKeyDiscovery::class);
+
+    $asNumber = [finProtectorRegistryFindings(ThingResource::class), finProtectorEntry(ThingResource::class, 'admin')->refused, finProtectorEntry(ThingResource::class, 'admin')->keys];
+
+    expect($asNumber[0])->toBe([[FindingType::UnsafeKey, ['reason' => 'digits', 'ability' => 'view', 'key' => '123'], 'admin']])
+        ->and($asNumber[1])->toBe(['view' => ['reason' => 'digits', 'label' => 'View', 'key' => '123']])
+        ->and(FinProtector::keys())->each->toBeString();
+
+    // The same key as text, from the config.
+    config()->set('fin-protector.resolvers.discovery', null);
+    config()->set('fin-protector.overrides', [ThingResource::class => ['keys' => ['view' => '123']]]);
+    FinProtector::forget();
+
+    expect([finProtectorRegistryFindings(ThingResource::class), finProtectorEntry(ThingResource::class, 'admin')->refused, finProtectorEntry(ThingResource::class, 'admin')->keys])->toBe($asNumber);
 });
 
 it('records resolvers that is not an array, and reads with the package\'s own four classes', function (): void {

@@ -15,6 +15,7 @@ use FinityLabs\FinProtector\Data\Entity;
 use FinityLabs\FinProtector\Data\Finding;
 use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use ReflectionMethod;
 use Throwable;
@@ -92,6 +93,9 @@ final class PanelDiscovery implements DiscoversPermissions
         }
 
         foreach ($resources as $class => $registration) {
+            // PHP makes an integer of a name made only of digits when it is an array's key.
+            $class = (string) $class;
+
             if ($this->isExcluded($class) || ! $this->loads($class, $id)) {
                 continue;
             }
@@ -104,9 +108,18 @@ final class PanelDiscovery implements DiscoversPermissions
                 }
             });
 
-            $this->guard($class, $id, 'getWidgets', function () use ($class, &$resourceWidgets): void {
+            $this->guard($class, $id, 'getWidgets', function () use ($class, $id, &$resourceWidgets): void {
                 foreach ($class::getWidgets() as $widget) {
-                    $resourceWidgets[] = [$widget instanceof WidgetConfiguration ? $widget->widget : $widget, $class];
+                    $widget = $widget instanceof WidgetConfiguration ? $widget->widget : $widget;
+
+                    // A class's own method can hand back anything. What is no name costs that one entry.
+                    if (! is_string($widget)) {
+                        $this->findings[] = new Finding(FindingType::ClassFailed, $class, ['method' => 'getWidgets', 'message' => 'A widget is listed as '.get_debug_type($widget).', not by its class name'], $id);
+
+                        continue;
+                    }
+
+                    $resourceWidgets[] = [$widget, $class];
                 }
             });
         }
@@ -128,6 +141,9 @@ final class PanelDiscovery implements DiscoversPermissions
         }
 
         foreach ($pages as $class => $registration) {
+            // PHP makes an integer of a name made only of digits when it is an array's key.
+            $class = (string) $class;
+
             if ($this->isExcluded($class) || ! $this->loads($class, $id)) {
                 continue;
             }
@@ -163,6 +179,9 @@ final class PanelDiscovery implements DiscoversPermissions
         }
 
         foreach ($widgets as $class => $registration) {
+            // PHP makes an integer of a name made only of digits when it is an array's key.
+            $class = (string) $class;
+
             if ($this->isExcluded($class) || ! $this->loads($class, $id)) {
                 continue;
             }
@@ -341,8 +360,12 @@ final class PanelDiscovery implements DiscoversPermissions
         }
 
         foreach ($permissions as $key => $fields) {
-            // PHP turns a key made only of digits into an integer. Next to an array of fields it is still the key as written.
-            $key = is_int($key) && is_array($fields) ? (string) $key : $key;
+            // PHP turns a key made only of digits into an integer, so it cannot be told from a list that was never keyed. Neither is a permission.
+            if (is_array($fields) && Text::isNumber($key)) {
+                $this->findings[] = new Finding(FindingType::PluginFailed, $pluginId, ['reason' => 'key is made only of digits', 'entry' => (string) $key], $panel);
+
+                continue;
+            }
 
             if (! is_string($key) || $key === '' || ! is_array($fields)) {
                 // The entry is named by text only, so a finding never carries an object.
@@ -380,7 +403,12 @@ final class PanelDiscovery implements DiscoversPermissions
     private function readConfiguredCustomPermissions(): void
     {
         foreach ($this->configured('custom') as $key => $fields) {
-            $key = is_int($key) && is_array($fields) ? (string) $key : $key;
+            // The same as for a plugin: a key made only of digits, or a list that was never keyed, is no permission.
+            if (is_array($fields) && Text::isNumber($key)) {
+                $this->findings[] = new Finding(FindingType::InvalidValue, (string) $key, ['layer' => 'config', 'field' => 'custom', 'expected' => 'a key that is not made only of digits']);
+
+                continue;
+            }
 
             if (! is_string($key) || $key === '' || ! is_array($fields)) {
                 $subject = is_string($key) ? $key : (is_string($fields) ? $fields : (string) $key);
@@ -495,7 +523,8 @@ final class PanelDiscovery implements DiscoversPermissions
         $names = [];
 
         foreach ($this->configured($key) as $name) {
-            if (! is_string($name) || $name === '') {
+            // A name made only of digits is no ability, no class and no key.
+            if (! is_string($name) || $name === '' || Text::isNumber($name)) {
                 $this->findings[] = new Finding(FindingType::InvalidValue, $key, ['layer' => 'config', 'field' => $key, 'expected' => $expected]);
 
                 continue;

@@ -8,6 +8,7 @@ use FinityLabs\FinProtector\Attributes\Permissions;
 use FinityLabs\FinProtector\Data\Declaration;
 use FinityLabs\FinProtector\Data\Finding;
 use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Support\Text;
 use ReflectionClass;
 use ReflectionMethod;
 use Throwable;
@@ -228,7 +229,8 @@ final class DeclarationReader
         foreach ($value as $key => $item) {
             [$ability, $label] = is_int($key) ? [$item, null] : [$key, $item];
 
-            if (! is_string($ability) || $ability === '' || ($label !== null && ! is_string($label))) {
+            // A name made only of digits would come back out of the array as a number.
+            if (! is_string($ability) || $ability === '' || Text::isNumber($ability) || ($label !== null && ! is_string($label))) {
                 $this->findings[] = new Finding(FindingType::InvalidValue, $class, ['layer' => $layer, 'field' => 'add', 'expected' => 'ability or ability => label']);
 
                 continue;

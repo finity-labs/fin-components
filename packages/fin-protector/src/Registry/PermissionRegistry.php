@@ -159,7 +159,7 @@ final class PermissionRegistry
         $findings = [...$findings, ...$result->findings];
         $panels = Filament::getPanels();
 
-        /** @var array<string, array{0: Entity, 1: array<string, string>, 2: string, 3: ?string, 4: ?string, 5: array<string, string>}> $described */
+        /** @var array<string, array{0: Entity, 1: array<string, string>, 2: string, 3: ?string, 4: ?string, 5: array<string, string>, 6: array<string, array{reason: string, label: string, key: string|null}>}> $described */
         $described = [];
 
         foreach ($result->entities as $index => $entity) {
@@ -167,6 +167,21 @@ final class PermissionRegistry
                 $findings[] = new Finding(FindingType::ResolverFailed, $entity->class, ['message' => 'Panel ['.$entity->panel.'] is not registered'], $entity->panel);
 
                 continue;
+            }
+
+            /** @var list<mixed> $handed a discovery class can hand over anything, whatever the entry's own types say */
+            $handed = $entity->abilities;
+
+            // What is neither text nor a number is no ability and has no name to record. It is left out of the entry, so nothing that reads the entry meets it.
+            foreach ($handed as $place => $ability) {
+                if (! is_string($ability) && ! is_int($ability)) {
+                    $findings[] = new Finding(FindingType::InvalidValue, $entity->class, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'string', 'given' => get_debug_type($ability)], $entity->panel);
+                    unset($handed[$place]);
+                }
+            }
+
+            if (count($handed) !== count($entity->abilities)) {
+                $entity = $entity->with(abilities: array_values($handed));
             }
 
             // A widget that only a resource shows sits in that resource's group, unless a group was declared for it.
@@ -183,21 +198,47 @@ final class PermissionRegistry
             $described[$index] = $this->context->within($panels[$entity->panel], function () use ($entity, $groupOf, $builder, $groups, $labels, &$findings): array {
                 $keys = [];
                 $abilityLabels = [];
+                $refused = [];
 
                 foreach ($entity->abilities as $ability) {
+                    // A discovery class can hand over any name. One made only of digits is no ability: as an array's key PHP makes a number of it.
+                    if (Text::isNumber($ability)) {
+                        $findings[] = new Finding(FindingType::InvalidValue, $entity->class, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'an ability that is not made only of digits', 'ability' => (string) $ability], $entity->panel);
+
+                        continue;
+                    }
+
                     $key = $entity->keys[$ability] ?? $this->attempt(fn () => $builder->key($entity, $ability), $entity, 'key', $findings);
 
-                    // An ability with no usable key cannot be offered. A throw was recorded already, an empty answer is recorded here.
+                    // A discovery class can hand over an exact key as a number. It is read as the text it would be stored as.
+                    if (Text::isNumber($key)) {
+                        $key = (string) $key;
+                    }
+
+                    $abilityLabel = function () use ($entity, $ability, $labels, &$findings): string {
+                        return $this->attempt(fn () => $labels->abilityLabel($entity, $ability), $entity, 'abilityLabel', $findings) ?? Text::headline($ability);
+                    };
+
+                    // An ability with no usable key cannot be offered. A throw was recorded already. An empty answer is recorded here and kept with its label, so its row can say which box is missing and why.
                     if (! is_string($key) || $key === '') {
                         if ($key !== null) {
                             $findings[] = new Finding(FindingType::UnsafeKey, $entity->class, ['reason' => 'empty', 'ability' => $ability], $entity->panel);
+                            $refused[$ability] = ['reason' => 'empty', 'label' => $abilityLabel(), 'key' => null];
                         }
 
                         continue;
                     }
 
+                    // A key made only of digits is never a permission, wherever it came from: spatie reads a number as an id. It is kept the same way.
+                    if (Text::isNumber($key)) {
+                        $findings[] = new Finding(FindingType::UnsafeKey, $entity->class, ['reason' => 'digits', 'ability' => $ability, 'key' => $key], $entity->panel);
+                        $refused[$ability] = ['reason' => 'digits', 'label' => $abilityLabel(), 'key' => $key];
+
+                        continue;
+                    }
+
                     $keys[$ability] = $key;
-                    $abilityLabels[$ability] = $this->attempt(fn () => $labels->abilityLabel($entity, $ability), $entity, 'abilityLabel', $findings) ?? Text::headline($ability);
+                    $abilityLabels[$ability] = $abilityLabel();
                 }
 
                 return [
@@ -207,6 +248,7 @@ final class PermissionRegistry
                     $this->attempt(fn () => $groups->group($groupOf), $entity, 'group', $findings),
                     $this->attempt(fn () => $labels->description($entity), $entity, 'description', $findings),
                     $abilityLabels,
+                    $refused,
                 ];
             });
         }
@@ -220,8 +262,21 @@ final class PermissionRegistry
             }
         }
 
+        // The package's own discovery lets no key made only of digits through. A host's can.
+        $customPermissions = [];
+
         foreach ($result->customPermissions as $key => $custom) {
-            foreach ($custom->plugins === [] ? ['config'] : array_map(fn (string $plugin): string => 'plugin:'.$plugin, $custom->plugins) as $owner) {
+            $sources = $custom->plugins === [] ? ['config'] : array_map(fn (string $plugin): string => 'plugin:'.$plugin, $custom->plugins);
+
+            if (Text::isNumber($key)) {
+                $findings[] = new Finding(FindingType::InvalidValue, (string) $key, ['layer' => 'discovery', 'field' => 'custom', 'expected' => 'a key that is not made only of digits', 'sources' => $sources]);
+
+                continue;
+            }
+
+            $customPermissions[$key] = $custom;
+
+            foreach ($sources as $owner) {
                 $owners[$key][$owner] = true;
             }
         }
@@ -247,7 +302,7 @@ final class PermissionRegistry
         $permissions = [];
         $flagged = [];
 
-        foreach ($described as [$entity, $keys, $label, $group, $description, $abilityLabels]) {
+        foreach ($described as [$entity, $keys, $label, $group, $description, $abilityLabels, $refused]) {
             $policy = $entity->type === EntityType::Resource
                 ? $this->attempt(fn () => $this->policies->inspect($entity->model, $keys), $entity, 'policy', $findings)
                 : null;
@@ -257,7 +312,13 @@ final class PermissionRegistry
             $entityNamed = [];
 
             foreach ($keys as $ability => $key) {
-                $collidesWith = array_values(array_diff($others[$key] ?? [], [$owner]));
+                $claimants = $others[$key] ?? [];
+                $collidesWith = array_values(array_diff($claimants, [$owner]));
+
+                // Two of one owner's keys that differ only by case: nobody else claims them, and they are still one row where the database compares without case. The owner is then named as its own other side, so the row and both permissions are flagged.
+                if ($claimants !== [] && $collidesWith === []) {
+                    $collidesWith = [$owner];
+                }
 
                 if ($collidesWith !== []) {
                     $entityCollisions[$ability] = $collidesWith;
@@ -294,11 +355,10 @@ final class PermissionRegistry
                 );
             }
 
-            $entities[] = new EntityEntry($entity, $label, $group, $description, $keys, $abilityLabels, $policy, $entityCollisions, $entityNamed);
+            $entities[] = new EntityEntry($entity, $label, $group, $description, $keys, $abilityLabels, $policy, $entityCollisions, $entityNamed, $refused);
         }
 
-        foreach ($result->customPermissions as $key => $custom) {
-            $key = (string) $key;
+        foreach ($customPermissions as $key => $custom) {
             $sources = $custom->plugins === [] ? ['config'] : array_map(fn (string $plugin): string => 'plugin:'.$plugin, $custom->plugins);
             $existing = $permissions[$key] ?? null;
 

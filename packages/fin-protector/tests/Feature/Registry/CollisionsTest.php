@@ -81,6 +81,21 @@ it('reports a custom key that an entry also builds', function (): void {
         ->and(FinProtector::find('order.view')->sources)->toBe([OrderResource::class, 'config']);
 });
 
+it('keeps the entry\'s label, group and description on a custom key that the entry also builds', function (): void {
+    config()->set('fin-protector.overrides', [PostResource::class => ['description' => 'Articles']]);
+    config()->set('fin-protector.custom', ['post.view' => ['label' => 'See posts', 'group' => 'Custom group', 'description' => 'Custom text']]);
+
+    $permission = FinProtector::find('post.view');
+    $entry = finProtectorEntry(PostResource::class, 'admin');
+
+    expect($permission->sources)->toBe([PostResource::class, PostReviewResource::class, 'config'])
+        ->and($permission->label)->toBe($entry->abilityLabels['view'])
+        ->and($permission->label)->not->toBe('See posts')
+        ->and($permission->entityLabel)->toBe($entry->label)
+        ->and($permission->group)->toBe('Blog')
+        ->and($permission->description)->toBe('Articles');
+});
+
 it('names every claimant on the permission of a custom key that an entry also builds, and the other one on the entry', function (): void {
     config()->set('fin-protector.custom', ['order.view' => ['label' => 'See orders']]);
 
@@ -97,6 +112,16 @@ it('reports keys that differ only by case', function (): void {
         ->and(FinProtector::keys())->toContain('order.view')
         ->and(finProtectorEntry(ThingResource::class, 'admin')->collisions)->toBe(['view' => [Order::class]])
         ->and(finProtectorEntry(OrderResource::class, 'staff')->collisions)->toBe(['view' => [Thing::class]]);
+});
+
+it('flags two keys of one class that differ only by case on its row and on both permissions, with the class as its own other side', function (): void {
+    config()->set('fin-protector.overrides', [ThingResource::class => ['keys' => ['viewAny' => 'Thing.View']]]);
+
+    expect(FinProtector::collisions())->toEqual([new Collision(CollisionType::CaseOnly, ['Thing.View', 'thing.view'], [Thing::class])])
+        ->and(finProtectorEntry(ThingResource::class, 'admin')->collisions)->toBe(['viewAny' => [Thing::class], 'view' => [Thing::class]])
+        ->and(FinProtector::find('Thing.View')->collidesWith)->toBe([Thing::class])
+        ->and(FinProtector::find('thing.view')->collidesWith)->toBe([Thing::class])
+        ->and(FinProtector::find('thing.update')->collidesWith)->toBe([]);
 });
 
 it('reports a key that is also the name of an ability and flags both sides, each naming the other', function (): void {
@@ -204,4 +229,23 @@ it('records a key spatie cannot use safely, and still lists it', function (): vo
         ->and(finProtectorRegistryFindings('media.*'))->toBe([[FindingType::UnsafeKey, ['reason' => 'character', 'character' => '*', 'sources' => [Media::class]], null]])
         ->and(FinProtector::keys())->toContain('reports.*')
         ->and(FinProtector::keys())->toContain('media.*');
+});
+
+it('refuses a key made only of digits wherever it came from, records it and builds the rest', function (): void {
+    config()->set('fin-protector.overrides', [ThingResource::class => ['keys' => ['view' => '123', 'create' => '007', 'update' => '-5']]]);
+
+    expect(finProtectorEntry(ThingResource::class, 'admin')->keys)->toBe(['viewAny' => 'thing.viewAny', 'delete' => 'thing.delete', 'deleteAny' => 'thing.deleteAny'])
+        ->and(finProtectorRegistryFindings(ThingResource::class))->toBe([
+            [FindingType::UnsafeKey, ['reason' => 'digits', 'ability' => 'view', 'key' => '123'], 'admin'],
+            [FindingType::UnsafeKey, ['reason' => 'digits', 'ability' => 'create', 'key' => '007'], 'admin'],
+            [FindingType::UnsafeKey, ['reason' => 'digits', 'ability' => 'update', 'key' => '-5'], 'admin'],
+        ])
+        ->and(finProtectorEntry(ThingResource::class, 'admin')->refused)->toBe([
+            'view' => ['reason' => 'digits', 'label' => 'View', 'key' => '123'],
+            'create' => ['reason' => 'digits', 'label' => 'Create', 'key' => '007'],
+            'update' => ['reason' => 'digits', 'label' => 'Edit', 'key' => '-5'],
+        ])
+        ->and(array_keys(finProtectorEntry(ThingResource::class, 'admin')->abilityLabels))->toBe(['viewAny', 'delete', 'deleteAny'])
+        ->and(FinProtector::find('123'))->toBeNull()
+        ->and(FinProtector::find('007'))->toBeNull();
 });

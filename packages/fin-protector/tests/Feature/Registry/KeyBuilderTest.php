@@ -130,11 +130,33 @@ it('builds from the template, and drops the separator of a part that is empty', 
     'text around it' => ['can:{folders}/{model}/{ability}', 'snake', 'can:shop/order_item/viewAny', 'can:order/viewAny', 'can:role/viewAny'],
 ]);
 
-it('joins folders with a dot, whatever the template puts around them', function (): void {
-    Filament::getPanel('staff')->resources([MissingModel::class]);
+it('joins folders with the text that follows them in the template, or the text before them when the template ends with them', function (string $format, string $case, string $twoFolders, string $packageFolders, string $pinned): void {
+    Filament::getPanel('staff')->resources([MissingModel::class, PinnedRoleResource::class])->pages([ActivityReport::class]);
+    config()->set('fin-protector.overrides', [ActivityReport::class => []]);
+    config()->set('fin-protector.keys', ['format' => $format, 'case' => $case]);
+
+    expect(finProtectorBuiltKey(MissingModel::class, 'viewAny'))->toBe($twoFolders)
+        ->and(finProtectorBuiltKey(ActivityReport::class, 'view'))->toBe($packageFolders)
+        ->and(finProtectorBuiltKey(PinnedRoleResource::class, 'viewAny'))->toBe($pinned)
+        ->and(app(KeyBuilder::class)->problems())->toBe([]);
+})->with([
+    'the default' => ['{folders}.{model}.{ability}', 'kebab', 'fixtures.declarations.missing-model.viewAny', 'audit.reports.activity-report.view', 'role.viewAny'],
+    'a slash' => ['{folders}/{model}/{ability}', 'kebab', 'fixtures/declarations/missing-model/viewAny', 'audit/reports/activity-report/view', 'role/viewAny'],
+    'text around it' => ['can:{folders}/{model}:{ability}', 'snake', 'can:fixtures/declarations/missing_model:viewAny', 'can:audit/reports/activity_report:view', 'can:role:viewAny'],
+    'more than one character' => ['{folders}::{model}.{ability}', 'kebab', 'fixtures::declarations::missing-model.viewAny', 'audit::reports::activity-report.view', 'role.viewAny'],
+    'folders last' => ['{model}.{ability}@{folders}', 'kebab', 'missing-model.viewAny@fixtures@declarations', 'activity-report.view@audit@reports', 'role.viewAny'],
+    'folders last, with text after them' => ['{model}.{ability}[{folders}]', 'kebab', 'missing-model.viewAny[fixtures]declarations]', 'activity-report.view[audit]reports]', 'role.viewAny]'],
+    'nothing between folders and model' => ['{ability}:{folders}{model}', 'pascal', 'viewAny:FixturesDeclarationsMissingModel', 'view:AuditReportsActivityReport', 'viewAny:role'],
+    'folders twice' => ['{folders}.{model}.{ability}@{folders}', 'kebab', 'fixtures.declarations.missing-model.viewAny@fixtures@declarations', 'audit.reports.activity-report.view@audit@reports', 'role.viewAny'],
+    'no folders' => ['{model}:{ability}', 'kebab', 'missing-model:viewAny', 'activity-report:view', 'role:viewAny'],
+]);
+
+it('leaves the dots of a pinned base alone, whatever joins the folders', function (): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.overrides', [OrderItemResource::class => ['key' => 'Warehouse.Lines']]);
     config()->set('fin-protector.keys', ['format' => '{folders}/{model}/{ability}']);
 
-    expect(finProtectorBuiltKey(MissingModel::class, 'viewAny'))->toBe('fixtures.declarations/missing-model/viewAny');
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'update'))->toBe('Warehouse.Lines/update');
 });
 
 it('puts the package\'s prefix first among the folders, so a template without folders has neither', function (): void {

@@ -7,9 +7,11 @@ use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Registry\PanelDiscovery;
+use FinityLabs\FinProtector\Tests\EditorTestCase;
 use FinityLabs\FinProtector\Tests\TestCase;
 
-uses(TestCase::class)->in(__DIR__);
+uses(TestCase::class)->in('Unit', 'Feature/*.php', 'Feature/Registry');
+uses(EditorTestCase::class)->in('Feature/Editor');
 
 /*
  * tests/Fixtures/packages stands in for a second vendor directory. Composer

@@ -34,7 +34,7 @@ final class KeyBuilder implements BuildsPermissionKeys
     {
         if ($entity->key !== null) {
             // A pinned base stands in for prefix, folders and name, as written.
-            return $this->fill(['folders' => '', 'model' => $entity->key, 'ability' => $ability]);
+            return $this->fill([], $entity->key, $ability);
         }
 
         $class = $entity->type === EntityType::Resource ? ($entity->model ?? $entity->class) : $entity->class;
@@ -55,11 +55,7 @@ final class KeyBuilder implements BuildsPermissionKeys
             array_unshift($folders, substr($located['package'], strpos($located['package'], '/') + 1));
         }
 
-        return $this->fill([
-            'folders' => implode('.', array_map($this->cased(...), $folders)),
-            'model' => $this->cased($name),
-            'ability' => $ability,
-        ]);
+        return $this->fill(array_map($this->cased(...), $folders), $this->cased($name), $ability);
     }
 
     /**
@@ -104,9 +100,13 @@ final class KeyBuilder implements BuildsPermissionKeys
     }
 
     /**
-     * @param  array{folders: string, model: string, ability: string}  $parts
+     * Folders are joined with the text that follows {folders} in the
+     * template. When the template ends with {folders} nothing follows, and
+     * they are joined with the text before it.
+     *
+     * @param  list<string>  $folders
      */
-    private function fill(array $parts): string
+    private function fill(array $folders, string $model, string $ability): string
     {
         $format = config('fin-protector.keys.format');
         $format = $this->works($format) ? $format : self::DEFAULT_FORMAT;
@@ -122,17 +122,26 @@ final class KeyBuilder implements BuildsPermissionKeys
                 continue;
             }
 
-            if ($parts[$tokens[$index]] !== '') {
-                $key .= $parts[$tokens[$index]];
+            $isLast = ! isset($tokens[$index + 2]);
+            $endsTemplate = $isLast && $tokens[$index + 1] === '';
+
+            $part = match ($tokens[$index]) {
+                'folders' => implode($endsTemplate ? $tokens[$index - 1] : $tokens[$index + 1], $folders),
+                'model' => $model,
+                default => $ability,
+            };
+
+            if ($part !== '') {
+                $key .= $part;
 
                 continue;
             }
 
             // An empty part takes the text after it along, or the text before it when it is the last part.
-            if (isset($tokens[$index + 2])) {
-                $tokens[$index + 1] = '';
-            } else {
+            if ($isLast) {
                 $key = substr($key, 0, strlen($key) - strlen($tokens[$index - 1]));
+            } else {
+                $tokens[$index + 1] = '';
             }
         }
 

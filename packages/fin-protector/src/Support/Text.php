@@ -46,6 +46,17 @@ final class Text
     }
 
     /**
+     * Whether a name is made only of digits, or is one PHP turns into an
+     * integer as an array's key ("-5"). Such a name is never a key and
+     * never an ability: it comes back out of an array as a number, and
+     * spatie reads a number as an id.
+     */
+    public static function isNumber(mixed $name): bool
+    {
+        return is_int($name) || (is_string($name) && (ctype_digit($name) || (string) (int) $name === $name));
+    }
+
+    /**
      * "order-item", "OrderItem" and "acme.purge" as words.
      */
     public static function headline(string $name): string

@@ -171,6 +171,39 @@ it('records an abstract method and still counts the class as declaring', functio
         ]);
 });
 
+it('drops and records an ability named only with digits, from the attribute, the method and the config alike', function (): void {
+    $reader = new DeclarationReader;
+    $twice = fn (string $layer): array => array_fill(0, 2, [FindingType::InvalidValue, ['layer' => $layer, 'field' => 'add', 'expected' => 'ability or ability => label']]);
+
+    [$fromAttribute, $attributeFindings] = $reader->fromClass(Declared\DigitAbilities::class);
+    [$fromMethod, $methodFindings] = $reader->fromClass(Declared\DigitAbilitiesByMethod::class);
+    [$fromConfig, $configFindings] = $reader->fromOverride(ThingResource::class, ['add' => ['123', '007', 'publish']]);
+
+    expect($fromAttribute->add)->toBe(['publish' => null])
+        ->and($fromMethod->add)->toBe(['publish' => null])
+        ->and($fromConfig->add)->toBe(['publish' => null])
+        ->and(finProtectorReaderFindings($attributeFindings))->toBe($twice('class'))
+        ->and(finProtectorReaderFindings($methodFindings))->toBe($twice('class'))
+        ->and(finProtectorReaderFindings($configFindings))->toBe($twice('config'));
+});
+
+it('drops and records an ability that PHP would keep as a negative number, like one named only with digits', function (): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromOverride(ThingResource::class, ['add' => ['-5', 'publish']]);
+
+    expect($declaration->add)->toBe(['publish' => null])
+        ->and(finProtectorReaderFindings($findings))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'add', 'expected' => 'ability or ability => label']],
+        ]);
+});
+
+it('cannot tell a label under a key made only of digits from a list entry, and reads the label as the ability', function (): void {
+    // PHP hands over ['123' => 'Export'] as [123 => 'Export'], which is also what a list looks like.
+    [$declaration, $findings] = (new DeclarationReader)->fromOverride(ThingResource::class, ['add' => ['123' => 'Export']]);
+
+    expect($declaration->add)->toBe(['Export' => null])
+        ->and($findings)->toBe([]);
+});
+
 it('reads an overrides entry through the same checks as a class', function (): void {
     [$declaration, $findings] = (new DeclarationReader)->fromOverride(ThingResource::class, [
         'add' => ['purge', 'export' => 'Export'],

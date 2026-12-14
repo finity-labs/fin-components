@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 use Filament\Facades\Filament;
 use Filament\Pages\Dashboard;
+use FinityLabs\FinProtector\Data\Finding;
 use FinityLabs\FinProtector\Data\Permission;
+use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Enums\PolicyState;
 use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
+use FinityLabs\FinProtector\Support\Text;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Order;
+use FinityLabs\FinProtector\Tests\Fixtures\Plugins\CallbackPlugin;
 use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesEveryOrderKey;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\DigitDiscovery;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\DigitKeys;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Orders\OrderResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -37,6 +44,27 @@ it('returns one entry per key, with everything a seeder or a check needs', funct
         ->and(FinProtector::keys())->toHaveCount(36)
         ->and(array_unique(FinProtector::keys()))->toHaveCount(36);
 });
+
+it('returns every key as a string, whatever a plugin, the config, a class, a builder or a discovery class hands over', function (?string $discovery, ?string $builder, int $refused): void {
+    Filament::getPanel('staff')->plugins([new CallbackPlugin('digits', fn (): array => ['2024' => [], '007' => [], 'real.key' => []])]);
+    config()->set('fin-protector.custom', ['1999' => [], '-5' => []]);
+    config()->set('fin-protector.overrides', [ThingResource::class => ['keys' => ['view' => '123'], 'add' => ['456']]]);
+    config()->set('fin-protector.resolvers', ['discovery' => $discovery, 'keys' => $builder]);
+
+    $keys = FinProtector::keys();
+    $refusals = array_filter(FinProtector::findings(), fn (Finding $finding): bool => $finding->type === FindingType::UnsafeKey && $finding->details['reason'] === 'digits');
+
+    expect($keys)->each->toBeString()
+        ->and(array_filter($keys, Text::isNumber(...)))->toBe([])
+        ->and(array_keys(FinProtector::permissions()))->toBe($keys)
+        ->and(array_map(fn (Permission $permission): string => $permission->key, array_values(FinProtector::permissions())))->toBe($keys)
+        ->and($keys)->toContain('real.key', 'acme.purge')
+        ->and($refusals)->toHaveCount($refused);
+})->with([
+    'the package\'s own classes' => [null, null, 1],
+    'a discovery class that hands over digits' => [DigitDiscovery::class, null, 2],
+    'a builder that answers with digits' => [null, DigitKeys::class, 11],
+]);
 
 it('returns one entry per class per panel', function (): void {
     $rows = array_map(fn ($entry): string => $entry->entity->panel.' '.class_basename($entry->entity->class), FinProtector::entities());
