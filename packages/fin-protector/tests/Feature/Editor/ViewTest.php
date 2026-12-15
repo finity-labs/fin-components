@@ -16,7 +16,6 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function (): void {
-    RoleFormResource::$configureField = null;
     $this->usesPanel('roles', User::create(['name' => 'Admin', 'email' => 'admin@example.com']));
     $this->role = Role::create(['name' => 'editor', 'guard_name' => 'web']);
     $this->role->givePermissionTo(Permission::findOrCreate('thing.view', 'web'), Permission::findOrCreate('legacy.export', 'web'));
@@ -189,6 +188,30 @@ it('gives the tree\'s element another key once the field became disabled, since 
     expect($enabled)->not->toBe('')
         ->and($disabled)->not->toBe('')
         ->and($disabled)->not->toBe($enabled);
+});
+
+it('gives the tree\'s element another key once the number of boxes up to which groups start open changed, since the script is told so only when it starts', function (): void {
+    $upTo = 500;
+
+    RoleFormResource::$configureField = function (PermissionsField $field) use (&$upTo): PermissionsField {
+        return $field->openGroupsUpTo(function () use (&$upTo): int {
+            return $upTo;
+        });
+    };
+
+    // One page, so the part of the key that names the component stays as it is.
+    $page = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()]);
+    $open = finProtectorTreeKey($page->html());
+
+    $unchanged = finProtectorTreeKey($page->set('data.name', 'renamed')->html());
+
+    $upTo = 5;
+    $closed = finProtectorTreeKey($page->set('data.name', 'renamed again')->assertSeeHtml('openUpTo: 5,')->html());
+
+    expect($open)->not->toBe('')
+        ->and($unchanged)->toBe($open)
+        ->and($closed)->not->toBe('')
+        ->and($closed)->not->toBe($open);
 });
 
 it('shows the line about unlisted permissions with their names, and only when there are some', function (): void {

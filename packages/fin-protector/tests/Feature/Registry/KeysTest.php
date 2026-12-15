@@ -129,6 +129,50 @@ it('records a template or a case that cannot work, and builds with the default',
     'the whole block replaced by a string' => ['{model}.{ability}', ['keys']],
 ]);
 
+it('offers every built key in the ability\'s case, and keeps an exact key and a custom key as written', function (): void {
+    Filament::getPanel('staff')->resources([PinnedRoleResource::class])->pages([SalesReport::class]);
+    config()->set('fin-protector.keys', ['format' => '{ability}:{model}', 'case' => 'pascal', 'ability_case' => 'pascal']);
+    config()->set('fin-protector.custom', ['exportEverything' => ['label' => 'Export everything']]);
+    config()->set('fin-protector.overrides', [SalesReport::class => ['add' => ['send_test'], 'keys' => ['view' => 'view.sales']]]);
+
+    expect(finProtectorEntry(PostReviewResource::class, 'staff')->keys['viewAny'])->toBe('ViewAny:Post')
+        ->and(finProtectorEntry(PinnedRoleResource::class, 'staff')->keys)->toBe([
+            'viewAny' => 'ViewAny:role',
+            'view' => 'View:role',
+            'create' => 'Create:role',
+            'update' => 'Update:role',
+            'delete' => 'Delete:role',
+            'deleteAny' => 'roles:purge',
+        ])
+        ->and(finProtectorEntry(SalesReport::class, 'staff')->keys)->toBe(['view' => 'view.sales', 'send_test' => 'SendTest:SalesReport'])
+        ->and(array_keys(finProtectorEntry(SalesReport::class, 'staff')->abilityLabels))->toBe(['view', 'send_test'])
+        ->and(FinProtector::find('exportEverything'))->not->toBeNull()
+        ->and(FinProtector::find('ExportEverything'))->toBeNull()
+        ->and(FinProtector::keys())->toContain('ViewAny:Post', 'SendTest:SalesReport', 'roles:purge', 'view.sales', 'exportEverything')
+        ->and(finProtectorRegistryFindings('keys.ability_case'))->toBe([]);
+});
+
+it('records an ability case that is none of the four, and builds with the ability as written', function (): void {
+    finProtectorKeyFixtures();
+    config()->set('fin-protector.keys', ['format' => '{ability}:{model}', 'case' => 'pascal', 'ability_case' => 'studly']);
+
+    expect(finProtectorEntry(OrderItemResource::class, 'staff')->keys['viewAny'])->toBe('viewAny:OrderItem')
+        ->and(finProtectorRegistryFindings('keys.ability_case'))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'keys.ability_case', 'expected' => 'kebab, snake, camel, pascal'], null],
+        ]);
+});
+
+it('records a name under keys that is none of the three, and nothing for the three it reads', function (array $keys, string $built, array $findings): void {
+    finProtectorKeyFixtures();
+    config()->set('fin-protector.keys', $keys);
+
+    expect(finProtectorEntry(OrderItemResource::class, 'staff')->keys['viewAny'])->toBe($built)
+        ->and(finProtectorRegistryFindings('keys'))->toBe($findings);
+})->with([
+    'a misspelt name' => [['format' => '{ability}:{model}', 'case' => 'pascal', 'abilty_case' => 'pascal'], 'viewAny:OrderItem', [[FindingType::UnknownArgument, ['layer' => 'config', 'argument' => 'abilty_case'], null]]],
+    'the three it reads' => [['format' => '{ability}:{model}', 'case' => 'pascal', 'ability_case' => 'pascal'], 'ViewAny:OrderItem', []],
+]);
+
 it('lets a host file set one of the two settings and keeps the default of the other', function (): void {
     finProtectorKeyFixtures();
     config()->set('fin-protector.keys', ['case' => 'snake']);

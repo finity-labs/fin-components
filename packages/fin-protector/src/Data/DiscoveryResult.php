@@ -45,7 +45,7 @@ final class DiscoveryResult
 
         foreach ($this->entities as $entity) {
             if ($entity->type === EntityType::Resource && $entity->model === $model) {
-                $abilities = [...$abilities, ...$entity->abilities];
+                $abilities = [...$abilities, ...array_filter($entity->abilities, is_string(...))];
             }
         }
 

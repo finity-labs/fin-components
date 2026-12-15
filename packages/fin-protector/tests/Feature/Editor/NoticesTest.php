@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Editor\CollisionLines;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\Pages\EditRoleForm;
-use FinityLabs\FinProtector\Tests\Fixtures\Editor\RoleFormResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Pages\Reports;
 use FinityLabs\FinProtector\Tests\Fixtures\Plugins\CallbackPlugin;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\PostResource;
@@ -150,7 +149,6 @@ it('says of a key that is an ability\'s name whose check it passes, on which mod
 ]);
 
 it('prints the sentence in the notice with debug on or off, and how to fix it only with debug on', function (bool $debug): void {
-    RoleFormResource::$configureField = null;
     config()->set('app.debug', $debug);
     config()->set('fin-protector.overrides', [RevenueChart::class => ['key' => 'reports', 'label' => 'Reports']]);
     $this->usesPanel('roles', User::create(['name' => 'Admin', 'email' => 'admin@example.com']));
@@ -171,7 +169,6 @@ it('prints the sentence in the notice with debug on or off, and how to fix it on
 })->with([true, false]);
 
 it('shows no notice about collisions when there are none', function (): void {
-    RoleFormResource::$configureField = null;
     $this->usesPanel('roles', User::create(['name' => 'Admin', 'email' => 'admin@example.com']));
 
     Livewire::test(EditRoleForm::class, ['record' => Role::create(['name' => 'editor', 'guard_name' => 'web'])->getKey()])

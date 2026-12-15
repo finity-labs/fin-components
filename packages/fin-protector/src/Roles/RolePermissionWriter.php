@@ -56,8 +56,8 @@ final class RolePermissionWriter
             $rows = $this->rows($wanted, $guard);
             $wantedIds = array_map(fn (Model $row): mixed => $row->getKey(), $rows);
 
-            $give = array_values(array_filter($rows, fn (Model $row): bool => ! in_array($row->getKey(), $heldIds, false)));
-            $revoke = $held->filter(fn (Model $row): bool => isset($offered[(string) $row->getAttribute('name')]) && ! in_array($row->getKey(), $wantedIds, false));
+            $give = array_values(array_filter($rows, fn (Model $row): bool => ! in_array($row->getKey(), $heldIds, true)));
+            $revoke = $held->filter(fn (Model $row): bool => isset($offered[(string) $row->getAttribute('name')]) && ! in_array($row->getKey(), $wantedIds, true));
 
             if ($give !== []) {
                 // Models, never names: spatie reads a string that looks like an id as an id, and looks a name up loosely.

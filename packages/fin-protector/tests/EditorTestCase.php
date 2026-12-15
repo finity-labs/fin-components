@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FinityLabs\FinProtector\Tests;
 
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\BackofficePanelProvider;
+use FinityLabs\FinProtector\Tests\Fixtures\Editor\RoleFormResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\RolesPanelProvider;
 
 /**
@@ -15,6 +16,17 @@ use FinityLabs\FinProtector\Tests\Fixtures\Editor\RolesPanelProvider;
  */
 class EditorTestCase extends TestCase
 {
+    /**
+     * What one test changed on the role form's field is a static, so it is
+     * put back here and no test file has to remember it.
+     */
+    protected function setUp(): void
+    {
+        RoleFormResource::$configureField = null;
+
+        parent::setUp();
+    }
+
     protected function getPackageProviders($app): array
     {
         return [...parent::getPackageProviders($app), RolesPanelProvider::class, BackofficePanelProvider::class];

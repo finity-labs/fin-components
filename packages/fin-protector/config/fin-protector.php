@@ -74,15 +74,19 @@ return [
     | class the app does not own. They are joined with the text that follows
     | {folders} in the format, or with the text before it when the format
     | ends with {folders}. {model} is the model, or the page's or widget's
-    | class. {ability} is the ability as Laravel writes it. A part that comes
-    | out empty takes its separator with it.
+    | class. {ability} is the ability. A part that comes out empty takes its
+    | separator with it.
     |
     | case changes folders and names only: kebab, snake, camel or pascal.
+    | ability_case changes the ability only, with the same four. Left at
+    | null, or left out, the ability stays as Laravel writes it: viewAny.
+    | An exact key and a custom permission's key are never changed.
     |
     */
     'keys' => [
         'format' => '{folders}.{model}.{ability}',
         'case' => 'kebab',
+        'ability_case' => null,
     ],
 
     /*
@@ -109,7 +113,7 @@ return [
     | A class of yours for one of the four steps, by class name, or null for
     | the package's own. Your class implements the contract and can take the
     | package's class as a constructor argument to reuse it. A class under
-    | keys replaces the format and case settings above.
+    | keys replaces the format and both case settings above.
     |
     */
     'resolvers' => [

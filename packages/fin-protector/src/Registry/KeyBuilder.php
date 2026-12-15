@@ -10,8 +10,8 @@ use FinityLabs\FinProtector\Enums\EntityType;
 use Illuminate\Support\Str;
 
 /**
- * Builds a key from the config's template and case setting. A resource's
- * key follows its model, a page's or widget's its own class.
+ * Builds a key from the config's template and its two case settings. A
+ * resource's key follows its model, a page's or widget's its own class.
  */
 final class KeyBuilder implements BuildsPermissionKeys
 {
@@ -32,6 +32,9 @@ final class KeyBuilder implements BuildsPermissionKeys
 
     public function key(Entity $entity, string $ability): string
     {
+        // The ability takes its own case wherever a key is built from the template, under a pinned base too.
+        $ability = $this->abilityCased($ability);
+
         if ($entity->key !== null) {
             // A pinned base stands in for prefix, folders and name, as written.
             return $this->fill([], $entity->key, $ability);
@@ -59,7 +62,7 @@ final class KeyBuilder implements BuildsPermissionKeys
     }
 
     /**
-     * What is wrong with the two settings, as [field, expected] pairs. A
+     * What is wrong with the three settings, as [field, expected] pairs. A
      * setting that fails is read as its default.
      *
      * @return list<array{0: string, 1: string}>
@@ -74,6 +77,7 @@ final class KeyBuilder implements BuildsPermissionKeys
 
         $format = config('fin-protector.keys.format');
         $case = config('fin-protector.keys.case');
+        $abilityCase = config('fin-protector.keys.ability_case');
 
         if ($format !== null && ! $this->works($format)) {
             $problems[] = ['keys.format', 'a template with {model} and {ability}, and no placeholder but {folders}'];
@@ -81,6 +85,10 @@ final class KeyBuilder implements BuildsPermissionKeys
 
         if ($case !== null && ! in_array($case, self::CASES, true)) {
             $problems[] = ['keys.case', implode(', ', self::CASES)];
+        }
+
+        if ($abilityCase !== null && ! in_array($abilityCase, self::CASES, true)) {
+            $problems[] = ['keys.ability_case', implode(', ', self::CASES)];
         }
 
         return $problems;
@@ -151,9 +159,26 @@ final class KeyBuilder implements BuildsPermissionKeys
     private function cased(string $name): string
     {
         $case = config('fin-protector.keys.case');
+
+        return $this->inCase(in_array($case, self::CASES, true) ? $case : self::DEFAULT_CASE, $name);
+    }
+
+    /**
+     * Left out, or set to something that is none of the four, the ability
+     * stays as Laravel writes it.
+     */
+    private function abilityCased(string $ability): string
+    {
+        $case = config('fin-protector.keys.ability_case');
+
+        return in_array($case, self::CASES, true) ? $this->inCase($case, $ability) : $ability;
+    }
+
+    private function inCase(string $case, string $name): string
+    {
         $studly = Str::studly($name);
 
-        return match (in_array($case, self::CASES, true) ? $case : self::DEFAULT_CASE) {
+        return match ($case) {
             'snake' => Str::snake($studly),
             'camel' => Str::camel($studly),
             'pascal' => $studly,

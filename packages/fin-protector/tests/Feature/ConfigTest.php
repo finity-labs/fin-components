@@ -20,7 +20,7 @@ it('ships the seven keys this version reads, with the six basic abilities as the
         ->and($shipped['exclude'])->toBe([])
         ->and($shipped['custom'])->toBe([])
         ->and($shipped['overrides'])->toBe([])
-        ->and($shipped['keys'])->toBe(['format' => '{folders}.{model}.{ability}', 'case' => 'kebab'])
+        ->and($shipped['keys'])->toBe(['format' => '{folders}.{model}.{ability}', 'case' => 'kebab', 'ability_case' => null])
         ->and($shipped['ability_labels'])->toBe([])
         ->and($shipped['resolvers'])->toBe(['discovery' => null, 'keys' => null, 'groups' => null, 'labels' => null]);
 });
@@ -39,5 +39,5 @@ it('holds strings, nulls and arrays only, so a cached config can carry it', func
         expect($value === null || is_string($value))->toBeTrue();
     });
 
-    expect($leaves)->toBe(12);
+    expect($leaves)->toBe(13);
 });

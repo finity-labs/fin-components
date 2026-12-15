@@ -16,6 +16,7 @@ use FinityLabs\FinProtector\Tests\Fixtures\Models\Thing;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
 use FinityLabs\FinProtector\Tests\Fixtures\Widgets\RevenueChart;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -23,13 +24,8 @@ use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function (): void {
-    RoleFormResource::$configureField = null;
     $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@example.com']);
     $this->usesPanel('roles', $this->admin);
-});
-
-afterEach(function (): void {
-    RoleFormResource::$configureField = null;
 });
 
 function finProtectorRole(array $permissions = [], string $guard = 'web'): Role
@@ -198,6 +194,25 @@ it('starts from an empty list on a form that was filled by hand with no list for
         ->and($page->form->getState())->toBe(['name' => 'prefilled']);
 });
 
+it('still starts from an empty list when the host gave the field a hook of its own for that moment, and runs the host\'s hook too', function (string $method): void {
+    $ran = 0;
+
+    RoleFormResource::$configureField = function (PermissionsField $field) use ($method, &$ran): PermissionsField {
+        return $field->{$method}(function (mixed $state) use (&$ran): mixed {
+            $ran++;
+
+            return $state;
+        });
+    };
+
+    $page = Livewire::test(CreateRoleForm::class)->instance();
+    $page->form->fill(['name' => 'prefilled']);
+
+    expect($page->data['permissions'])->toBe([])
+        ->and($page->form->getState())->toBe(['name' => 'prefilled'])
+        ->and($ran)->toBeGreaterThan(0);
+})->with(['afterStateHydrated', 'formatStateUsing']);
+
 it('still takes everything the editor offered off the role for a posted empty list', function (): void {
     $role = finProtectorRole(['thing.view', 'post.publish', 'legacy.export']);
 
@@ -209,6 +224,27 @@ it('still takes everything the editor offered off the role for a posted empty li
 
     expect(finProtectorHeld($role))->toBe(['legacy.export']);
 });
+
+it('leaves a state that is no list as the host\'s hook left it, so the save fails as no list and the role keeps everything it held', function (Closure $configure): void {
+    RoleFormResource::$configureField = $configure;
+    $role = finProtectorRole(['thing.view', 'post.publish', 'legacy.export']);
+    $rows = Permission::query()->count();
+
+    // Nothing is ticked or unticked: the page is saved with what the host's hook put in the field.
+    $page = Livewire::test(EditRoleForm::class, ['record' => $role->getKey()]);
+    $state = $page->get('data.permissions');
+
+    $page->call('save');
+
+    expect(finProtectorHeld($role))->toBe(['legacy.export', 'post.publish', 'thing.view'])
+        ->and($page->errors()->get('data.permissions'))->toBe(['The permissions were not sent as a list.'])
+        ->and($state)->not->toBe([])
+        ->and(Permission::query()->count())->toBe($rows);
+})->with([
+    'formatStateUsing() that returns a collection' => [fn (PermissionsField $field) => $field->formatStateUsing(fn (): Collection => collect(['thing.view', 'post.publish']))],
+    'formatStateUsing() that returns a string' => [fn (PermissionsField $field) => $field->formatStateUsing(fn (): string => 'thing.view')],
+    'afterStateHydrated() that sets a string' => [fn (PermissionsField $field) => $field->afterStateHydrated(fn (PermissionsField $component) => $component->state('thing.view'))],
+]);
 
 it('gives a user with the role the new permission on the next check, with spatie\'s cache warm before the save', function (): void {
     $role = finProtectorRole(['thing.view']);
@@ -468,6 +504,23 @@ it('names each key that stopped being offered while the page was open, when that
 })->with([
     'one key' => [['going.away'], 'The permissions hold a key this role was not offered: going.away.'],
     'two keys' => [['going.away', 'gone.too'], 'The permissions hold keys this role was not offered: going.away, gone.too.'],
+]);
+
+it('names the first ten keys that stopped being offered and counts the rest, however many a page posts', function (int $posted, string $message): void {
+    $role = finProtectorRole();
+    $keys = array_map(fn (int $number): string => sprintf('gone.%02d', $number), range(1, $posted));
+
+    $page = Livewire::test(EditRoleForm::class, ['record' => $role->getKey()])
+        ->set('data.permissions', [...$keys, 'thing.view'])
+        ->call('save')
+        ->assertHasErrors(['data.permissions']);
+
+    expect($page->errors()->get('data.permissions'))->toBe([$message])
+        ->and(finProtectorHeld($role))->toBe([]);
+})->with([
+    'ten' => [10, 'The permissions hold keys this role was not offered: gone.01, gone.02, gone.03, gone.04, gone.05, gone.06, gone.07, gone.08, gone.09, gone.10.'],
+    'eleven' => [11, 'The permissions hold keys this role was not offered: gone.01, gone.02, gone.03, gone.04, gone.05, gone.06, gone.07, gone.08, gone.09, gone.10 and 1 more.'],
+    'three hundred' => [300, 'The permissions hold keys this role was not offered: gone.01, gone.02, gone.03, gone.04, gone.05, gone.06, gone.07, gone.08, gone.09, gone.10 and 290 more.'],
 ]);
 
 it('names what is no key at all by its type, and a key posted twice once', function (): void {

@@ -6,7 +6,7 @@
     $findings = $getFindings();
     $isShowingDeclarationMistakes = $isShowingDeclarationMistakes();
     $unlisted = $getUnlistedNames();
-    $key = $getLivewireKey().'.'.substr(md5(json_encode([$tree, $isDisabled()])), 0, 16);
+    $key = $getLivewireKey().'.'.substr(md5(json_encode([$tree, $isDisabled(), $getOpenGroupsUpTo()])), 0, 16);
 @endphp
 
 <x-dynamic-component :component="$getFieldWrapperView()" :field="$field">

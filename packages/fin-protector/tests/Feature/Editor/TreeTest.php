@@ -386,6 +386,26 @@ it('keeps its copy by the language the registry reads in, which is the translato
     expect(array_column($tree->for('web')['sections'], 'label'))->toContain('General');
 });
 
+it('sorts in the language its texts come in, which is the translator\'s, when the app\'s is another', function (string $app, string $translator, array $sorted): void {
+    // In Swedish "Ö" is a letter of its own and comes after "Z". In English it sorts with "O".
+    config()->set('fin-protector.custom', [
+        'one' => ['label' => 'Zebra', 'group' => 'Zebra'],
+        'two' => ['label' => 'Öl', 'group' => 'Öl'],
+    ]);
+
+    // The app's language first: setting it sets the translator's too. Then the translator's alone, as a package that sets the language of one mail or one job does.
+    app()->setLocale($app);
+    app('translator')->setLocale($translator);
+
+    $sections = app(PermissionTree::class)->for('web')['sections'];
+
+    expect(app()->getLocale())->toBe($app)
+        ->and(array_column($sections[count($sections) - 1]['groups'], 'label'))->toBe($sorted);
+})->with([
+    'the translator alone speaks Swedish' => ['en', 'sv', ['Zebra', 'Öl']],
+    'the app alone speaks Swedish' => ['sv', 'en', ['Öl', 'Zebra']],
+]);
+
 it('builds once for a guard and a language in one request', function (): void {
     $tree = app(PermissionTree::class);
     $first = $tree->for('web');

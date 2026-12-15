@@ -116,7 +116,7 @@ final class PermissionTree
             }
         }
 
-        $collator = new Collator(app()->getLocale());
+        $collator = new Collator(app('translator')->getLocale());
         $byLabel = fn (array $a, array $b): int => $collator->compare($a['label'], $b['label']) ?: strcmp($a['label'], $b['label']);
         $order = array_flip(array_keys(LabelResolver::ABILITIES));
 

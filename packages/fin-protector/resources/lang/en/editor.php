@@ -46,5 +46,6 @@ return [
     'validation' => [
         'list' => 'The permissions were not sent as a list.',
         'not_offered' => 'The permissions hold a key this role was not offered: :keys.|The permissions hold keys this role was not offered: :keys.',
+        'not_offered_more' => 'The permissions hold keys this role was not offered: :keys and :count more.',
     ],
 ];

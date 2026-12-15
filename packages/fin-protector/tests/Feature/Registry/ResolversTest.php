@@ -23,20 +23,25 @@ use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use FinityLabs\FinProtector\Tests\Fixtures\Keys\PinnedRoleResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Post;
 use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesSomePostKeys;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\AbilityCountingGroups;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ColonKeys;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\DigitDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\FailingLabels;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\FitsNoContract;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\IntegerKeyDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\NonStringAbilitiesDiscovery;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\NonTextAbilitiesOnPostsDiscovery;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\NonTextKeyDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\RenamingDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ShoutingLabels;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\StrayPanelDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ThrowingDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\UnbuildableGroups;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\WrappingGroups;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\WrappingKeys;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Orders\OrderResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\PostResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\Widgets\PostStats;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Shop\OrderItems\OrderItemResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Staff\Resources\PostReviews\PostReviewResource;
@@ -85,6 +90,24 @@ it('builds every key with the host\'s builder, except the exact ones, and record
         ->and(finProtectorEntry(PinnedRoleResource::class, 'staff')->keys['deleteAny'])->toBe('roles:purge')
         ->and(finProtectorEntry(PinnedRoleResource::class, 'staff')->keys['view'])->toBe('View:Role')
         ->and(finProtectorRegistryFindings('keys.format'))->toBe([]);
+});
+
+it('hands a host\'s builder the ability as written, and applies the ability\'s case only inside the package\'s own builder', function (): void {
+    Filament::getPanel('staff')->resources([OrderItemResource::class]);
+    WrappingKeys::$asked = [];
+    config()->set('fin-protector.resolvers', ['keys' => WrappingKeys::class]);
+    config()->set('fin-protector.keys', ['format' => '{ability}:{model}', 'case' => 'pascal', 'ability_case' => 'pascal']);
+
+    expect(finProtectorEntry(OrderItemResource::class, 'staff')->keys)->toBe([
+        'viewAny' => 'ViewAny:OrderItem',
+        'view' => 'View:OrderItem',
+        'create' => 'Create:OrderItem',
+        'update' => 'Update:OrderItem',
+        'delete' => 'Delete:OrderItem',
+        'deleteAny' => 'purge:deleteAny',
+    ])
+        ->and(array_values(array_unique(WrappingKeys::$asked)))->toContain('viewAny', 'deleteAny')
+        ->and(WrappingKeys::$asked)->not->toContain('ViewAny');
 });
 
 it('lets a host wrap the package\'s own class for groups and for labels', function (): void {
@@ -238,6 +261,39 @@ it('records each ability that is no text that a host\'s discovery hands over, le
             [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'string', 'given' => 'null'], 'staff'],
             [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'abilities', 'expected' => 'string', 'given' => 'stdClass'], 'staff'],
         ]);
+});
+
+it('records an exact key that is no text that a host\'s discovery hands over, and builds that ability\'s key as if none was given', function (): void {
+    config()->set('fin-protector.resolvers.discovery', NonTextKeyDiscovery::class);
+
+    $tree = app(PermissionTree::class)->for('web');
+    $orders = array_values(array_filter($tree['sections'][1]['groups'][0]['rows'], fn (array $row): bool => $row['label'] === 'Orders'))[0];
+
+    expect(finProtectorEntry(OrderResource::class, 'staff')->keys)->toBe([
+        'viewAny' => 'order.viewAny',
+        'view' => 'order.view',
+        'create' => 'order.create',
+        'update' => 'order.update',
+        'delete' => 'order.delete',
+        'deleteAny' => 'order.deleteAny',
+    ])
+        // No box without a name, and none that nobody can tick.
+        ->and(finProtectorEntry(OrderResource::class, 'staff')->refused)->toBe([])
+        ->and(finProtectorEntry(OrderResource::class, 'staff')->entity->keys)->toBe([])
+        ->and(array_map(fn (array $cell): string => $tree['keys'][$cell[0]], $orders['boxes']))->toBe(['order.viewAny', 'order.view', 'order.create', 'order.update', 'order.delete', 'order.deleteAny'])
+        ->and(finProtectorRegistryFindings(OrderResource::class))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'keys', 'expected' => 'string', 'given' => 'float', 'ability' => 'view'], 'staff'],
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'keys', 'expected' => 'string', 'given' => 'bool', 'ability' => 'create'], 'staff'],
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'keys', 'expected' => 'string', 'given' => 'array', 'ability' => 'update'], 'staff'],
+            [FindingType::InvalidValue, ['layer' => 'discovery', 'field' => 'keys', 'expected' => 'string', 'given' => 'stdClass', 'ability' => 'delete'], 'staff'],
+        ]);
+});
+
+it('hands a host\'s group resolver the cleaned entry of the resource that shows a widget, not the one discovery gave', function (): void {
+    config()->set('fin-protector.resolvers', ['discovery' => NonTextAbilitiesOnPostsDiscovery::class, 'groups' => AbilityCountingGroups::class]);
+
+    expect(finProtectorEntry(PostStats::class, 'admin')?->group)->toBe('PostResource: viewAny, view, create, update, delete, restore, restoreAny, forceDelete, forceDeleteAny, publish')
+        ->and(finProtectorRegistryFindings(PostStats::class))->toBe([]);
 });
 
 it('reads an exact key that a host\'s discovery hands over as a number like the text of that number: refused as made only of digits', function (): void {

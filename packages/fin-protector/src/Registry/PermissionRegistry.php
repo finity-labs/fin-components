@@ -135,10 +135,17 @@ final class PermissionRegistry
         $groups = $this->resolver('groups', ResolvesGroups::class, GroupResolver::class, $findings);
         $labels = $this->resolver('labels', ResolvesLabels::class, LabelResolver::class, $findings);
 
-        // The template and the case setting belong to the package's own builder. A host's builder replaces both.
+        // The template and the two case settings belong to the package's own builder. A host's builder replaces all three.
         if ($builder instanceof KeyBuilder) {
             foreach ($builder->problems() as [$field, $expected]) {
                 $findings[] = new Finding(FindingType::InvalidValue, $field, ['layer' => 'config', 'field' => $field, 'expected' => $expected]);
+            }
+
+            // A name under keys that is none of the three would otherwise do nothing in silence.
+            $settings = config('fin-protector.keys');
+
+            foreach (is_array($settings) ? array_diff(array_keys($settings), ['format', 'case', 'ability_case']) : [] as $unknown) {
+                $findings[] = new Finding(FindingType::UnknownArgument, 'keys', ['layer' => 'config', 'argument' => $unknown]);
             }
         }
 
@@ -159,8 +166,8 @@ final class PermissionRegistry
         $findings = [...$findings, ...$result->findings];
         $panels = Filament::getPanels();
 
-        /** @var array<string, array{0: Entity, 1: array<string, string>, 2: string, 3: ?string, 4: ?string, 5: array<string, string>, 6: array<string, array{reason: string, label: string, key: string|null}>}> $described */
-        $described = [];
+        /** @var array<int, Entity> $cleaned every entry as the rest of the build reads it */
+        $cleaned = [];
 
         foreach ($result->entities as $index => $entity) {
             if (! isset($panels[$entity->panel])) {
@@ -184,11 +191,36 @@ final class PermissionRegistry
                 $entity = $entity->with(abilities: array_values($handed));
             }
 
+            /** @var array<array-key, mixed> $exact the same holds for the exact keys */
+            $exact = $entity->keys;
+
+            // An exact key that is neither text nor a number is no key. It is recorded and left out, so that ability's key is built as if none was given.
+            foreach ($exact as $ability => $key) {
+                if (! is_string($key) && ! is_int($key)) {
+                    if ($key !== null) {
+                        $findings[] = new Finding(FindingType::InvalidValue, $entity->class, ['layer' => 'discovery', 'field' => 'keys', 'expected' => 'string', 'given' => get_debug_type($key), 'ability' => (string) $ability], $entity->panel);
+                    }
+
+                    unset($exact[$ability]);
+                }
+            }
+
+            if (count($exact) !== count($entity->keys)) {
+                $entity = $entity->with(keys: $exact);
+            }
+
+            $cleaned[$index] = $entity;
+        }
+
+        /** @var array<string, array{0: Entity, 1: array<string, string>, 2: string, 3: ?string, 4: ?string, 5: array<string, string>, 6: array<string, array{reason: string, label: string, key: string|null}>}> $described */
+        $described = [];
+
+        foreach ($cleaned as $index => $entity) {
             // A widget that only a resource shows sits in that resource's group, unless a group was declared for it.
             $groupOf = $entity;
 
             if ($entity->type === EntityType::Widget && ! $entity->registeredPlainly && $entity->group === null) {
-                foreach ($result->entities as $other) {
+                foreach ($cleaned as $other) {
                     if ($other->panel === $entity->panel && $other->class === ($entity->resources[0] ?? null)) {
                         $groupOf = $other;
                     }

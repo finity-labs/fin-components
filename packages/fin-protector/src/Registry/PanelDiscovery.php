@@ -96,7 +96,13 @@ final class PanelDiscovery implements DiscoversPermissions
             // PHP makes an integer of a name made only of digits when it is an array's key.
             $class = (string) $class;
 
-            if ($this->isExcluded($class) || ! $this->loads($class, $id)) {
+            if ($this->isExcluded($class)) {
+                $this->seeClassesOf($class);
+
+                continue;
+            }
+
+            if (! $this->loads($class, $id)) {
                 continue;
             }
 
@@ -437,6 +443,36 @@ final class PanelDiscovery implements DiscoversPermissions
     }
 
     /**
+     * A page or a widget that only an excluded resource shows is on no list
+     * once the resource is left out, and an entry in the config for one
+     * still names a class of the panel. The resource is asked for their
+     * names and for nothing else, and a throw is not recorded: the class was
+     * left out.
+     */
+    private function seeClassesOf(string $resource): void
+    {
+        try {
+            if (! class_exists($resource)) {
+                return;
+            }
+
+            foreach ($resource::getWidgets() as $widget) {
+                $widget = $widget instanceof WidgetConfiguration ? $widget->widget : $widget;
+
+                if (is_string($widget)) {
+                    $this->seen[$widget] = true;
+                }
+            }
+
+            foreach ($resource::getPages() as $registration) {
+                $this->seen[$registration->getPage()] = true;
+            }
+        } catch (Throwable) {
+            return;
+        }
+    }
+
+    /**
      * A config entry that matched nothing would otherwise do nothing in
      * silence.
      */
@@ -456,8 +492,10 @@ final class PanelDiscovery implements DiscoversPermissions
     }
 
     /**
-     * An exact match on the name as written in the config. Nothing is asked
-     * of an excluded class.
+     * An exact match on the name as written in the config. An excluded class
+     * is read for nothing. An excluded resource alone is asked which pages
+     * and widgets it shows, so an entry for one of them still counts as
+     * matched.
      */
     private function isExcluded(string $name): bool
     {

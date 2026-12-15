@@ -19,6 +19,7 @@ use FinityLabs\FinProtector\Tests\Fixtures\Resources\Orders\OrderResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\Widgets\PostStats;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Roles\RoleResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Shop\OrderItems\OrderItemResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Staff\Resources\PostReviews\PostReviewResource;
 
 /**
  * The classes the key rules are shown on, put on the staff panel.
@@ -195,6 +196,93 @@ it('reads each of the two settings by itself, so a host file may set only one', 
     expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe('shop.order_item.viewAny')
         ->and(app(KeyBuilder::class)->problems())->toBe([]);
 });
+
+it('gives the ability a case of its own, apart from the case of folders and names', function (string $abilityCase, string $resource, string $page, string $vendor): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.keys', ['format' => '{ability}:{model}', 'case' => 'pascal', 'ability_case' => $abilityCase]);
+
+    expect(finProtectorBuiltKey(PostReviewResource::class, 'viewAny'))->toBe($resource)
+        ->and(finProtectorBuiltKey(SalesReport::class, 'view'))->toBe($page)
+        ->and(finProtectorBuiltKey(RoleResource::class, 'forceDeleteAny'))->toBe($vendor)
+        ->and(app(KeyBuilder::class)->problems())->toBe([]);
+})->with([
+    'kebab' => ['kebab', 'view-any:Post', 'view:SalesReport', 'force-delete-any:Role'],
+    'snake' => ['snake', 'view_any:Post', 'view:SalesReport', 'force_delete_any:Role'],
+    'camel' => ['camel', 'viewAny:Post', 'view:SalesReport', 'forceDeleteAny:Role'],
+    'pascal' => ['pascal', 'ViewAny:Post', 'View:SalesReport', 'ForceDeleteAny:Role'],
+]);
+
+it('leaves the ability as Laravel writes it when its case is left out or null, whatever the case of names', function (array $keys, string $expected): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.keys', $keys);
+
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe($expected)
+        ->and(app(KeyBuilder::class)->problems())->toBe([]);
+})->with([
+    'left out' => [['format' => '{ability}:{model}', 'case' => 'pascal'], 'viewAny:OrderItem'],
+    'null' => [['format' => '{ability}:{model}', 'case' => 'pascal', 'ability_case' => null], 'viewAny:OrderItem'],
+    'left out, default format' => [['case' => 'snake'], 'shop.order_item.viewAny'],
+    'the block as shipped' => [['format' => '{folders}.{model}.{ability}', 'case' => 'kebab'], 'shop.order-item.viewAny'],
+]);
+
+it('changes the ability alone and leaves folders and names to their own case', function (): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.keys', ['ability_case' => 'kebab', 'case' => 'pascal']);
+
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe('Shop.OrderItem.view-any');
+
+    config()->set('fin-protector.keys', ['ability_case' => 'pascal']);
+
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe('shop.order-item.ViewAny');
+});
+
+it('gives the ability its case under a pinned base too, and leaves the base as written', function (): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.overrides', [OrderItemResource::class => ['key' => 'Warehouse.Lines']]);
+    config()->set('fin-protector.keys', ['format' => '{ability}:{model}', 'case' => 'kebab', 'ability_case' => 'pascal']);
+
+    expect(finProtectorBuiltKey(PinnedRoleResource::class, 'viewAny'))->toBe('ViewAny:role')
+        ->and(finProtectorBuiltKey(OrderItemResource::class, 'deleteAny'))->toBe('DeleteAny:Warehouse.Lines');
+});
+
+it('cases an ability that is not written in camel case by its words, and leaves a dot where it is', function (string $ability, string $kebab, string $snake, string $camel, string $pascal): void {
+    $entity = new Entity(type: EntityType::Resource, class: OrderResource::class, panel: 'staff', abilities: [$ability], key: 'order');
+    $built = [];
+
+    foreach (KeyBuilder::CASES as $case) {
+        config()->set('fin-protector.keys', ['format' => '{model}|{ability}', 'ability_case' => $case]);
+        $built[] = app(KeyBuilder::class)->key($entity, $ability);
+    }
+
+    expect($built)->toBe(['order|'.$kebab, 'order|'.$snake, 'order|'.$camel, 'order|'.$pascal]);
+})->with([
+    'camel case' => ['sendTest', 'send-test', 'send_test', 'sendTest', 'SendTest'],
+    'snake case' => ['send_test', 'send-test', 'send_test', 'sendTest', 'SendTest'],
+    'kebab case' => ['view-any', 'view-any', 'view_any', 'viewAny', 'ViewAny'],
+    'pascal case' => ['ViewAny', 'view-any', 'view_any', 'viewAny', 'ViewAny'],
+    'one word' => ['view', 'view', 'view', 'view', 'View'],
+    'a digit' => ['export2fa', 'export2fa', 'export2fa', 'export2fa', 'Export2fa'],
+    'a digit before a capital' => ['viewV2', 'view-v2', 'view_v2', 'viewV2', 'ViewV2'],
+    'capitals in a row' => ['exportPDF', 'export-p-d-f', 'export_p_d_f', 'exportPDF', 'ExportPDF'],
+    'a dot' => ['reports.export', 'reports.export', 'reports.export', 'reports.export', 'Reports.export'],
+    'a dot and a capital' => ['reports.exportAll', 'reports.export-all', 'reports.export_all', 'reports.exportAll', 'Reports.exportAll'],
+    'a space' => ['send test', 'send-test', 'send_test', 'sendTest', 'SendTest'],
+]);
+
+it('says what is wrong with an ability case that is none of the four, and leaves the ability as written', function (mixed $abilityCase): void {
+    finProtectorKeyClasses();
+    config()->set('fin-protector.keys', ['format' => '{ability}:{model}', 'case' => 'pascal', 'ability_case' => $abilityCase]);
+
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe('viewAny:OrderItem')
+        ->and(app(KeyBuilder::class)->problems())->toBe([['keys.ability_case', 'kebab, snake, camel, pascal']]);
+})->with([
+    'another spelling' => ['Pascal'],
+    'a case this version does not have' => ['upper_snake'],
+    'an empty string' => [''],
+    'a number' => [1],
+    'true' => [true],
+    'a list' => [['pascal']],
+]);
 
 it('is a final class behind the contract a host\'s builder implements', function (): void {
     expect(app(KeyBuilder::class))->toBeInstanceOf(BuildsPermissionKeys::class)

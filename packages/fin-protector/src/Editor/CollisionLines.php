@@ -70,6 +70,7 @@ final class CollisionLines
         }
 
         if ($collision->type === CollisionType::AbilityName) {
+            // The name made from the class is a guard no input reaches: every model here comes from an entry the registry described, and every described entry has a row. If that ever stops holding, the notice shows a plainer name and the page still opens.
             $models = array_map(fn (string $model): string => $rows[$model]['label'] ?? Text::headline(class_basename($model)), $collision->models);
 
             return [
@@ -123,6 +124,7 @@ final class CollisionLines
             return $this->text('names.plugin', ['plugin' => substr($source, 7)]);
         }
 
+        // The last name is the same kind of guard: a source is a row, a plugin or the config.
         return $source === 'config' ? $this->text('names.config') : Text::headline(class_basename($source));
     }
 

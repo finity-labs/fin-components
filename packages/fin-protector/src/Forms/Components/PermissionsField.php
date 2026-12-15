@@ -26,6 +26,8 @@ class PermissionsField extends Field
 {
     public const OPEN_GROUPS_UP_TO = 500;
 
+    public const NAMES_REFUSED_KEYS_UP_TO = 10;
+
     protected string $view = 'fin-protector::forms.components.permissions-field';
 
     protected int|Closure $openGroupsUpTo = self::OPEN_GROUPS_UP_TO;
@@ -40,13 +42,6 @@ class PermissionsField extends Field
         parent::setUp();
 
         $this->default([]);
-
-        // A form filled by hand from an array that leaves the field out has no state for it. Nothing ticked is an empty list, and the rule refuses anything else.
-        $this->afterStateHydrated(static function (PermissionsField $component, mixed $state): void {
-            if (! is_array($state)) {
-                $component->state([]);
-            }
-        });
 
         // Out of the data the page saves the role with. The field is still validated.
         $this->dehydrated(false);
@@ -112,11 +107,36 @@ class PermissionsField extends Field
                 $refused = array_values(array_unique($this->component->areHtmlValidationMessagesAllowed() ? array_map(e(...), $refused) : $refused));
 
                 if ($refused !== []) {
+                    // The first few by name and the rest as a number: a page left open across a change of the key settings posts every key it has.
+                    $named = implode(', ', array_slice($refused, 0, PermissionsField::NAMES_REFUSED_KEYS_UP_TO));
+                    $more = count($refused) - PermissionsField::NAMES_REFUSED_KEYS_UP_TO;
+
                     // Put among the validator's messages by hand. In a message handed to $fail Laravel fills in its own placeholders, and a posted name may hold ":attribute".
-                    $this->validator->errors()->add($attribute, trans_choice('fin-protector::editor.validation.not_offered', count($refused), ['keys' => implode(', ', $refused)]));
+                    $this->validator->errors()->add($attribute, $more > 0
+                        ? trans_choice('fin-protector::editor.validation.not_offered_more', $more, ['keys' => $named, 'count' => $more])
+                        : trans_choice('fin-protector::editor.validation.not_offered', count($refused), ['keys' => $named]));
                 }
             }
         });
+    }
+
+    /**
+     * A form filled by hand from an array that leaves the field out has no
+     * state for it. Nothing ticked is an empty list, and the rule refuses
+     * anything else. Done here and not in a hook, since a page that gives
+     * the field a hook of its own for this moment replaces any other. Only
+     * a missing state is filled in: what a host's hook left that is no list
+     * stays as it is, for the rule to refuse.
+     */
+    public function callAfterStateHydrated(): static
+    {
+        parent::callAfterStateHydrated();
+
+        if ($this->getRawState() === null) {
+            $this->state([]);
+        }
+
+        return $this;
     }
 
     /**

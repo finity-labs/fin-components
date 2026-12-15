@@ -175,6 +175,23 @@ it('records an overrides or exclude entry that matches nothing on any panel', fu
         ->and(finProtectorFindings($result, PostReviewResource::class))->toBe([]);
 });
 
+it('counts an entry for a widget or a page as matched when the only resource that shows it is left out', function (): void {
+    config()->set('fin-protector.exclude', [PostResource::class, PostStats::class, PostAnalytics::class]);
+
+    $result = finProtectorDiscover();
+
+    expect(finProtectorEntity($result, PostResource::class, 'admin'))->toBeNull()
+        ->and(finProtectorEntity($result, PostStats::class, 'admin'))->toBeNull()
+        ->and(finProtectorFindings($result, PostResource::class))->toBe([])
+        ->and(finProtectorFindings($result, PostStats::class))->toBe([])
+        ->and(finProtectorFindings($result, PostAnalytics::class))->toBe([]);
+
+    config()->set('fin-protector.exclude', [PostResource::class]);
+    config()->set('fin-protector.overrides', [PostStats::class => ['label' => 'Statistics']]);
+
+    expect(finProtectorFindings(finProtectorDiscover(), PostStats::class))->toBe([]);
+});
+
 it('records an entry in default_abilities that is not a string, once for the run, and keeps the rest', function (): void {
     config()->set('fin-protector.default_abilities', ['viewAny', 7, 'view']);
 

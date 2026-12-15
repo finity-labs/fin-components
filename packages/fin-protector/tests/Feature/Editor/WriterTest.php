@@ -3,13 +3,16 @@
 declare(strict_types=1);
 
 use FinityLabs\FinProtector\Roles\RolePermissionWriter;
+use FinityLabs\FinProtector\Tests\Fixtures\Models\TextKeyPermission;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Thing;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -330,4 +333,48 @@ it('treats two keys that are one row as one permission on a database that compar
 
     expect(finProtectorNames($role))->toBe([])
         ->and(Permission::query()->count())->toBe(1);
+});
+
+it('tells two permission rows apart by their exact id, also when the ids are text that reads as one number', function (): void {
+    Schema::create('text_permissions', function (Blueprint $table): void {
+        $table->string('id')->primary();
+        $table->string('name');
+        $table->string('guard_name');
+        $table->timestamps();
+    });
+
+    Schema::create('text_role_has_permissions', function (Blueprint $table): void {
+        $table->string('permission_id');
+        $table->unsignedBigInteger('role_id');
+        $table->primary(['permission_id', 'role_id']);
+    });
+
+    config()->set('permission.table_names.permissions', 'text_permissions');
+    config()->set('permission.table_names.role_has_permissions', 'text_role_has_permissions');
+    config()->set('permission.models.permission', TextKeyPermission::class);
+    app(PermissionRegistrar::class)->setPermissionClass(TextKeyPermission::class);
+
+    // "7" and "007" are two rows. Compared as numbers they would be one.
+    DB::table('text_permissions')->insert([
+        ['id' => '7', 'name' => 'thing.view', 'guard_name' => 'web'],
+        ['id' => '007', 'name' => 'thing.create', 'guard_name' => 'web'],
+        ['id' => '1e1', 'name' => 'thing.update', 'guard_name' => 'web'],
+        ['id' => '10', 'name' => 'thing.delete', 'guard_name' => 'web'],
+    ]);
+
+    $role = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    DB::table('text_role_has_permissions')->insert([['permission_id' => '7', 'role_id' => $role->getKey()], ['permission_id' => '10', 'role_id' => $role->getKey()]]);
+
+    $held = fn (): array => DB::table('text_role_has_permissions')->where('role_id', $role->getKey())->orderBy('permission_id')->pluck('permission_id')->all();
+    $offered = ['thing.view', 'thing.create', 'thing.update', 'thing.delete'];
+
+    // Given: the wanted row is not held, though a held row's id reads as the same number.
+    app(RolePermissionWriter::class)->apply($role, ['thing.view', 'thing.create', 'thing.delete'], $offered);
+
+    expect($held())->toBe(['007', '10', '7']);
+
+    // Taken: the held row is not wanted, though a wanted row's id reads as the same number.
+    app(RolePermissionWriter::class)->apply($role, ['thing.create', 'thing.update'], $offered);
+
+    expect($held())->toBe(['007', '1e1']);
 });
