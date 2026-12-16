@@ -95,15 +95,14 @@ final class RoleActions
             ->after(static function (Model $replica, Model $record): void {
                 app(RolePermissionWriter::class)->copy($record, $replica);
             })
-            // Duplicate needs replicate and nothing else, so the copy opens only where its maker may go.
-            ->successRedirectUrl(static function (Model $replica): ?string {
+            // Duplicate needs replicate and nothing else. Its maker goes to the copy's edit page if they may edit it,
+            // else to the list, where the copy is a new row. Every page of the screen asks viewAny, so the list is open to them.
+            ->successRedirectUrl(static function (Model $replica): string {
                 $resource = FinProtectorPlugin::roleResourceClass();
 
-                return match (true) {
-                    $resource::canEdit($replica) => $resource::getUrl('edit', ['record' => $replica]),
-                    $resource::canView($replica) => $resource::getUrl('view', ['record' => $replica]),
-                    default => null,
-                };
+                return $resource::canEdit($replica)
+                    ? $resource::getUrl('edit', ['record' => $replica])
+                    : $resource::getUrl('index');
             });
     }
 }

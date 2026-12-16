@@ -525,21 +525,36 @@ it('writes nothing when an action is called by someone who may not', function ()
     expect(Role::query()->where('guard_name', 'web')->whereIn('name', ['editor', 'copy'])->pluck('name')->all())->toBe(['editor']);
 });
 
-it('opens the copy where its maker may go: the edit page, or the view page, or nowhere', function (array $abilities, ?string $page): void {
+it('sends the maker of a copy to its edit page if they may edit it, else to the list', function (string $from, array $abilities, string $page): void {
     Gate::policy(Role::class, SixMethodRolePolicy::class);
 
     $role = Role::create(['name' => 'editor', 'guard_name' => 'web']);
     $this->usesPanel('access', finProtectorRolesUser(['viewAny', 'replicate', ...$abilities]));
 
-    $copied = Livewire::test(ListRoles::class)->callTableAction('replicate', $role, data: ['name' => 'copy'])->assertHasNoTableActionErrors();
+    $copied = $from === 'list'
+        ? Livewire::test(ListRoles::class)->callTableAction('replicate', $role, data: ['name' => 'copy'])->assertHasNoTableActionErrors()
+        : Livewire::test(ViewRole::class, ['record' => $role->getKey()])->callAction('replicate', data: ['name' => 'copy'])->assertHasNoActionErrors();
     $copy = Role::query()->where('name', 'copy')->sole();
 
-    $page === null ? $copied->assertNoRedirect() : $copied->assertRedirect(RoleResource::getUrl($page, ['record' => $copy]));
+    $copied->assertRedirect($page === 'edit' ? RoleResource::getUrl('edit', ['record' => $copy]) : RoleResource::getUrl('index'));
 })->with([
-    'may edit' => [['view', 'update'], 'edit'],
-    'may only view' => [['view'], 'view'],
-    'may neither' => [[], null],
+    'may edit, from the list' => ['list', ['view', 'update'], 'edit'],
+    'may edit, from the source\'s view page' => ['view', ['view', 'update'], 'edit'],
+    'may only view, from the list' => ['list', ['view'], 'index'],
+    'may only view, from the source\'s view page' => ['view', ['view'], 'index'],
+    'may open the list and nothing else' => ['list', [], 'index'],
 ]);
+
+it('opens no page of the screen without viewAny, so whoever reaches Duplicate may open the list', function (): void {
+    Gate::policy(Role::class, SixMethodRolePolicy::class);
+
+    $role = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    $this->usesPanel('access', finProtectorRolesUser(['view', 'update', 'replicate']));
+
+    $this->get(RoleResource::getUrl('index'))->assertForbidden();
+    $this->get(RoleResource::getUrl('view', ['record' => $role]))->assertForbidden();
+    $this->get(RoleResource::getUrl('edit', ['record' => $role]))->assertForbidden();
+});
 
 it('shows what each form of an action check does with a method the policy lacks', function (): void {
     Gate::policy(Role::class, FiveMethodRolePolicy::class);

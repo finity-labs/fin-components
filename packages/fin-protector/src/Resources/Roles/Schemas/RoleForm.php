@@ -32,10 +32,11 @@ final class RoleForm
                 ->live()
                 ->visible(static fn (string $operation): bool => $operation === 'create' && count(self::guards()) > 1)
                 // A tick the chosen guard is not offered is dropped, so the admin is not sent back by the field's own rule.
-                ->afterStateUpdated(static function (Set $set, Get $get, ?string $state): void {
+                // The guard is the one the role is saved with, so a value a request puts into the hidden field drops nothing.
+                ->afterStateUpdated(static function (Set $set, Get $get, ?Model $record): void {
                     $ticked = $get('permissions');
 
-                    $set('permissions', array_values(array_intersect(is_array($ticked) ? $ticked : [], app(PermissionTree::class)->offered((string) $state))));
+                    $set('permissions', array_values(array_intersect(is_array($ticked) ? $ticked : [], app(PermissionTree::class)->offered(self::guardFor($get, $record)))));
                 }),
             PermissionsField::make('permissions')
                 ->guard(static fn (Get $get, ?Model $record): string => self::guardFor($get, $record)),

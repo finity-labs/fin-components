@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Resources\Roles\Pages\CreateRole;
 use FinityLabs\FinProtector\Resources\Roles\Schemas\RoleForm;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\OpenRolePolicy;
@@ -52,4 +53,18 @@ it('checks the name and draws the editor for the panel\'s guard, whatever guard 
 
     expect($page->instance()->form->getFlatFields(withHidden: true)['permissions']->getGuard())->toBe('backoffice')
         ->and(Role::query()->get()->map(fn (Role $role): string => $role->name.'@'.$role->guard_name)->all())->toBe(['agent@backoffice']);
+});
+
+it('keeps the ticks already made when a request puts another guard into the hidden field', function (): void {
+    $key = app(PermissionTree::class)->offered('backoffice')[0];
+
+    // The one-guard harness offers web nothing, so a tick checked against web's keys would be gone.
+    expect(app(PermissionTree::class)->offered('web'))->toBe([]);
+
+    Livewire::test(CreateRole::class)->fillForm(['name' => 'agent', 'permissions' => [$key]])->set('data.guard_name', 'web')->call('create')->assertHasNoFormErrors();
+
+    $role = Role::query()->where('name', 'agent')->sole();
+
+    expect($role->guard_name)->toBe('backoffice')
+        ->and($role->permissions()->pluck('name')->all())->toBe([$key]);
 });

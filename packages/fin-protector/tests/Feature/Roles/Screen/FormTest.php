@@ -63,6 +63,16 @@ it('lets a role keep its own name and refuses another role\'s', function (): voi
     Livewire::test(EditRole::class, ['record' => $editor->getKey()])->fillForm(['name' => 'writer'])->call('save')->assertHasFormErrors(['name' => 'unique']);
 });
 
+it('keeps a role\'s ticks on its edit page when a request puts another guard into the hidden field', function (): void {
+    $editor = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    $editor->givePermissionTo(Permission::create(['name' => $this->webOnly[0], 'guard_name' => 'web']));
+
+    Livewire::test(EditRole::class, ['record' => $editor->getKey()])->assertFormFieldHidden('guard_name')->set('data.guard_name', 'backoffice')->call('save')->assertHasNoFormErrors();
+
+    expect($editor->refresh()->guard_name)->toBe('web')
+        ->and($editor->permissions()->pluck('name')->all())->toBe([$this->webOnly[0]]);
+});
+
 it('offers the guards of the panels on create, preset to this panel\'s, and redraws the editor for the chosen one', function (): void {
     $page = Livewire::test(CreateRole::class)->assertFormFieldVisible('guard_name')->assertFormSet(['guard_name' => 'web']);
     $field = fn () => $page->instance()->form->getFlatFields()['permissions'];
