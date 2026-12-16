@@ -23,6 +23,7 @@ use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Staff\Resources\PostReviews\PostReviewResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Widgets\Reports as ReportsWidget;
 use FinityLabs\FinProtector\Tests\Fixtures\Widgets\RevenueChart;
+use Spatie\Permission\Models\Role;
 
 it('reports no collision for the standing panels', function (): void {
     expect(FinProtector::collisions())->toBe([]);
@@ -125,13 +126,13 @@ it('flags two keys of one class that differ only by case on its row and on both 
 });
 
 it('reports a key that is also the name of an ability and flags both sides, each naming the other', function (): void {
-    config()->set('fin-protector.custom', ['publish' => ['label' => 'Publish anything'], 'replicate' => []]);
+    config()->set('fin-protector.custom', ['publish' => ['label' => 'Publish anything'], 'reorder' => []]);
 
-    [$publish, $replicate] = FinProtector::collisions();
+    [$publish, $reorder] = FinProtector::collisions();
 
-    expect([$publish, $replicate])->toEqual([
+    expect([$publish, $reorder])->toEqual([
         new Collision(CollisionType::AbilityName, ['publish'], ['config'], [Post::class]),
-        new Collision(CollisionType::AbilityName, ['replicate'], ['config']),
+        new Collision(CollisionType::AbilityName, ['reorder'], ['config']),
     ])
         ->and(FinProtector::collisions())->toHaveCount(2)
         // The side that claims the key is flagged and names the model whose check it answers.
@@ -143,7 +144,7 @@ it('reports a key that is also the name of an ability and flags both sides, each
         ->and(FinProtector::find('post.publish')->abilityNameCollisions)->toBe([$publish])
         ->and(FinProtector::find('post.publish')->abilityNameCollisions[0]->sources)->toBe(['config'])
         // A name no resource offers is flagged on its own permission, with no model to name.
-        ->and(FinProtector::find('replicate')->abilityNameCollisions)->toBe([$replicate])
+        ->and(FinProtector::find('reorder')->abilityNameCollisions)->toBe([$reorder])
         // Another resource on the same model that doesn't offer the ability is no side of it.
         ->and(finProtectorEntry(PostReviewResource::class, 'staff')->abilityNameCollisions)->toBe([])
         // These are two permissions, so the fields that link the claims on one stay empty.
@@ -163,7 +164,7 @@ it('keeps apart who claims a key that is an ability\'s name and the models whose
         ->toBe([CollisionType::AbilityName, ['publish'], [Thing::class], [Post::class]])
         // A plugin's key: every model with a view ability, and no page or widget, which have no model.
         ->and([$view->type, $view->keys, $view->sources, $view->models])
-        ->toBe([CollisionType::AbilityName, ['view'], ['plugin:second'], [Post::class, Media::class, Thing::class, Order::class]])
+        ->toBe([CollisionType::AbilityName, ['view'], ['plugin:second'], [Post::class, Role::class, Media::class, Thing::class, Order::class]])
         ->and(FinProtector::collisions())->toHaveCount(2)
         // One row can be on both sides: Thing's viewAny claims publish, and its view is a check the plugin's key answers.
         ->and(finProtectorEntry(ThingResource::class, 'admin')->abilityNameCollisions)->toBe(['viewAny' => [$publish], 'view' => [$view]])

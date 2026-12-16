@@ -7,6 +7,7 @@ use Filament\Pages\Dashboard;
 use Filament\Resources\ResourceConfiguration;
 use Filament\Widgets\AccountWidget;
 use Filament\Widgets\WidgetConfiguration;
+use FinityLabs\FinProtector\Resources\Roles\RoleResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Pages\AuditLog;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Resources\Media\MediaResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Widgets\StorageUsage;
@@ -50,7 +51,7 @@ it('keeps a resource registered only as a configuration out of the plain list', 
     $admin = Filament::getPanel('admin');
     $staff = Filament::getPanel('staff');
 
-    expect(array_values($admin->getResources()))->toEqualCanonicalizing([PostResource::class, MediaResource::class])
+    expect(array_values($admin->getResources()))->toEqualCanonicalizing([PostResource::class, RoleResource::class, MediaResource::class])
         ->and(finProtectorConfiguredResources($admin->getResourceConfigurations()))->toBe([ThingResource::class => ['archive']])
         ->and(array_values($staff->getResources()))->toEqualCanonicalizing([PostResource::class, PostReviewResource::class])
         ->and(finProtectorConfiguredResources($staff->getResourceConfigurations()))->toBe([OrderResource::class => ['open', 'closed']]);

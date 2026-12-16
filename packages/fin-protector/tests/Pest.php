@@ -7,11 +7,25 @@ use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Registry\PanelDiscovery;
+use FinityLabs\FinProtector\Tests\AccessTestCase;
 use FinityLabs\FinProtector\Tests\EditorTestCase;
+use FinityLabs\FinProtector\Tests\OneGuardTestCase;
+use FinityLabs\FinProtector\Tests\OptionsTestCase;
+use FinityLabs\FinProtector\Tests\RolesTestCase;
+use FinityLabs\FinProtector\Tests\SelectTestCase;
+use FinityLabs\FinProtector\Tests\TeamsTestCase;
+use FinityLabs\FinProtector\Tests\TenancyTestCase;
 use FinityLabs\FinProtector\Tests\TestCase;
 
 uses(TestCase::class)->in('Unit', 'Feature/*.php', 'Feature/Registry');
-uses(EditorTestCase::class)->in('Feature/Editor');
+uses(EditorTestCase::class)->in('Feature/Editor', 'Feature/Roles/*.php');
+uses(AccessTestCase::class)->in('Feature/Roles/Access');
+uses(RolesTestCase::class)->in('Feature/Roles/Screen');
+uses(OneGuardTestCase::class)->in('Feature/Roles/OneGuard');
+uses(OptionsTestCase::class)->in('Feature/Roles/Options');
+uses(SelectTestCase::class)->in('Feature/Roles/Select');
+uses(TeamsTestCase::class)->in('Feature/Roles/Teams');
+uses(TenancyTestCase::class)->in('Feature/Roles/Tenancy');
 
 /*
  * tests/Fixtures/packages stands in for a second vendor directory. Composer

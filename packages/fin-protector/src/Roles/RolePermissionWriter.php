@@ -57,7 +57,8 @@ final class RolePermissionWriter
             $wantedIds = array_map(fn (Model $row): mixed => $row->getKey(), $rows);
 
             $give = array_values(array_filter($rows, fn (Model $row): bool => ! in_array($row->getKey(), $heldIds, true)));
-            $revoke = $held->filter(fn (Model $row): bool => isset($offered[(string) $row->getAttribute('name')]) && ! in_array($row->getKey(), $wantedIds, true));
+            // A row of another guard is not this role's to give or to take, whatever its name.
+            $revoke = $held->filter(fn (Model $row): bool => (string) $row->getAttribute('guard_name') === $guard && isset($offered[(string) $row->getAttribute('name')]) && ! in_array($row->getKey(), $wantedIds, true));
 
             if ($give !== []) {
                 // Models, never names: spatie reads a string that looks like an id as an id, and looks a name up loosely.
@@ -68,11 +69,39 @@ final class RolePermissionWriter
             if ($revoke->isNotEmpty()) {
                 $role->revokePermissionTo($revoke);
             }
+
+            // So the role's own "updated at" tells when its permissions last changed.
+            if ($give !== [] || $revoke->isNotEmpty()) {
+                $role->touch();
+            }
         });
 
         // spatie forgets its cache inside give and revoke. That is before the commit when the page opened a transaction of its own.
         $role->getConnection()->afterCommit(fn () => $this->registrar->forgetCachedPermissions());
         $role->unsetRelation('permissions');
+    }
+
+    /**
+     * Gives $copy every permission row $source holds, whatever its name or
+     * guard: the rows the editor lists and the rows it does not. Nothing is
+     * taken off either role.
+     */
+    public function copy(Model $source, Model $copy): void
+    {
+        $roleClass = $this->registrar->getRoleClass();
+
+        if (! is_a($source, $roleClass) || ! is_a($copy, $roleClass) || ! method_exists($source, 'permissions') || ! method_exists($copy, 'permissions') || ! $source->exists || ! $copy->exists) {
+            throw new InvalidArgumentException('A copy needs two saved roles of '.$roleClass.': got '.$source::class.' and '.$copy::class.'.');
+        }
+
+        $copy->getConnection()->transaction(function () use ($source, $copy): void {
+            $source->unsetRelation('permissions');
+            // The pivot rows themselves, not spatie's give: a row of another guard is copied too, and give refuses it.
+            $copy->permissions()->syncWithoutDetaching($source->permissions()->get()->modelKeys());
+        });
+
+        $copy->getConnection()->afterCommit(fn () => $this->registrar->forgetCachedPermissions());
+        $copy->unsetRelation('permissions');
     }
 
     /**
@@ -117,8 +146,8 @@ final class RolePermissionWriter
             // A savepoint of its own, so a refused insert does not spoil the transaction around it.
             return $query->getConnection()->transaction(fn (): Model => $permissionClass::query()->create(['name' => $key, 'guard_name' => $guard]));
         } catch (UniqueConstraintViolationException $exception) {
-            // The row is there after all: the database compares names without case, or another request created it a moment ago.
-            return $permissionClass::query()->where('guard_name', $guard)->where('name', $key)->first() ?? throw $exception;
+            // The row is there after all: the database compares names without case, or another request created it a moment ago. A locking read, because a plain one inside a transaction that reads from a snapshot, as on MySQL, does not see a row committed since.
+            return $permissionClass::query()->where('guard_name', $guard)->where('name', $key)->sharedLock()->first() ?? throw $exception;
         }
     }
 }

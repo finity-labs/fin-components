@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use Acme\Audit\Widgets\EntryCount;
 use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Data\Entity;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Pages\AuditLog;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Resources\Media\MediaResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Declarations\ByAttribute;
+use FinityLabs\FinProtector\Tests\Fixtures\Declarations\OddAndConfiguredWidgets;
 use FinityLabs\FinProtector\Tests\Fixtures\Declarations\ThrowingPages;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Post;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Orders\OrderResource;
@@ -15,6 +17,7 @@ use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\Pages\PostAnalytics;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\PostResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\Widgets\PostStats;
 use FinityLabs\FinProtector\Tests\Fixtures\Staff\Resources\PostReviews\PostReviewResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Widgets\Reports;
 
 /**
  * ByAttribute on the staff panel is the worked example the layer rule was
@@ -134,7 +137,7 @@ it('leaves an excluded class out of the registry and out of its model\'s abiliti
         ->and(finProtectorFindings($result, PostReviewResource::class))->toBe([]);
 });
 
-it('asks nothing of an excluded class', function (): void {
+it('leaves an excluded class out with no finding, also when an excluded resource throws while it is asked which pages and widgets it shows', function (): void {
     Filament::getPanel('staff')->resources([ThrowingPages::class]);
     config()->set('fin-protector.exclude', [PostResource::class, ThrowingPages::class]);
     config()->set('fin-protector.overrides', [PostResource::class => ['label' => 'Articles']]);
@@ -175,7 +178,7 @@ it('records an overrides or exclude entry that matches nothing on any panel', fu
         ->and(finProtectorFindings($result, PostReviewResource::class))->toBe([]);
 });
 
-it('counts an entry for a widget or a page as matched when the only resource that shows it is left out', function (): void {
+it('counts an exclude entry for a widget or a page as matched when the only resource that shows it is left out', function (): void {
     config()->set('fin-protector.exclude', [PostResource::class, PostStats::class, PostAnalytics::class]);
 
     $result = finProtectorDiscover();
@@ -185,11 +188,36 @@ it('counts an entry for a widget or a page as matched when the only resource tha
         ->and(finProtectorFindings($result, PostResource::class))->toBe([])
         ->and(finProtectorFindings($result, PostStats::class))->toBe([])
         ->and(finProtectorFindings($result, PostAnalytics::class))->toBe([]);
+});
 
+it('records an overrides entry for a widget or a page when the only resource that shows it is left out, since the entry then lists nothing', function (): void {
     config()->set('fin-protector.exclude', [PostResource::class]);
-    config()->set('fin-protector.overrides', [PostStats::class => ['label' => 'Statistics']]);
+    config()->set('fin-protector.overrides', [PostStats::class => ['label' => 'Statistics'], PostAnalytics::class => ['label' => 'Analytics']]);
 
-    expect(finProtectorFindings(finProtectorDiscover(), PostStats::class))->toBe([]);
+    $result = finProtectorDiscover();
+
+    expect(finProtectorEntity($result, PostStats::class, 'admin'))->toBeNull()
+        ->and(finProtectorEntity($result, PostStats::class, 'staff'))->toBeNull()
+        ->and(finProtectorFindings($result, PostStats::class))->toBe([[FindingType::UnmatchedConfigEntry, ['key' => 'overrides'], null]])
+        ->and(finProtectorFindings($result, PostAnalytics::class))->toBe([[FindingType::UnmatchedConfigEntry, ['key' => 'overrides'], null]])
+        ->and(finProtectorFindings($result, PostResource::class))->toBe([]);
+
+    // Left out by name as well, the entry is for a class the host left out, like an entry for the resource itself.
+    config()->set('fin-protector.exclude', [PostResource::class, PostStats::class, PostAnalytics::class]);
+
+    expect(finProtectorDiscover()->findings)->toBe([]);
+});
+
+it('reads which widgets an excluded resource shows through a configuration, and past what is no class name', function (): void {
+    Filament::getPanel('staff')->resources([OddAndConfiguredWidgets::class]);
+    config()->set('fin-protector.exclude', [OddAndConfiguredWidgets::class, Reports::class, EntryCount::class]);
+
+    $result = finProtectorDiscover();
+
+    expect(finProtectorEntity($result, OddAndConfiguredWidgets::class, 'staff'))->toBeNull()
+        ->and(finProtectorFindings($result, Reports::class))->toBe([])
+        ->and(finProtectorFindings($result, EntryCount::class))->toBe([])
+        ->and(finProtectorFindings($result, OddAndConfiguredWidgets::class))->toBe([]);
 });
 
 it('records an entry in default_abilities that is not a string, once for the run, and keeps the rest', function (): void {

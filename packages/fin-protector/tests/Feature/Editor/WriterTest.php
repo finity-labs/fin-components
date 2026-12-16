@@ -268,10 +268,17 @@ it('leaves nothing behind when a save fails half-way: the row it created and wha
     $role->givePermissionTo(Permission::findOrCreate('thing.view', 'web'));
 
     // The give goes through, and then the database refuses the revoke, as a lock or a failing trigger of the host's would.
-    DB::statement("CREATE TRIGGER refuse_revoke BEFORE DELETE ON role_has_permissions BEGIN SELECT RAISE(ABORT, 'refused'); END");
+    DB::statement(DB::getDriverName() === 'mysql'
+        ? "CREATE TRIGGER refuse_revoke BEFORE DELETE ON role_has_permissions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'"
+        : "CREATE TRIGGER refuse_revoke BEFORE DELETE ON role_has_permissions BEGIN SELECT RAISE(ABORT, 'refused'); END");
 
-    expect(fn () => app(RolePermissionWriter::class)->apply($role, ['thing.update'], ['thing.view', 'thing.update']))
-        ->toThrow(QueryException::class, 'refused');
+    try {
+        expect(fn () => app(RolePermissionWriter::class)->apply($role, ['thing.update'], ['thing.view', 'thing.update']))
+            ->toThrow(QueryException::class, 'refused');
+    } finally {
+        // A server keeps the trigger after the test, where in-memory SQLite is gone with it.
+        DB::statement('DROP TRIGGER IF EXISTS refuse_revoke');
+    }
 
     expect(finProtectorNames($role))->toBe(['thing.view'])
         ->and(Permission::query()->where('name', 'thing.update')->exists())->toBeFalse();
@@ -292,6 +299,48 @@ it('gives the row another request created a moment ago, and takes back what a li
         ->and(Thing::query()->pluck('name')->all())->toBe(['Creating thing.update']);
 });
 
+it('gives the row another connection committed after this one began to read, on a server where a transaction reads from a snapshot', function (bool $pageOpenedATransaction): void {
+    $role = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    config()->set('database.connections.second', config('database.connections.testing'));
+
+    try {
+        if ($pageOpenedATransaction) {
+            DB::beginTransaction();
+            // The page read before it wrote, and from then on this connection sees the table as it was at that moment.
+            Role::query()->count();
+            DB::connection('second')->table('permissions')->insert(['name' => 'thing.view', 'guard_name' => 'web']);
+        } else {
+            // Committed by the other connection the moment the writer has looked for the name.
+            $created = false;
+
+            DB::listen(function (QueryExecuted $query) use (&$created): void {
+                if (! $created && $query->connectionName === 'testing' && str_starts_with(strtolower($query->sql), 'select') && in_array('thing.view', $query->bindings, true)) {
+                    $created = true;
+                    DB::connection('second')->table('permissions')->insert(['name' => 'thing.view', 'guard_name' => 'web']);
+                }
+            });
+        }
+
+        app(RolePermissionWriter::class)->apply($role, ['thing.view', 'thing.update'], ['thing.view', 'thing.update']);
+
+        if ($pageOpenedATransaction) {
+            DB::commit();
+        }
+
+        expect(DB::connection('second')->table('permissions')->orderBy('name')->pluck('name')->all())->toBe(['thing.update', 'thing.view'])
+            ->and(finProtectorNames($role))->toBe(['thing.update', 'thing.view']);
+    } finally {
+        while (DB::transactionLevel() > 0) {
+            DB::rollBack();
+        }
+
+        DB::purge('second');
+    }
+})->with([
+    'the writer\'s own transaction' => [false],
+    'a transaction the page opened' => [true],
+])->skip(fn (): bool => getenv('FIN_PROTECTOR_TEST_DB') !== 'mysql', 'In-memory SQLite has one connection and no snapshot.');
+
 it('gives the row on the role\'s own guard after a refused insert, when another guard has a row of that name too', function (): void {
     $onBackoffice = Permission::create(['name' => 'impersonate', 'guard_name' => 'backoffice']);
     $role = Role::create(['name' => 'editor', 'guard_name' => 'web']);
@@ -309,11 +358,13 @@ it('gives the row on the role\'s own guard after a refused insert, when another 
 });
 
 it('treats two keys that are one row as one permission on a database that compares names without case', function (): void {
-    // SQLite with NOCASE on the name stands in for MySQL's default collation.
-    DB::statement('PRAGMA foreign_keys = OFF');
-    DB::statement('DROP TABLE permissions');
-    DB::statement('CREATE TABLE permissions (id integer primary key autoincrement, name varchar collate nocase not null, guard_name varchar not null, created_at datetime, updated_at datetime, unique(name, guard_name))');
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    // On MySQL the name column compares without case as it is created. On SQLite NOCASE on the name stands in for that.
+    if (DB::getDriverName() === 'sqlite') {
+        DB::statement('PRAGMA foreign_keys = OFF');
+        DB::statement('DROP TABLE permissions');
+        DB::statement('CREATE TABLE permissions (id integer primary key autoincrement, name varchar collate nocase not null, guard_name varchar not null, created_at datetime, updated_at datetime, unique(name, guard_name))');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
 
     $role = Role::create(['name' => 'editor', 'guard_name' => 'web']);
     $offered = ['Thing.View', 'thing.view'];
@@ -378,3 +429,83 @@ it('tells two permission rows apart by their exact id, also when the ids are tex
 
     expect($held())->toBe(['007', '1e1']);
 });
+
+it('touches the role when its permissions change and only then', function (): void {
+    $role = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    $role->givePermissionTo(Permission::findOrCreate('thing.view', 'web'));
+    $offered = ['thing.view', 'thing.update'];
+    $writer = app(RolePermissionWriter::class);
+    $before = $role->fresh()->updated_at;
+
+    $this->travel(5)->minutes();
+    $writer->apply($role, ['thing.view'], $offered);
+
+    expect($role->fresh()->updated_at->equalTo($before))->toBeTrue();
+
+    $writer->apply($role, ['thing.view', 'thing.update'], $offered);
+    $given = $role->fresh()->updated_at;
+
+    expect($given->greaterThan($before))->toBeTrue();
+
+    $this->travel(5)->minutes();
+    $writer->apply($role, [], $offered);
+
+    expect($role->fresh()->updated_at->greaterThan($given))->toBeTrue();
+});
+
+it('copies every row a role holds onto another role, whatever its name or guard, and takes nothing off either', function (): void {
+    $source = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    $source->givePermissionTo(Permission::findOrCreate('thing.view', 'web'), Permission::findOrCreate('legacy.export', 'web'));
+    // A row of another guard, as an app that changed guards has them. spatie's own give refuses it.
+    DB::table('role_has_permissions')->insert(['permission_id' => Permission::create(['name' => 'thing.update', 'guard_name' => 'backoffice'])->getKey(), 'role_id' => $source->getKey()]);
+
+    $copy = Role::create(['name' => 'copy', 'guard_name' => 'web']);
+    $copy->givePermissionTo(Permission::findOrCreate('thing.delete', 'web'));
+    // Loaded before the copy, as a page that showed the role has it.
+    $copy->load('permissions');
+
+    $holder = User::create(['name' => 'Holder', 'email' => 'holder@example.test']);
+    $holder->assignRole($copy);
+
+    expect($holder->can('legacy.export'))->toBeFalse();
+
+    app(RolePermissionWriter::class)->copy($source, $copy);
+
+    $rows = fn (Role $role): array => DB::table('role_has_permissions')->join('permissions', 'permissions.id', '=', 'permission_id')->where('role_id', $role->getKey())->orderBy('permissions.id')->get()->map(fn (object $row): string => $row->name.'@'.$row->guard_name)->all();
+
+    expect($rows($copy))->toBe(['thing.view@web', 'legacy.export@web', 'thing.update@backoffice', 'thing.delete@web'])
+        ->and($rows($source))->toBe(['thing.view@web', 'legacy.export@web', 'thing.update@backoffice'])
+        ->and($copy->relationLoaded('permissions'))->toBeFalse()
+        // The cache was reset, so the copy's holder has the permission at once.
+        ->and(User::query()->find($holder->getKey())->can('legacy.export'))->toBeTrue();
+});
+
+it('resets the cache after a copy only when the transaction around it commits', function (): void {
+    $source = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    $source->givePermissionTo(Permission::findOrCreate('thing.view', 'web'));
+    $copy = Role::create(['name' => 'copy', 'guard_name' => 'web']);
+    $registrar = app(PermissionRegistrar::class);
+
+    DB::beginTransaction();
+    app(RolePermissionWriter::class)->copy($source, $copy);
+    $registrar->getPermissions();
+    $warmBeforeCommit = $registrar->getCacheRepository()->has($registrar->cacheKey);
+    DB::commit();
+
+    expect($warmBeforeCommit)->toBeTrue()
+        ->and($registrar->getCacheRepository()->has($registrar->cacheKey))->toBeFalse()
+        ->and(finProtectorNames($copy))->toBe(['thing.view']);
+});
+
+it('refuses a copy from or onto something that is no saved role, and writes nothing', function (Closure $source, Closure $copy): void {
+    $saved = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    $saved->givePermissionTo(Permission::findOrCreate('thing.view', 'web'));
+
+    expect(fn () => app(RolePermissionWriter::class)->copy($source($saved), $copy($saved)))->toThrow(InvalidArgumentException::class)
+        ->and(DB::table('role_has_permissions')->count())->toBe(1);
+})->with([
+    'a copy that was never saved' => [fn (Role $saved): Model => $saved, fn (): Model => new Role(['name' => 'copy', 'guard_name' => 'web'])],
+    'a source that was never saved' => [fn (): Model => new Role(['name' => 'ghost', 'guard_name' => 'web']), fn (Role $saved): Model => $saved],
+    'a copy that is a user' => [fn (Role $saved): Model => $saved, fn (): Model => User::create(['name' => 'U', 'email' => 'u@example.test'])],
+    'a source that is a user' => [fn (): Model => User::create(['name' => 'U', 'email' => 'u@example.test']), fn (Role $saved): Model => $saved],
+]);

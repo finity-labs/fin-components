@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FinityLabs\FinProtector\Resources\Roles\Schemas;
+
+use Closure;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use FinityLabs\FinProtector\Editor\PermissionTree;
+use FinityLabs\FinProtector\Forms\Components\PermissionsField;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\Rules\Unique;
+use Spatie\Permission\PermissionRegistrar;
+
+final class RoleForm
+{
+    public static function configure(Schema $schema): Schema
+    {
+        return $schema->columns(1)->components([
+            self::name(static fn (Get $get, ?Model $record): string => self::guardFor($get, $record), ignoreRecord: true),
+            Select::make('guard_name')
+                ->label(__('fin-protector::roles.form.guard'))
+                ->options(static fn (): array => array_combine(self::guards(), self::guards()))
+                ->default(static fn (): string => Filament::getAuthGuard())
+                ->required()
+                ->selectablePlaceholder(false)
+                ->live()
+                ->visible(static fn (string $operation): bool => $operation === 'create' && count(self::guards()) > 1)
+                // A tick the chosen guard is not offered is dropped, so the admin is not sent back by the field's own rule.
+                ->afterStateUpdated(static function (Set $set, Get $get, ?string $state): void {
+                    $ticked = $get('permissions');
+
+                    $set('permissions', array_values(array_intersect(is_array($ticked) ? $ticked : [], app(PermissionTree::class)->offered((string) $state))));
+                }),
+            PermissionsField::make('permissions')
+                ->guard(static fn (Get $get, ?Model $record): string => self::guardFor($get, $record)),
+        ]);
+    }
+
+    /**
+     * The name of a role: required, 255 characters at most, and free on the
+     * guard the closure answers. The form ignores the role being edited. The
+     * dialog of a copy does not, since the source's own name is taken.
+     */
+    public static function name(Closure $guard, bool $ignoreRecord): TextInput
+    {
+        return TextInput::make('name')
+            ->label(__('fin-protector::roles.form.name'))
+            ->required()
+            ->maxLength(255)
+            // On the role model's whole table, by name and guard, as the database's own index is.
+            // Not through the resource's query: a list a host narrowed would pass a name the index then refuses.
+            ->unique(
+                table: static fn (): string => app(PermissionRegistrar::class)->getRoleClass(),
+                ignoreRecord: $ignoreRecord,
+                modifyRuleUsing: static fn (Unique $rule, TextInput $component): Unique => $rule->where('guard_name', (string) $component->evaluate($guard)),
+            );
+    }
+
+    /**
+     * The guards of the app's panels, in the order the panels are registered.
+     *
+     * @return list<string>
+     */
+    public static function guards(): array
+    {
+        $guards = [];
+
+        foreach (Filament::getPanels() as $panel) {
+            $guards[$panel->getAuthGuard()] = true;
+        }
+
+        return array_map(strval(...), array_keys($guards));
+    }
+
+    /**
+     * The guard the role is saved with, so the guard a name has to be free
+     * on and the one the permission field draws for: the role's own, or the
+     * one chosen for a new role, or this panel's while the form has no guard
+     * field. A guard a request puts into the hidden field is not read.
+     */
+    private static function guardFor(Get $get, ?Model $record): string
+    {
+        return self::guardOf($record) ?? (string) ((count(self::guards()) > 1 ? $get('guard_name') : null) ?? Filament::getAuthGuard());
+    }
+
+    /**
+     * The guard of a role that exists. It never changes on this screen.
+     */
+    private static function guardOf(?Model $record): ?string
+    {
+        $guard = $record !== null && $record->exists ? $record->getAttribute('guard_name') : null;
+
+        return is_string($guard) && $guard !== '' ? $guard : null;
+    }
+}

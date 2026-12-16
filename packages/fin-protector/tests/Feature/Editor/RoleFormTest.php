@@ -63,7 +63,7 @@ function finProtectorNameReads(Closure $during): int
     $queries = array_column(DB::getQueryLog(), 'query');
     DB::disableQueryLog();
 
-    return count(array_filter($queries, fn (string $sql): bool => str_starts_with(str_replace(['"', '`'], '', $sql), 'select name from permissions inner join role_has_permissions')));
+    return count(array_filter($queries, fn (string $sql): bool => str_starts_with(str_replace(['"', '`'], '', $sql), 'select name, guard_name from permissions inner join role_has_permissions')));
 }
 
 it('loads what the role holds of what the editor offers, as a sorted list of strings', function (): void {
@@ -213,6 +213,26 @@ it('still starts from an empty list when the host gave the field a hook of its o
         ->and($ran)->toBeGreaterThan(0);
 })->with(['afterStateHydrated', 'formatStateUsing']);
 
+it('fills in a missing state before the host\'s hook runs, so a hook that takes only a list is handed an empty one on a form filled by hand', function (string $method): void {
+    $handed = [];
+
+    RoleFormResource::$configureField = function (PermissionsField $field) use ($method, &$handed): PermissionsField {
+        return $field->{$method}(function (array $state) use (&$handed): array {
+            $handed[] = $state;
+
+            return $state;
+        });
+    };
+
+    $page = Livewire::test(CreateRoleForm::class)->instance();
+    $handed = [];
+
+    $page->form->fill(['name' => 'prefilled']);
+
+    expect($handed)->toBe([[]])
+        ->and($page->data['permissions'])->toBe([]);
+})->with(['afterStateHydrated', 'formatStateUsing']);
+
 it('still takes everything the editor offered off the role for a posted empty list', function (): void {
     $role = finProtectorRole(['thing.view', 'post.publish', 'legacy.export']);
 
@@ -244,6 +264,10 @@ it('leaves a state that is no list as the host\'s hook left it, so the save fail
     'formatStateUsing() that returns a collection' => [fn (PermissionsField $field) => $field->formatStateUsing(fn (): Collection => collect(['thing.view', 'post.publish']))],
     'formatStateUsing() that returns a string' => [fn (PermissionsField $field) => $field->formatStateUsing(fn (): string => 'thing.view')],
     'afterStateHydrated() that sets a string' => [fn (PermissionsField $field) => $field->afterStateHydrated(fn (PermissionsField $component) => $component->state('thing.view'))],
+    'formatStateUsing() that returns an empty collection' => [fn (PermissionsField $field) => $field->formatStateUsing(fn (): Collection => collect())],
+    'formatStateUsing() that returns an empty string' => [fn (PermissionsField $field) => $field->formatStateUsing(fn (): string => '')],
+    'formatStateUsing() that returns null' => [fn (PermissionsField $field) => $field->formatStateUsing(fn (): mixed => null)],
+    'afterStateHydrated() that sets null' => [fn (PermissionsField $field) => $field->afterStateHydrated(fn (PermissionsField $component) => $component->state(null))],
 ]);
 
 it('gives a user with the role the new permission on the next check, with spatie\'s cache warm before the save', function (): void {
@@ -266,10 +290,10 @@ it('gives a user with the role the new permission on the next check, with spatie
         ->and($next->can('thing.view'))->toBeFalse();
 });
 
-it('saves every box the editor offers at once, a pair that differs only by case, a custom key and a key two classes build among them', function (): void {
+it('saves every box the editor offers at once, a custom key and a key two classes build among them, and creates no row for two keys that differ only by case', function (): void {
     config()->set('fin-protector.custom', ['impersonate' => ['label' => 'Impersonate users']]);
     config()->set('fin-protector.overrides', [
-        // thing.viewAny and Thing.ViewAny differ only by case.
+        // thing.viewAny and Thing.ViewAny differ only by case, so neither is offered.
         ThingResource::class => ['keys' => ['view' => 'Thing.ViewAny']],
         // reports.view is the key of a page and of a widget.
         RevenueChart::class => ['key' => 'reports', 'label' => 'Reports'],
@@ -278,7 +302,8 @@ it('saves every box the editor offers at once, a pair that differs only by case,
     $role = finProtectorRole();
     $offered = app(PermissionTree::class)->offered('web');
 
-    expect($offered)->toContain('Thing.ViewAny', 'thing.viewAny', 'impersonate', 'acme.export', 'reports.view')
+    expect($offered)->toContain('thing.create', 'impersonate', 'acme.export', 'reports.view')
+        ->and($offered)->not->toContain('Thing.ViewAny', 'thing.viewAny')
         ->and(Permission::query()->count())->toBe(0);
 
     Livewire::test(EditRoleForm::class, ['record' => $role->getKey()])
@@ -299,10 +324,89 @@ it('saves every box the editor offers at once, a pair that differs only by case,
     $reader->assignRole($role);
     $next = User::query()->find($reader->getKey());
 
-    expect($next->can('Thing.ViewAny'))->toBeTrue()
-        ->and($next->can('thing.viewAny'))->toBeTrue()
+    expect($next->can('thing.create'))->toBeTrue()
         ->and($next->can('impersonate'))->toBeTrue()
-        ->and($next->can('reports.view'))->toBeTrue();
+        ->and($next->can('reports.view'))->toBeTrue()
+        ->and($next->can('Thing.ViewAny'))->toBeFalse()
+        ->and($next->can('thing.viewAny'))->toBeFalse();
+});
+
+it('refuses a tick whose row is stored in another spelling on a database that compares names without case, and gives nothing', function (): void {
+    // On MySQL the name column compares without case as it is created. On SQLite NOCASE on the name stands in for that.
+    if (DB::getDriverName() === 'sqlite') {
+        DB::statement('PRAGMA foreign_keys = OFF');
+        DB::statement('DROP TABLE permissions');
+        DB::statement('CREATE TABLE permissions (id integer primary key autoincrement, name varchar collate nocase not null, guard_name varchar not null, created_at datetime, updated_at datetime, unique(name, guard_name))');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    // An old seeder, or a key setting that changed since: the row is there under a spelling the editor does not offer.
+    Permission::create(['name' => 'Thing.View', 'guard_name' => 'web']);
+    $role = finProtectorRole();
+
+    $page = Livewire::test(EditRoleForm::class, ['record' => $role->getKey()])
+        ->set('data.permissions', ['thing.update', 'thing.view'])
+        ->call('save')
+        ->assertHasErrors(['data.permissions']);
+
+    expect($page->errors()->get('data.permissions'))->toBe(['The database holds a ticked permission under another spelling and compares names without case, so it cannot be given as ticked: Thing.View.'])
+        ->and(finProtectorHeld($role))->toBe([])
+        ->and(Permission::query()->pluck('name')->all())->toBe(['Thing.View']);
+
+    // Without that tick the save goes through, and the stored row is left alone.
+    Livewire::test(EditRoleForm::class, ['record' => $role->getKey()])
+        ->set('data.permissions', ['thing.update'])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(finProtectorHeld($role))->toBe(['thing.update']);
+});
+
+it('asks the database for other spellings once per save, and not at all when nothing is ticked', function (): void {
+    $role = finProtectorRole(['thing.update']);
+    $asked = function (array $ticked) use ($role): int {
+        $page = Livewire::test(EditRoleForm::class, ['record' => $role->getKey()])->set('data.permissions', $ticked);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $page->call('save')->assertHasNoErrors();
+        $queries = array_column(DB::getQueryLog(), 'query');
+        DB::disableQueryLog();
+
+        return count(array_filter($queries, fn (string $sql): bool => str_starts_with(str_replace(['"', '`'], '', $sql), 'select name from permissions where guard_name = ?')));
+    };
+
+    expect($asked(['thing.update', 'thing.view']))->toBe(1)
+        ->and($asked([]))->toBe(0);
+});
+
+it('refuses a posted key of two that differ only by case, and leaves the one the role holds with it through a save that unticks everything', function (): void {
+    // thing.viewAny and Thing.ViewAny differ only by case.
+    config()->set('fin-protector.overrides', [ThingResource::class => ['keys' => ['view' => 'Thing.ViewAny']]]);
+
+    $role = finProtectorRole(['Thing.ViewAny', 'thing.update']);
+    $rows = Permission::query()->count();
+
+    $page = Livewire::test(EditRoleForm::class, ['record' => $role->getKey()])
+        // Held, and drawn as a box nobody can tick: not in the list the form saves, and not in the line about unlisted permissions.
+        ->assertSet('data.permissions', ['thing.update'])
+        ->assertDontSeeHtml('data-fin-protector-notice="unlisted"')
+        ->set('data.permissions', ['thing.viewAny'])
+        ->call('save')
+        ->assertHasErrors(['data.permissions']);
+
+    expect($page->errors()->get('data.permissions'))->toBe(['The permissions hold a key this role was not offered: thing.viewAny.'])
+        ->and(finProtectorHeld($role))->toBe(['Thing.ViewAny', 'thing.update'])
+        ->and(Permission::query()->count())->toBe($rows);
+
+    Livewire::test(EditRoleForm::class, ['record' => $role->getKey()])
+        ->set('data.permissions', [])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    // What the editor offered is gone, and the key it could not offer stays with the role.
+    expect(finProtectorHeld($role))->toBe(['Thing.ViewAny'])
+        ->and(Permission::query()->count())->toBe($rows);
 });
 
 it('saves the list on the create page once the role exists, and never into the role\'s own columns', function (): void {

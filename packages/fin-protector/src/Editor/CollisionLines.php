@@ -24,6 +24,7 @@ final class CollisionLines
 
     public function __construct(
         private readonly PermissionRegistry $registry,
+        private readonly PermissionTree $tree,
     ) {}
 
     /**
@@ -39,6 +40,29 @@ final class CollisionLines
         $permissions = $this->registry->permissions();
 
         return array_map(fn (Collision $collision): array => $this->line($collision, $rows, $permissions), $this->registry->collisions());
+    }
+
+    /**
+     * The entries of all() about a key that is drawn for this guard, as a
+     * box a role on it can tick or as a disabled one. A collision among
+     * keys only another guard is offered says nothing to this guard's role.
+     *
+     * @return list<array{line: string, count: int, parameters: array<string, string>, sources: list<string>, fix: string}>
+     */
+    public function for(string $guard): array
+    {
+        $drawn = array_fill_keys([...$this->tree->offered($guard), ...array_map(strval(...), array_keys($this->tree->disabled($guard)))], true);
+        $rows = $this->rows();
+        $permissions = $this->registry->permissions();
+        $lines = [];
+
+        foreach ($this->registry->collisions() as $collision) {
+            if (array_filter($collision->keys, fn (string $key): bool => isset($drawn[$key])) !== []) {
+                $lines[] = $this->line($collision, $rows, $permissions);
+            }
+        }
+
+        return $lines;
     }
 
     /**
@@ -82,7 +106,7 @@ final class CollisionLines
             ];
         }
 
-        // Two rows with one key are two boxes that move together. A custom permission that a class also builds has no box of its own.
+        // Two rows with one key are two boxes that move together. A custom permission that a class also builds has no box of its own where that class's row is drawn for the guard, and one of its own elsewhere.
         $hasCustom = array_filter($collision->sources, fn (string $source): bool => ! isset($rows[$source])) !== [];
 
         return [

@@ -171,6 +171,7 @@
                 <span data-reason="length">{{ __('fin-protector::editor.disabled.length') }}</span>
                 <span data-reason="empty">{{ __('fin-protector::editor.disabled.empty') }}</span>
                 <span data-reason="digits">{{ __('fin-protector::editor.disabled.digits') }}</span>
+                <span data-reason="case">{{ __('fin-protector::editor.disabled.case') }}</span>
             </template>
         </div>
 

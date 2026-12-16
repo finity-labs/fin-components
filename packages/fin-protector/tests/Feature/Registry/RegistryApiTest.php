@@ -41,8 +41,8 @@ it('returns one entry per key, with everything a seeder or a check needs', funct
     ))
         ->and(FinProtector::find('nothing.here'))->toBeNull()
         ->and(FinProtector::keys())->toBe(array_keys(FinProtector::permissions()))
-        ->and(FinProtector::keys())->toHaveCount(36)
-        ->and(array_unique(FinProtector::keys()))->toHaveCount(36);
+        ->and(FinProtector::keys())->toHaveCount(42)
+        ->and(array_unique(FinProtector::keys()))->toHaveCount(42);
 });
 
 it('returns every key as a string, whatever a plugin, the config, a class, a builder or a discovery class hands over', function (?string $discovery, ?string $builder, int $refused): void {
@@ -63,14 +63,14 @@ it('returns every key as a string, whatever a plugin, the config, a class, a bui
 })->with([
     'the package\'s own classes' => [null, null, 1],
     'a discovery class that hands over digits' => [DigitDiscovery::class, null, 2],
-    'a builder that answers with digits' => [null, DigitKeys::class, 11],
+    'a builder that answers with digits' => [null, DigitKeys::class, 12],
 ]);
 
 it('returns one entry per class per panel', function (): void {
     $rows = array_map(fn ($entry): string => $entry->entity->panel.' '.class_basename($entry->entity->class), FinProtector::entities());
 
     expect($rows)->toBe([
-        'admin PostResource', 'admin MediaResource', 'admin ThingResource', 'admin GeneralSettings', 'admin Reports', 'admin RevenueChart', 'admin PostStats',
+        'admin PostResource', 'admin RoleResource', 'admin MediaResource', 'admin ThingResource', 'admin GeneralSettings', 'admin Reports', 'admin RevenueChart', 'admin PostStats',
         'staff PostResource', 'staff PostReviewResource', 'staff OrderResource', 'staff PostStats',
     ]);
 });
@@ -150,7 +150,7 @@ it('feeds a seeder', function (): void {
         StoredPermission::findOrCreate($key, 'web');
     }
 
-    expect(StoredPermission::count())->toBe(36)
+    expect(StoredPermission::count())->toBe(42)
         ->and(StoredPermission::where('name', 'post.publish')->exists())->toBeTrue();
 });
 

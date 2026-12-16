@@ -74,7 +74,7 @@ it('lets a host\'s discovery drop a class, replace abilities and set exact keys'
 it('builds every key with the host\'s builder, except the exact ones, and records an ability it fails on', function (): void {
     Filament::getPanel('staff')->resources([PinnedRoleResource::class, OrderItemResource::class]);
     config()->set('fin-protector.resolvers', ['keys' => ColonKeys::class]);
-    config()->set('fin-protector.keys', ['format' => 'ignored']);
+    config()->set('fin-protector.keys', ['format' => 'ignored', 'abilty_case' => 'pascal']);
 
     $orderItems = finProtectorEntry(OrderItemResource::class, 'staff');
 
@@ -89,7 +89,9 @@ it('builds every key with the host\'s builder, except the exact ones, and record
         ])
         ->and(finProtectorEntry(PinnedRoleResource::class, 'staff')->keys['deleteAny'])->toBe('roles:purge')
         ->and(finProtectorEntry(PinnedRoleResource::class, 'staff')->keys['view'])->toBe('View:Role')
-        ->and(finProtectorRegistryFindings('keys.format'))->toBe([]);
+        // The block under keys belongs to the package's own builder. Under a host's builder it is not read, so nothing in it is reported.
+        ->and(finProtectorRegistryFindings('keys.format'))->toBe([])
+        ->and(finProtectorRegistryFindings('keys'))->toBe([]);
 });
 
 it('hands a host\'s builder the ability as written, and applies the ability\'s case only inside the package\'s own builder', function (): void {

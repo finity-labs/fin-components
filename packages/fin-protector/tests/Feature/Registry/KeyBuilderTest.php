@@ -186,16 +186,21 @@ it('says what is wrong with a template or a case that cannot work, and builds wi
     'an unknown placeholder' => [['format' => '{folder}.{model}.{ability}'], ['keys.format']],
     'not a string' => [['format' => ['{model}.{ability}'], 'case' => 'SCREAMING'], ['keys.format', 'keys.case']],
     'a host file that sets only the case, wrongly' => [['case' => 'Kebab'], ['keys.case']],
+    'both cases wrongly, each said' => [['case' => 'PASCAL', 'ability_case' => 'PASCAL'], ['keys.case', 'keys.ability_case']],
     'the whole block replaced by a string' => ['{model}.{ability}', ['keys']],
 ]);
 
-it('reads each of the two settings by itself, so a host file may set only one', function (): void {
+it('reads each of the three settings by itself, so a host file may set only one', function (array $keys, string $expected): void {
     finProtectorKeyClasses();
-    config()->set('fin-protector.keys', ['case' => 'snake']);
+    config()->set('fin-protector.keys', $keys);
 
-    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe('shop.order_item.viewAny')
+    expect(finProtectorBuiltKey(OrderItemResource::class, 'viewAny'))->toBe($expected)
         ->and(app(KeyBuilder::class)->problems())->toBe([]);
-});
+})->with([
+    'the format' => [['format' => '{model}:{ability}'], 'order-item:viewAny'],
+    'the case of names' => [['case' => 'snake'], 'shop.order_item.viewAny'],
+    'the case of the ability' => [['ability_case' => 'snake'], 'shop.order-item.view_any'],
+]);
 
 it('gives the ability a case of its own, apart from the case of folders and names', function (string $abilityCase, string $resource, string $page, string $vendor): void {
     finProtectorKeyClasses();
@@ -222,7 +227,8 @@ it('leaves the ability as Laravel writes it when its case is left out or null, w
     'left out' => [['format' => '{ability}:{model}', 'case' => 'pascal'], 'viewAny:OrderItem'],
     'null' => [['format' => '{ability}:{model}', 'case' => 'pascal', 'ability_case' => null], 'viewAny:OrderItem'],
     'left out, default format' => [['case' => 'snake'], 'shop.order_item.viewAny'],
-    'the block as shipped' => [['format' => '{folders}.{model}.{ability}', 'case' => 'kebab'], 'shop.order-item.viewAny'],
+    'the format and the case of names as shipped, the ability\'s case left out' => [['format' => '{folders}.{model}.{ability}', 'case' => 'kebab'], 'shop.order-item.viewAny'],
+    'the block as shipped, read from the config file' => [(require dirname(__DIR__, 3).'/config/fin-protector.php')['keys'], 'shop.order-item.viewAny'],
 ]);
 
 it('changes the ability alone and leaves folders and names to their own case', function (): void {
@@ -267,7 +273,21 @@ it('cases an ability that is not written in camel case by its words, and leaves 
     'a dot' => ['reports.export', 'reports.export', 'reports.export', 'reports.export', 'Reports.export'],
     'a dot and a capital' => ['reports.exportAll', 'reports.export-all', 'reports.export_all', 'reports.exportAll', 'Reports.exportAll'],
     'a space' => ['send test', 'send-test', 'send_test', 'sendTest', 'SendTest'],
+    'capitals only' => ['VIEW', 'v-i-e-w', 'v_i_e_w', 'vIEW', 'VIEW'],
+    'a colon' => ['export:pdf', 'export:pdf', 'export:pdf', 'export:pdf', 'Export:pdf'],
 ]);
+
+it('keeps an ability with no word in it as written, since its case would leave nothing of it', function (string $ability): void {
+    $entity = new Entity(type: EntityType::Resource, class: OrderResource::class, panel: 'staff', abilities: [$ability], key: 'order');
+    $built = [];
+
+    foreach (KeyBuilder::CASES as $case) {
+        config()->set('fin-protector.keys', ['format' => '{model}|{ability}', 'ability_case' => $case]);
+        $built[] = app(KeyBuilder::class)->key($entity, $ability);
+    }
+
+    expect($built)->toBe(array_fill(0, 4, 'order|'.$ability));
+})->with(['_', '-', '__', ' ']);
 
 it('says what is wrong with an ability case that is none of the four, and leaves the ability as written', function (mixed $abilityCase): void {
     finProtectorKeyClasses();

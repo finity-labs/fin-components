@@ -12,12 +12,13 @@ function finProtectorShippedConfig(): array
     return require dirname(__DIR__, 2).'/config/fin-protector.php';
 }
 
-it('ships the seven keys this version reads, with the six basic abilities as the default', function (): void {
+it('ships the eight keys this version reads, with the six basic abilities as the default', function (): void {
     $shipped = finProtectorShippedConfig();
 
-    expect(array_keys($shipped))->toBe(['default_abilities', 'exclude', 'custom', 'overrides', 'keys', 'ability_labels', 'resolvers'])
+    expect(array_keys($shipped))->toBe(['default_abilities', 'exclude', 'exclude_panels', 'custom', 'overrides', 'keys', 'ability_labels', 'resolvers'])
         ->and($shipped['default_abilities'])->toBe(['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'])
         ->and($shipped['exclude'])->toBe([])
+        ->and($shipped['exclude_panels'])->toBe([])
         ->and($shipped['custom'])->toBe([])
         ->and($shipped['overrides'])->toBe([])
         ->and($shipped['keys'])->toBe(['format' => '{folders}.{model}.{ability}', 'case' => 'kebab', 'ability_case' => null])

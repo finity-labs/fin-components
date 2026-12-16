@@ -9,6 +9,7 @@ use FinityLabs\FinProtector\Data\Entity;
 use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Registry\PanelDiscovery;
+use FinityLabs\FinProtector\Resources\Roles\RoleResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Models\Media;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Pages\AuditLog;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Resources\Media\MediaResource;
@@ -52,7 +53,7 @@ it('finds every resource on every panel, configurations included', function (): 
     $resources = finProtectorListed(finProtectorDiscover()->entities)['resource'];
 
     expect(array_keys($resources))->toBe(['admin', 'staff'])
-        ->and($resources['admin'])->toEqualCanonicalizing([PostResource::class, MediaResource::class, ThingResource::class])
+        ->and($resources['admin'])->toEqualCanonicalizing([PostResource::class, RoleResource::class, MediaResource::class, ThingResource::class])
         ->and($resources['staff'])->toEqualCanonicalizing([PostResource::class, PostReviewResource::class, OrderResource::class]);
 });
 
@@ -129,7 +130,8 @@ it('adds the four soft-delete abilities only for a model that uses SoftDeletes',
 
 it('offers replicate and reorder only when they are added', function (): void {
     foreach (finProtectorDiscover()->entities as $entity) {
-        expect(array_intersect(['replicate', 'reorder'], $entity->abilities))->toBe([]);
+        // The package's own roles row adds replicate in its declaration, and no other row has either.
+        expect(array_values(array_intersect(['replicate', 'reorder'], $entity->abilities)))->toBe($entity->class === RoleResource::class ? ['replicate'] : []);
     }
 
     config()->set('fin-protector.overrides', [OrderResource::class => ['add' => ['replicate', 'reorder' => 'Reorder orders']]]);

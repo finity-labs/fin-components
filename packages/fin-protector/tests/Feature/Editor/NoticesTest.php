@@ -98,7 +98,7 @@ it('names a model that two resources share by the label of the first of them', f
         ->and(finProtectorSentence($lines[0]))->toBe('Posts and a custom permission in the config are one permission, post.view. A role that holds it holds both.');
 });
 
-it('says of two keys that differ only by case where they are one permission', function (): void {
+it('says of two keys that differ only by case where they are one permission, and that their boxes cannot be ticked', function (): void {
     config()->set('fin-protector.overrides', [ThingResource::class => ['keys' => ['view' => 'Thing.ViewAny']]]);
 
     $lines = app(CollisionLines::class)->all();
@@ -110,7 +110,7 @@ it('says of two keys that differ only by case where they are one permission', fu
         'sources' => [ThingResource::class],
         'fix' => 'fin-protector::editor.collisions.fix.case_only',
     ]])
-        ->and(finProtectorSentence($lines[0]))->toBe('thing.viewAny and Thing.ViewAny differ only in upper and lower case. A database that compares names without case keeps them as one permission, and there ticking either box gives it.')
+        ->and(finProtectorSentence($lines[0]))->toBe('thing.viewAny and Thing.ViewAny differ only in upper and lower case. A database that compares names without case keeps them as one permission, so their boxes can\'t be ticked.')
         ->and(finProtectorFix($lines[0]))->toBe('thing.viewAny and Thing.ViewAny: pin one spelling on both, or another key on one of them.');
 });
 
@@ -131,8 +131,8 @@ it('says of a key that is an ability\'s name whose check it passes, on which mod
     'an ability several models offer' => [
         ['view' => []],
         6,
-        ['key' => 'view', 'ability' => 'View', 'models' => 'Posts, Media, Things, Orders, Roles and Order Items'],
-        'Whoever holds view passes the View check on Posts, Media, Things, Orders, Roles and Order Items, whatever their policies say.',
+        ['key' => 'view', 'ability' => 'View', 'models' => 'Posts, Roles, Media, Things, Orders and Order Items'],
+        'Whoever holds view passes the View check on Posts, Roles, Media, Things, Orders and Order Items, whatever their policies say.',
     ],
     'an ability one model offers' => [
         ['publish' => []],
@@ -141,10 +141,10 @@ it('says of a key that is an ability\'s name whose check it passes, on which mod
         'Whoever holds publish passes the Publish post check on Posts, whatever its policy says.',
     ],
     'an ability no resource offers' => [
-        ['replicate' => []],
+        ['reorder' => []],
         0,
-        ['key' => 'replicate', 'ability' => 'Replicate', 'models' => ''],
-        'Whoever holds replicate passes every Replicate check, whatever a policy says.',
+        ['key' => 'reorder', 'ability' => 'Reorder', 'models' => ''],
+        'Whoever holds reorder passes every Reorder check, whatever a policy says.',
     ],
 ]);
 

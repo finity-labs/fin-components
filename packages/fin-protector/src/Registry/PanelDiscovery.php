@@ -15,6 +15,8 @@ use FinityLabs\FinProtector\Data\Entity;
 use FinityLabs\FinProtector\Data\Finding;
 use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\FinProtectorPlugin;
+use FinityLabs\FinProtector\Resources\Roles\RoleResource;
 use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use ReflectionMethod;
@@ -49,6 +51,9 @@ final class PanelDiscovery implements DiscoversPermissions
     /** @var list<string> the class names and keys the config leaves out */
     private array $excluded = [];
 
+    /** @var list<string> the ids of the panels the config leaves out as a whole */
+    private array $skippedPanels = [];
+
     /** @var array<string, mixed> the config's entry for a class, by class name */
     private array $overrides = [];
 
@@ -65,6 +70,10 @@ final class PanelDiscovery implements DiscoversPermissions
         $this->readConfig();
 
         foreach (Filament::getPanels() as $panel) {
+            if (in_array($panel->getId(), $this->skippedPanels, true)) {
+                continue;
+            }
+
             $this->context->within($panel, fn () => $this->readPanel($panel));
         }
 
@@ -202,6 +211,24 @@ final class PanelDiscovery implements DiscoversPermissions
         // Each plugin is read with its panel current, whatever the one before it left behind.
         foreach ($panel->getPlugins() as $pluginId => $plugin) {
             $this->context->within($panel, fn () => $this->readPlugin((string) $pluginId, $plugin, $id));
+
+            if ($plugin instanceof FinProtectorPlugin) {
+                $this->reportRoleResource($plugin, (string) $pluginId, $id);
+            }
+        }
+    }
+
+    /**
+     * A class handed to the plugin's roleResource() that does not extend the
+     * package's role resource is not used. That is a mistake in the host's
+     * panel provider, so it is reported and never thrown.
+     */
+    private function reportRoleResource(FinProtectorPlugin $plugin, string $pluginId, string $panel): void
+    {
+        $named = $plugin->getRoleResource();
+
+        if ($named !== null && ! is_a($named, RoleResource::class, true)) {
+            $this->findings[] = new Finding(FindingType::InvalidValue, $named, ['layer' => 'plugin', 'plugin' => $pluginId, 'field' => 'roleResource', 'expected' => 'a class that extends '.RoleResource::class], $panel);
         }
     }
 
@@ -444,28 +471,25 @@ final class PanelDiscovery implements DiscoversPermissions
 
     /**
      * A page or a widget that only an excluded resource shows is on no list
-     * once the resource is left out, and an entry in the config for one
-     * still names a class of the panel. The resource is asked for their
-     * names and for nothing else, and a throw is not recorded: the class was
-     * left out.
+     * once the resource is left out, and an entry under exclude for one
+     * still names a class of the panel. An entry under overrides for one
+     * the host did not leave out lists nothing, and is said like any entry
+     * that matched nothing. The resource is asked for their names and for
+     * nothing else, and a throw is not recorded: the class was left out.
      */
     private function seeClassesOf(string $resource): void
     {
         try {
-            if (! class_exists($resource)) {
-                return;
-            }
-
             foreach ($resource::getWidgets() as $widget) {
                 $widget = $widget instanceof WidgetConfiguration ? $widget->widget : $widget;
 
                 if (is_string($widget)) {
-                    $this->seen[$widget] = true;
+                    $this->isExcluded($widget);
                 }
             }
 
             foreach ($resource::getPages() as $registration) {
-                $this->seen[$registration->getPage()] = true;
+                $this->isExcluded($registration->getPage());
             }
         } catch (Throwable) {
             return;
@@ -489,13 +513,21 @@ final class PanelDiscovery implements DiscoversPermissions
                 $this->findings[] = new Finding(FindingType::UnmatchedConfigEntry, $name, ['key' => 'exclude']);
             }
         }
+
+        $panels = Filament::getPanels();
+
+        foreach ($this->skippedPanels as $id) {
+            if (! isset($panels[$id])) {
+                $this->findings[] = new Finding(FindingType::UnmatchedConfigEntry, $id, ['key' => 'exclude_panels']);
+            }
+        }
     }
 
     /**
      * An exact match on the name as written in the config. An excluded class
      * is read for nothing. An excluded resource alone is asked which pages
-     * and widgets it shows, so an entry for one of them still counts as
-     * matched.
+     * and widgets it shows, so an entry under exclude for one of them still
+     * counts as matched.
      */
     private function isExcluded(string $name): bool
     {
@@ -509,7 +541,7 @@ final class PanelDiscovery implements DiscoversPermissions
     }
 
     /**
-     * The three keys the classes are read against, taken once per run. A
+     * The four keys the panels are read against, taken once per run. A
      * value of the wrong shape is recorded and left out, and the rest
      * stands.
      */
@@ -517,6 +549,7 @@ final class PanelDiscovery implements DiscoversPermissions
     {
         $this->defaultAbilities = $this->names('default_abilities', 'list of abilities');
         $this->excluded = $this->names('exclude', 'list of class names and keys');
+        $this->skippedPanels = $this->names('exclude_panels', 'list of panel ids');
         $this->overrides = [];
 
         foreach ($this->configured('overrides') as $class => $entry) {
@@ -551,8 +584,8 @@ final class PanelDiscovery implements DiscoversPermissions
     }
 
     /**
-     * A list of names from the config. An entry that is not a string is
-     * recorded and left out.
+     * A list of names from the config. An entry that is not a string, is
+     * empty or is a number as text ("2024") is recorded and left out.
      *
      * @return list<string>
      */

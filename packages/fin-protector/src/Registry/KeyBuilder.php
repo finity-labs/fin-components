@@ -165,13 +165,21 @@ final class KeyBuilder implements BuildsPermissionKeys
 
     /**
      * Left out, or set to something that is none of the four, the ability
-     * stays as Laravel writes it.
+     * stays as Laravel writes it. So does an ability with no word in it,
+     * since its case would leave nothing of it and the key would name the
+     * model alone.
      */
     private function abilityCased(string $ability): string
     {
         $case = config('fin-protector.keys.ability_case');
 
-        return in_array($case, self::CASES, true) ? $this->inCase($case, $ability) : $ability;
+        if (! in_array($case, self::CASES, true)) {
+            return $ability;
+        }
+
+        $cased = $this->inCase($case, $ability);
+
+        return $cased === '' ? $ability : $cased;
     }
 
     private function inCase(string $case, string $name): string

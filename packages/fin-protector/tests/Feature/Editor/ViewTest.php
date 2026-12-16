@@ -105,8 +105,10 @@ it('sends the registry once with the page: a key is in the page once, and no row
 it('carries a sentence for each reason a box can be disabled for, as a template the script reads', function (): void {
     $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
 
-    foreach (['character', 'length', 'empty', 'digits'] as $reason) {
-        expect($html)->toContain('data-reason="'.$reason.'">'.e(__('fin-protector::editor.disabled.'.$reason)).'<');
+    foreach (['character', 'length', 'empty', 'digits', 'case'] as $reason) {
+        // A line missing from the language file comes back as its own name, on both sides of the first check.
+        expect(__('fin-protector::editor.disabled.'.$reason))->toStartWith('Not selectable: ')
+            ->and($html)->toContain('data-reason="'.$reason.'">'.e(__('fin-protector::editor.disabled.'.$reason)).'<');
     }
 });
 

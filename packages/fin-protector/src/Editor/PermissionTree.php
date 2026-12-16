@@ -22,8 +22,9 @@ use Illuminate\Support\Str;
  * A box is one of three shapes. Offered: [place of its key among the keys,
  * place of its label among the labels]. Disabled, under a name a role can
  * hold from before: [name, place of its label, reason, detail]. That is a
- * key spatie cannot use safely, or a name made only of digits, which the
- * registry refused as a key. Disabled, with no name at all because the
+ * key spatie cannot use safely, a key that differs only by case from
+ * another one this guard is offered, or a name made only of digits, which
+ * the registry refused as a key. Disabled, with no name at all because the
  * answer was empty: [null, place of its label, reason, null].
  */
 final class PermissionTree
@@ -131,6 +132,9 @@ final class PermissionTree
 
         $general = ['ungrouped' => [], 'groups' => []];
 
+        /** @var array<string, true> $inARow the keys a row drawn for this guard holds */
+        $inARow = [];
+
         foreach ($this->registry->entities() as $entry) {
             // A row whose every key was refused is still drawn: its boxes say why.
             if (! isset($panels[$entry->entity->panel]) || ($entry->keys === [] && $entry->refused === [])) {
@@ -138,6 +142,12 @@ final class PermissionTree
             }
 
             $row = $this->row($entry, $order);
+
+            foreach ($row['boxes'] as $box) {
+                if ($box['key'] !== null) {
+                    $inARow[$box['key']] = true;
+                }
+            }
 
             if ($entry->group === null) {
                 $panels[$entry->entity->panel]['ungrouped'][] = $row;
@@ -147,14 +157,22 @@ final class PermissionTree
         }
 
         foreach ($this->registry->permissions() as $key => $permission) {
-            // A key an entry also builds is drawn in that entry's row.
+            $own = $permission->panels;
+
             if ($permission->ability !== null) {
-                continue;
+                // A key an entry also builds is drawn in that entry's row, where that row is drawn for this guard.
+                if (isset($inARow[(string) $key])) {
+                    continue;
+                }
+
+                // No such row here, so a custom key keeps a box of its own. The panels listed are the entry's too:
+                // a key from the config alone has none of its own and goes under General, a plugin's goes on its panels of this guard.
+                $own = in_array('config', $permission->sources, true) ? [] : $own;
             }
 
-            $row = ['label' => $permission->label, 'type' => 'custom', 'boxes' => [['key' => (string) $key, 'label' => $permission->label, 'refused' => null]]];
+            $row = ['label' => $permission->entityLabel ?? $permission->label, 'type' => 'custom', 'boxes' => [['key' => (string) $key, 'label' => $permission->label, 'refused' => null]]];
 
-            foreach ($permission->panels === [] ? [null] : $permission->panels as $panel) {
+            foreach ($own === [] ? [null] : $own as $panel) {
                 if ($panel !== null && ! isset($panels[$panel])) {
                     continue;
                 }
@@ -174,6 +192,8 @@ final class PermissionTree
                 unset($target);
             }
         }
+
+        $unsafe += $this->caseOnly([...array_values($panels), $general]);
 
         $keys = [];
         $labels = [];
@@ -262,6 +282,49 @@ final class PermissionTree
         unset($section, $group, $row, $cell);
 
         return ['keys' => $keys, 'disabled' => $this->drawn($sections), 'labels' => array_map(strval(...), array_keys($labels)), 'sections' => $sections, 'boxes' => $boxes];
+    }
+
+    /**
+     * The keys this guard is offered that differ from another one of them
+     * only by case, each with the other spellings. A database that compares
+     * names without case keeps such keys as one row, and a check on the
+     * spelling that is not the row's fails, so none of them is offered, on
+     * any database. A permission row belongs to one guard, so two spellings
+     * that no single guard is offered are no pair.
+     *
+     * @param  list<array{ungrouped: list<array<string, mixed>>, groups: array<string, list<array<string, mixed>>>}>  $sections
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    private function caseOnly(array $sections): array
+    {
+        $spellings = [];
+
+        foreach ($sections as $section) {
+            foreach ([$section['ungrouped'], ...array_values($section['groups'])] as $rows) {
+                foreach ($rows as $row) {
+                    foreach ($row['boxes'] as $box) {
+                        if ($box['key'] !== null) {
+                            $spellings[mb_strtolower($box['key'])][$box['key']] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        $pairs = [];
+
+        foreach ($spellings as $found) {
+            // PHP keeps a key made only of digits as a number, and such a key has no case.
+            $found = array_map(strval(...), array_keys($found));
+            sort($found, SORT_STRING);
+
+            foreach (count($found) > 1 ? $found : [] as $key) {
+                $pairs[$key] = ['case', implode(', ', array_diff($found, [$key]))];
+            }
+        }
+
+        return $pairs;
     }
 
     /**

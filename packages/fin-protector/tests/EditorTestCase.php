@@ -11,8 +11,9 @@ use FinityLabs\FinProtector\Tests\Fixtures\Editor\RolesPanelProvider;
 /**
  * The harness for the role form: the two panels of the plain harness, a
  * third that carries a test-only role resource with real create and edit
- * pages, and a fourth on a guard of its own. The package itself ships no
- * role resource in this phase.
+ * pages, whose field a test can configure, and a fourth on a guard of its
+ * own. The package's own role resource is on the admin panel, where the
+ * plugin puts it.
  */
 class EditorTestCase extends TestCase
 {

@@ -58,6 +58,7 @@ it('returns every entry of the test panels through the facade: sub-folders, page
 
     expect(finProtectorWholeRows())->toBe([
         'resource | admin | PostResource | - | Blog | Posts | custom | post.viewAny post.view post.create post.update post.delete post.restore post.restoreAny post.forceDelete post.forceDeleteAny post.publish',
+        'resource | admin | RoleResource | - | - | Roles | none | laravel-permission.role.viewAny laravel-permission.role.view laravel-permission.role.create laravel-permission.role.update laravel-permission.role.delete laravel-permission.role.replicate',
         'resource | admin | MediaResource | - | - | Media | none | media.viewAny media.view media.create media.update media.delete media.deleteAny',
         'resource | admin | ThingResource | - | - | Things | none | thing.viewAny thing.view thing.create thing.update thing.delete thing.deleteAny',
         'page | admin | GeneralSettings | - | Settings | General Settings | - | general-settings.view general-settings.save',
@@ -82,8 +83,8 @@ it('returns every key of those panels once, the custom ones last', function (): 
 
     $keys = FinProtector::keys();
 
-    expect($keys)->toHaveCount(57)
-        ->and(array_unique($keys))->toHaveCount(57)
+    expect($keys)->toHaveCount(63)
+        ->and(array_unique($keys))->toHaveCount(63)
         ->and(array_slice($keys, -2))->toBe(['acme.purge', 'acme.export'])
         ->and(array_values(array_filter($keys, fn (string $key): bool => str_starts_with($key, 'audit.'))))->toBe([
             'audit.entry.viewAny', 'audit.entry.view', 'audit.entry.create', 'audit.entry.update', 'audit.entry.delete', 'audit.entry.deleteAny',

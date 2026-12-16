@@ -16,6 +16,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Validator;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * A role's permissions as one field. Its state is a sorted list of keys, it
@@ -34,7 +35,7 @@ class PermissionsField extends Field
 
     protected string|Closure|null $guard = null;
 
-    /** @var array{0: Model, 1: list<string>}|null the names one record holds, read once for as long as this field object lives, which is one request */
+    /** @var array{0: Model, 1: list<string>, 2: list<string>}|null the record, the names it holds on its own guard, and its rows of other guards as "name (guard)", read once for as long as this field object lives, which is one request */
     protected ?array $heldNames = null;
 
     protected function setUp(): void
@@ -93,6 +94,13 @@ class PermissionsField extends Field
                     return;
                 }
 
+                // A role with no guard has no permissions of its own to give. Said here, since the save would write nothing and say it worked.
+                if ($value !== [] && $this->component->hasRecordWithoutGuard()) {
+                    $fail(__('fin-protector::editor.validation.no_guard'));
+
+                    return;
+                }
+
                 $offered = $this->component->getOfferedKeys();
                 $refused = [];
 
@@ -115,6 +123,15 @@ class PermissionsField extends Field
                     $this->validator->errors()->add($attribute, $more > 0
                         ? trans_choice('fin-protector::editor.validation.not_offered_more', $more, ['keys' => $named, 'count' => $more])
                         : trans_choice('fin-protector::editor.validation.not_offered', count($refused), ['keys' => $named]));
+
+                    return;
+                }
+
+                // A save writes only what it offered. Where the database holds a ticked key in another spelling and takes the two for one name, the writer would give that row.
+                $stored = $this->component->getOtherSpellingsStored($value);
+
+                if ($stored !== []) {
+                    $this->validator->errors()->add($attribute, trans_choice('fin-protector::editor.validation.other_spelling', count($stored), ['names' => implode(', ', $this->component->areHtmlValidationMessagesAllowed() ? array_map(e(...), $stored) : $stored)]));
                 }
             }
         });
@@ -124,19 +141,18 @@ class PermissionsField extends Field
      * A form filled by hand from an array that leaves the field out has no
      * state for it. Nothing ticked is an empty list, and the rule refuses
      * anything else. Done here and not in a hook, since a page that gives
-     * the field a hook of its own for this moment replaces any other. Only
-     * a missing state is filled in: what a host's hook left that is no list
-     * stays as it is, for the rule to refuse.
+     * the field a hook of its own for this moment replaces any other. Done
+     * before that hook runs, so a hook that takes only a list is handed
+     * one, and never after it: what a host's hook leaves that is no list,
+     * nothing at all included, stays as it is for the rule to refuse.
      */
     public function callAfterStateHydrated(): static
     {
-        parent::callAfterStateHydrated();
-
         if ($this->getRawState() === null) {
             $this->state([]);
         }
 
-        return $this;
+        return parent::callAfterStateHydrated();
     }
 
     /**
@@ -179,6 +195,49 @@ class PermissionsField extends Field
     }
 
     /**
+     * The names the database holds, on the guard these keys would be
+     * written for, that it matches to one of the keys and that are not
+     * exactly one of them. The database is asked, so whatever its column
+     * folds counts: case, and on MySQL accents too. Empty on a column that
+     * compares exactly.
+     *
+     * @param  list<string>  $keys
+     *
+     * @return list<string>
+     */
+    public function getOtherSpellingsStored(array $keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+
+        $record = $this->getRecord();
+        $own = $record instanceof Model && $record->exists ? $record->getAttribute('guard_name') : null;
+        $stored = app(PermissionRegistrar::class)->getPermissionClass()::query()
+            ->where('guard_name', is_string($own) && $own !== '' ? $own : $this->getGuard())
+            ->whereIn('name', $keys)
+            ->toBase()
+            ->pluck('name')
+            ->all();
+
+        $other = array_values(array_diff(array_map(strval(...), $stored), $keys));
+        sort($other, SORT_STRING);
+
+        return $other;
+    }
+
+    /**
+     * Whether the field edits a saved role whose guard is empty. Nothing
+     * of spatie's writes one, and a row from elsewhere can have it.
+     */
+    public function hasRecordWithoutGuard(): bool
+    {
+        $record = $this->getRecord();
+
+        return $record instanceof Model && $record->exists && in_array($record->getAttribute('guard_name'), [null, ''], true);
+    }
+
+    /**
      * @return list<string>
      */
     public function getOfferedKeys(): array
@@ -187,9 +246,10 @@ class PermissionsField extends Field
     }
 
     /**
-     * Every permission name the role holds, read by exact name. The state,
-     * the disabled boxes and the line about unlisted names all ask for it,
-     * and the table is read once for them.
+     * Every permission name the role holds on its own guard, read by exact
+     * name. Its rows of other guards are kept apart, for the line about
+     * unlisted names. The state, the disabled boxes and that line all ask
+     * for it, and the table is read once for them.
      *
      * @return list<string>
      */
@@ -202,7 +262,19 @@ class PermissionsField extends Field
         }
 
         if (($this->heldNames[0] ?? null) !== $record) {
-            $this->heldNames = [$record, array_map(strval(...), $record->permissions()->pluck('name')->all())];
+            $guard = (string) $record->getAttribute('guard_name');
+            $own = $foreign = [];
+
+            // A row of another guard is held and is not this role's to tick: it is named with its guard and is never part of the state.
+            foreach ($record->permissions()->toBase()->get(['name', 'guard_name']) as $row) {
+                if ((string) $row->guard_name === $guard) {
+                    $own[] = (string) $row->name;
+                } else {
+                    $foreign[] = $row->name.' ('.$row->guard_name.')';
+                }
+            }
+
+            $this->heldNames = [$record, $own, $foreign];
         }
 
         return $this->heldNames[1];
@@ -226,7 +298,7 @@ class PermissionsField extends Field
         $tree = app(PermissionTree::class);
         $guard = $this->getGuard();
         $listed = [...$tree->offered($guard), ...array_map(strval(...), array_keys($tree->disabled($guard)))];
-        $unlisted = array_values(array_diff($this->getHeldNames(), $listed));
+        $unlisted = [...array_values(array_diff($this->getHeldNames(), $listed)), ...($this->heldNames[2] ?? [])];
         sort($unlisted, SORT_STRING);
 
         return $unlisted;
@@ -241,7 +313,7 @@ class PermissionsField extends Field
      */
     public function getCollisionLines(): array
     {
-        return app(CollisionLines::class)->all();
+        return app(CollisionLines::class)->for($this->getGuard());
     }
 
     /**

@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use Filament\Facades\Filament;
+use FinityLabs\FinProtector\Data\Collision;
 use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Data\Permission;
 use FinityLabs\FinProtector\Editor\PermissionTree;
+use FinityLabs\FinProtector\Enums\CollisionType;
 use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Registry\LabelResolver;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ColonKeys;
@@ -298,6 +300,106 @@ it('still draws a row when every one of its keys was refused', function (): void
         ['5', 'digits', '5'],
         ['6', 'digits', '6'],
     ]);
+});
+
+it('draws two keys that differ only by case as boxes nobody can tick, each naming the other, and offers neither', function (): void {
+    // thing.viewAny, and Thing.ViewAny for the ability next to it.
+    config()->set('fin-protector.overrides', [ThingResource::class => ['keys' => ['view' => 'Thing.ViewAny']]]);
+
+    $tree = app(PermissionTree::class)->for('web', ['Thing.ViewAny', 'thing.update']);
+    $things = array_values(array_filter($tree['sections'][0]['groups'][0]['rows'], fn (array $row): bool => $row['label'] === 'Things'))[0];
+    $place = array_flip($tree['keys']);
+    $label = array_flip($tree['labels']);
+
+    expect(array_slice($things['boxes'], 0, 4))->toBe([
+        ['thing.viewAny', $label['List'], 'case', 'Thing.ViewAny'],
+        ['Thing.ViewAny', $label['View'], 'case', 'thing.viewAny'],
+        [$place['thing.create'], $label['Create']],
+        [$place['thing.update'], $label['Edit']],
+    ])
+        ->and($tree['keys'])->not->toContain('thing.viewAny', 'Thing.ViewAny')
+        // A role that holds one of the two from before sees that box ticked, and the other not.
+        ->and($tree['held'])->toBe(['Thing.ViewAny'])
+        ->and(app(PermissionTree::class)->disabled('web'))->toBe(['thing.viewAny' => ['case', 'Thing.ViewAny'], 'Thing.ViewAny' => ['case', 'thing.viewAny']])
+        ->and($tree['boxes'])->toBe(count(finProtectorCells($tree)));
+});
+
+it('names every other spelling on each box when three or more keys differ only by case', function (): void {
+    config()->set('fin-protector.custom', ['Export' => [], 'export' => [], 'EXPORT' => [], 'import' => []]);
+
+    $tree = app(PermissionTree::class);
+    $disabled = $tree->disabled('web');
+    ksort($disabled, SORT_STRING);
+
+    expect($disabled)->toBe([
+        'EXPORT' => ['case', 'Export, export'],
+        'Export' => ['case', 'EXPORT, export'],
+        'export' => ['case', 'EXPORT, Export'],
+    ])
+        ->and($tree->offered('web'))->toContain('import')
+        ->and($tree->offered('web'))->not->toContain('EXPORT', 'Export', 'export');
+});
+
+it('takes a custom permission and a class\'s key that differ only by case for such a pair, each drawn where it belongs', function (): void {
+    config()->set('fin-protector.custom', ['Thing.View' => ['label' => 'See things']]);
+
+    $tree = app(PermissionTree::class)->for('web');
+    $label = array_flip($tree['labels']);
+    $drawn = [];
+
+    foreach (finProtectorCells($tree) as [$section, , $row, $cell]) {
+        if (($cell[2] ?? null) === 'case') {
+            $drawn[] = [$section, $row['type'], $cell];
+        }
+    }
+
+    expect($drawn)->toBe([
+        ['Admin panel', 'resource', ['thing.view', $label['View'], 'case', 'Thing.View']],
+        ['General', 'custom', ['Thing.View', $label['See things'], 'case', 'thing.view']],
+    ])
+        ->and($tree['keys'])->not->toContain('thing.view', 'Thing.View')
+        ->and($tree['keys'])->toContain('thing.viewAny');
+});
+
+it('takes two keys that differ only by case for a pair only where one guard is offered both', function (): void {
+    // Things, on the web guard, get Shop.Order-Item.View. Order items, with shop.order-item.view, are on the backoffice guard alone, and a permission row belongs to one guard.
+    config()->set('fin-protector.overrides', [ThingResource::class => ['keys' => ['view' => 'Shop.Order-Item.View']]]);
+
+    $tree = app(PermissionTree::class);
+
+    expect(array_map(fn (Collision $collision): array => [$collision->type, $collision->keys], FinProtector::collisions()))->toBe([[CollisionType::CaseOnly, ['Shop.Order-Item.View', 'shop.order-item.view']]])
+        ->and($tree->offered('web'))->toContain('Shop.Order-Item.View')
+        ->and($tree->offered('web'))->not->toContain('shop.order-item.view')
+        ->and($tree->disabled('web'))->toBe([])
+        ->and($tree->offered('backoffice'))->toContain('shop.order-item.view')
+        ->and($tree->offered('backoffice'))->not->toContain('Shop.Order-Item.View')
+        ->and($tree->disabled('backoffice'))->toBe([]);
+
+    // A custom permission has no panel, so every guard is offered it, and each guard has a pair of its own.
+    config()->set('fin-protector.custom', ['SHOP.ORDER-ITEM.VIEW' => []]);
+    FinProtector::forget();
+
+    expect($tree->disabled('web'))->toBe(['Shop.Order-Item.View' => ['case', 'SHOP.ORDER-ITEM.VIEW'], 'SHOP.ORDER-ITEM.VIEW' => ['case', 'Shop.Order-Item.View']])
+        ->and($tree->disabled('backoffice'))->toBe(['shop.order-item.view' => ['case', 'SHOP.ORDER-ITEM.VIEW'], 'SHOP.ORDER-ITEM.VIEW' => ['case', 'shop.order-item.view']]);
+});
+
+it('takes a letter beyond a to z in upper and in lower case for one letter too, as the registry does', function (): void {
+    config()->set('fin-protector.custom', ['Übersicht' => [], 'übersicht' => []]);
+
+    $disabled = app(PermissionTree::class)->disabled('web');
+    ksort($disabled, SORT_STRING);
+
+    expect($disabled)->toBe(['Übersicht' => ['case', 'übersicht'], 'übersicht' => ['case', 'Übersicht']])
+        ->and(array_map(fn (Collision $collision): CollisionType => $collision->type, FinProtector::collisions()))->toBe([CollisionType::CaseOnly]);
+});
+
+it('says the character and not the case for two keys that differ only by case and that spatie cannot use either', function (): void {
+    config()->set('fin-protector.custom', ['a|b' => [], 'A|B' => [], 'fine' => []]);
+
+    $disabled = app(PermissionTree::class)->disabled('web');
+    ksort($disabled, SORT_STRING);
+
+    expect($disabled)->toBe(['A|B' => ['character', '|'], 'a|b' => ['character', '|']]);
 });
 
 it('draws a custom key that a class also builds in that class\'s row, and not a second time', function (): void {

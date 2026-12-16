@@ -170,10 +170,14 @@ it('records a name under keys that is none of the three, and nothing for the thr
         ->and(finProtectorRegistryFindings('keys'))->toBe($findings);
 })->with([
     'a misspelt name' => [['format' => '{ability}:{model}', 'case' => 'pascal', 'abilty_case' => 'pascal'], 'viewAny:OrderItem', [[FindingType::UnknownArgument, ['layer' => 'config', 'argument' => 'abilty_case'], null]]],
+    'two misspelt names, each recorded, in the block\'s order' => [['format' => '{ability}:{model}', 'case' => 'pascal', 'abilty_case' => 'pascal', 'seperator' => ':'], 'viewAny:OrderItem', [
+        [FindingType::UnknownArgument, ['layer' => 'config', 'argument' => 'abilty_case'], null],
+        [FindingType::UnknownArgument, ['layer' => 'config', 'argument' => 'seperator'], null],
+    ]],
     'the three it reads' => [['format' => '{ability}:{model}', 'case' => 'pascal', 'ability_case' => 'pascal'], 'ViewAny:OrderItem', []],
 ]);
 
-it('lets a host file set one of the two settings and keeps the default of the other', function (): void {
+it('lets a host file set one of the three settings and keeps the default of the others', function (): void {
     finProtectorKeyFixtures();
     config()->set('fin-protector.keys', ['case' => 'snake']);
 

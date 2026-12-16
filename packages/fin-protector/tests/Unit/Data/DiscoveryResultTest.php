@@ -36,10 +36,10 @@ it('leaves each resource with only the abilities it offers itself', function ():
         ->and($result->entities[1]->abilities)->toBe(['viewAny', 'approve']);
 });
 
-it('leaves what is no text out of a model\'s abilities, and throws nothing', function (): void {
+it('leaves what is no text out of a model\'s abilities, a whole number included, and throws nothing', function (): void {
     $result = new DiscoveryResult(
         entities: [
-            new Entity(type: EntityType::Resource, class: 'App\\PostResource', panel: 'admin', abilities: ['viewAny', ['nested'], 1.5, true, null, new stdClass, 'view'], model: 'App\\Post'),
+            new Entity(type: EntityType::Resource, class: 'App\\PostResource', panel: 'admin', abilities: ['viewAny', ['nested'], 1.5, 7, true, null, new stdClass, 'view'], model: 'App\\Post'),
             new Entity(type: EntityType::Resource, class: 'App\\PostReviewResource', panel: 'admin', abilities: ['viewAny', ['nested'], 'approve'], model: 'App\\Post'),
         ],
         customPermissions: [],

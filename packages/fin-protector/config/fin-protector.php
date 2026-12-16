@@ -35,6 +35,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Exclude panels
+    |--------------------------------------------------------------------------
+    |
+    | Ids of panels to leave out as a whole. Nothing on such a panel is read,
+    | so it gets no rows. A role keeps the permissions it holds from there,
+    | and the role form names them in its line about unlisted permissions.
+    |
+    */
+    'exclude_panels' => [
+        // 'customer',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Custom permissions
     |--------------------------------------------------------------------------
     |
