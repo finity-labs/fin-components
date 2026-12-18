@@ -7,9 +7,13 @@ namespace FinityLabs\FinProtector\Editor;
 use Collator;
 use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Data\EntityEntry;
+use FinityLabs\FinProtector\Data\PolicyReport;
 use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Enums\PolicyGap;
+use FinityLabs\FinProtector\Enums\PolicyState;
 use FinityLabs\FinProtector\Registry\LabelResolver;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
@@ -68,7 +72,7 @@ final class PermissionTree
      *
      * @return array<string, mixed>
      */
-    public function for(string $guard, array $held = []): array
+    public function for(string $guard, array $held = [], bool $withDetail = false): array
     {
         $tree = $this->build($guard);
         $held = array_fill_keys(array_intersect(array_map(strval(...), array_keys($tree['disabled'])), $held), true);
@@ -76,9 +80,11 @@ final class PermissionTree
         return [
             'keys' => $tree['keys'],
             'labels' => $tree['labels'],
-            'sections' => $tree['sections'],
+            // What a policy does not cover and why is for the developer. When it is not asked for, no row says where its lines would be either.
+            'sections' => $withDetail ? $tree['sections'] : $tree['plain'],
             'boxes' => $tree['boxes'],
             'held' => array_map(strval(...), array_keys($held)),
+            'details' => $withDetail ? $tree['details'] : [],
         ];
     }
 
@@ -91,7 +97,7 @@ final class PermissionTree
      * both are one reading, or have none of either, and then there is
      * nothing to draw.
      *
-     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, boxes: int}
+     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>}
      */
     private function build(string $guard): array
     {
@@ -105,7 +111,7 @@ final class PermissionTree
     }
 
     /**
-     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, boxes: int}
+     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>}
      */
     private function read(string $guard): array
     {
@@ -170,7 +176,7 @@ final class PermissionTree
                 $own = in_array('config', $permission->sources, true) ? [] : $own;
             }
 
-            $row = ['label' => $permission->entityLabel ?? $permission->label, 'type' => 'custom', 'boxes' => [['key' => (string) $key, 'label' => $permission->label, 'refused' => null]]];
+            $row = ['label' => $permission->entityLabel ?? $permission->label, 'type' => 'custom', 'description' => $permission->description, 'boxes' => [['key' => (string) $key, 'label' => $permission->label, 'refused' => null]]];
 
             foreach ($own === [] ? [null] : $own as $panel) {
                 if ($panel !== null && ! isset($panels[$panel])) {
@@ -203,12 +209,14 @@ final class PermissionTree
         $sectionsIn = [];
 
         foreach ($panels as $id => $panel) {
-            $sectionsIn[] = [__('fin-protector::editor.panel', ['panel' => Str::headline($id)]), $panel];
+            $sectionsIn[] = [__('fin-protector::editor.panel', ['panel' => Str::headline($id)]), $panel, Filament::getPanel($id)->isAuthorizationStrict()];
         }
 
-        $sectionsIn[] = [__('fin-protector::editor.general'), $general];
+        $sectionsIn[] = [__('fin-protector::editor.general'), $general, false];
 
-        foreach ($sectionsIn as $sectionIndex => [$heading, $section]) {
+        $details = [];
+
+        foreach ($sectionsIn as $sectionIndex => [$heading, $section, $isStrict]) {
             if ($section['ungrouped'] === [] && $section['groups'] === []) {
                 continue;
             }
@@ -232,6 +240,7 @@ final class PermissionTree
                 usort($group['rows'], $byLabel);
                 $rows = [];
                 $size = 0;
+                $labelled = array_count_values(array_map(fn (array $row): string => $row['label'], array_filter($group['rows'], fn (array $row): bool => isset($row['class']))));
 
                 foreach ($group['rows'] as $row) {
                     $cells = [];
@@ -252,7 +261,32 @@ final class PermissionTree
                         $size++;
                     }
 
-                    $rows[] = ['label' => $row['label'], 'type' => $row['type'], 'boxes' => $cells];
+                    $line = ['label' => $row['label'], 'type' => $row['type'], 'boxes' => $cells];
+
+                    if (is_string($row['description'] ?? null) && $row['description'] !== '') {
+                        $line['description'] = $row['description'];
+                    }
+
+                    if (isset($row['class'])) {
+                        $line['class'] = $row['class'];
+
+                        // Two rows of one group under one label are told apart by their class names.
+                        if ($labelled[$row['label']] > 1) {
+                            $line['twin'] = true;
+                        }
+                    }
+
+                    if (($row['policy'] ?? null) instanceof PolicyReport && $row['policy']->state !== PolicyState::Policy) {
+                        $line['mark'] = $row['policy']->state === PolicyState::Custom ? 'custom' : ($isStrict ? 'none-strict' : 'none');
+                        $detail = $this->detail($row['policy'], $row['abilityLabels']);
+
+                        if ($detail !== []) {
+                            $line['detail'] = count($details);
+                            $details[] = $detail;
+                        }
+                    }
+
+                    $rows[] = $line;
                 }
 
                 $boxes += $size;
@@ -281,7 +315,10 @@ final class PermissionTree
 
         unset($section, $group, $row, $cell);
 
-        return ['keys' => $keys, 'disabled' => $this->drawn($sections), 'labels' => array_map(strval(...), array_keys($labels)), 'sections' => $sections, 'boxes' => $boxes];
+        $labels = array_map(strval(...), array_keys($labels));
+        $sections = $this->shared($sections, $labels);
+
+        return ['keys' => $keys, 'disabled' => $this->drawn($sections), 'labels' => $labels, 'sections' => $sections, 'plain' => $this->withoutDetail($sections), 'boxes' => $boxes, 'details' => $details];
     }
 
     /**
@@ -344,10 +381,167 @@ final class PermissionTree
         return [
             'label' => $entry->label,
             'type' => $entry->entity->type->value,
+            'description' => $entry->description,
+            'class' => $entry->entity->class,
+            'policy' => $entry->policy,
+            'abilityLabels' => $entry->abilityLabels,
             'boxes' => array_map(fn (string $ability): array => isset($entry->keys[$ability])
                 ? ['key' => $entry->keys[$ability], 'label' => $entry->abilityLabels[$ability], 'refused' => null]
                 : ['key' => null, 'label' => $entry->refused[$ability]['label'], 'refused' => [$entry->refused[$ability]['reason'], $entry->refused[$ability]['key']]], $abilities),
         ];
+    }
+
+    /**
+     * What a policy leaves uncovered, as lines for the developer: its
+     * class, the abilities by reason, and whether a before() may answer
+     * first.
+     *
+     * @param  array<string, string>  $abilityLabels
+     *
+     * @return list<string>
+     */
+    private function detail(PolicyReport $policy, array $abilityLabels): array
+    {
+        $lines = $policy->policy === null ? [] : [$policy->policy];
+
+        foreach ([PolicyGap::MissingMethod, PolicyGap::KeyNotNamed] as $gap) {
+            $abilities = array_keys(array_filter($policy->gaps, fn (PolicyGap $found): bool => $found === $gap));
+
+            if ($abilities !== []) {
+                $lines[] = (string) __('fin-protector::editor.marks.detail.'.$gap->value, ['abilities' => implode(__('fin-protector::editor.collisions.list.glue'), array_map(fn (string $ability): string => $abilityLabels[$ability] ?? $ability, $abilities))]);
+            }
+        }
+
+        if ($policy->hasBefore) {
+            $lines[] = (string) __('fin-protector::editor.marks.detail.before');
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Says on each row which of its boxes other rows draw too: on another
+     * panel of this guard, or in the same panel through a key two classes
+     * claim. Worked out per key, from what is drawn, so a box nobody can
+     * tick is part of neither. Each line names the panels or the rows, and
+     * the abilities when only some of the row's boxes are meant.
+     *
+     * @param  list<array<string, mixed>>  $sections
+     * @param  list<string>  $labels
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function shared(array $sections, array $labels): array
+    {
+        /** @var array<int, array<int, array<string, true>>> $where the place of a key => section => the rows that draw it there */
+        $where = [];
+        /** @var array<string, array{0: string, 1: string|null}> $rows a row => its label and its class */
+        $rows = [];
+
+        foreach ($sections as $s => $section) {
+            foreach ($section['groups'] as $g => $group) {
+                foreach ($group['rows'] as $r => $row) {
+                    $rows[$s.'.'.$g.'.'.$r] = [$row['label'], $row['class'] ?? null];
+
+                    foreach ($row['boxes'] as $cell) {
+                        if (! isset($cell[2])) {
+                            $where[$cell[0]][$s][$s.'.'.$g.'.'.$r] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        $glue = (string) __('fin-protector::editor.collisions.list.glue');
+        $last = (string) __('fin-protector::editor.collisions.list.last');
+
+        foreach ($sections as $s => &$section) {
+            foreach ($section['groups'] as $g => &$group) {
+                foreach ($group['rows'] as $r => &$row) {
+                    $self = $s.'.'.$g.'.'.$r;
+                    $offered = 0;
+                    /** @var array<string, list<string>> $elsewhere the other sections, joined => the abilities drawn there too */
+                    $elsewhere = [];
+                    /** @var array<string, list<string>> $beside the other rows of this section, joined => the abilities they draw too */
+                    $beside = [];
+
+                    foreach ($row['boxes'] as $cell) {
+                        if (isset($cell[2])) {
+                            continue;
+                        }
+
+                        $offered++;
+                        $others = array_diff(array_keys($where[$cell[0]]), [$s]);
+
+                        if ($others !== []) {
+                            $elsewhere[implode(',', $others)][] = $labels[$cell[1]];
+                        }
+
+                        // The same key drawn by another row of this section: two classes with one key.
+                        $twins = array_diff(array_keys($where[$cell[0]][$s]), [$self]);
+
+                        if ($twins !== []) {
+                            $beside[implode(',', $twins)][] = $labels[$cell[1]];
+                        }
+                    }
+
+                    $lines = [];
+
+                    // A key of PHP's array that looks like a number comes back as one.
+                    foreach ($elsewhere as $signature => $abilities) {
+                        $panels = Arr::join(array_map(fn (string $other): string => $sections[(int) $other]['label'], explode(',', (string) $signature)), $glue, $last);
+
+                        $lines[] = count($abilities) === $offered
+                            ? (string) __('fin-protector::editor.shared.all', ['panels' => $panels])
+                            // The verb of the sentence follows the number of abilities it names.
+                            : trans_choice('fin-protector::editor.shared.some', count($abilities), ['panels' => $panels, 'abilities' => Arr::join($abilities, $glue, $last)]);
+                    }
+
+                    foreach ($beside as $signature => $abilities) {
+                        $twins = explode(',', (string) $signature);
+                        $taken = array_count_values([$row['label'], ...array_map(fn (string $twin): string => $rows[$twin][0], $twins)]);
+                        // A row named beside one of the same label is told apart by its class.
+                        $names = Arr::join(array_map(fn (string $twin): string => $taken[$rows[$twin][0]] > 1 && $rows[$twin][1] !== null ? $rows[$twin][0].' ('.$rows[$twin][1].')' : $rows[$twin][0], $twins), $glue, $last);
+
+                        $lines[] = count($abilities) === $offered
+                            ? (string) __('fin-protector::editor.shared.same', ['names' => $names])
+                            : (string) __('fin-protector::editor.shared.same_some', ['names' => $names, 'abilities' => implode($glue, $abilities)]);
+                    }
+
+                    if ($lines !== []) {
+                        $row['shared'] = $lines;
+                    }
+                }
+            }
+        }
+
+        unset($section, $group, $row);
+
+        return $sections;
+    }
+
+    /**
+     * The rows with no word of a detail: what goes to a page that was not
+     * asked for it. A custom row then carries its mark and nothing else of
+     * its policy.
+     *
+     * @param  list<array<string, mixed>>  $sections
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function withoutDetail(array $sections): array
+    {
+        foreach ($sections as &$section) {
+            foreach ($section['groups'] as &$group) {
+                foreach ($group['rows'] as &$row) {
+                    unset($row['detail']);
+                }
+            }
+        }
+
+        unset($section, $group, $row);
+
+        return $sections;
     }
 
     /**

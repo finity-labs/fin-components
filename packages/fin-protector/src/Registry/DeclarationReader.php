@@ -229,8 +229,8 @@ final class DeclarationReader
         foreach ($value as $key => $item) {
             [$ability, $label] = is_int($key) ? [$item, null] : [$key, $item];
 
-            // A name made only of digits would come back out of the array as a number.
-            if (! is_string($ability) || $ability === '' || Text::isNumber($ability) || ($label !== null && ! is_string($label))) {
+            // A name made only of digits would come back out of the array as a number, and one made only of blanks would end a key in a blank.
+            if (! is_string($ability) || trim($ability) === '' || Text::isNumber($ability) || ($label !== null && ! is_string($label))) {
                 $this->findings[] = new Finding(FindingType::InvalidValue, $class, ['layer' => $layer, 'field' => 'add', 'expected' => 'ability or ability => label']);
 
                 continue;
@@ -252,7 +252,7 @@ final class DeclarationReader
         $abilities = [];
 
         foreach ($value as $item) {
-            if (! is_string($item) || $item === '') {
+            if (! is_string($item) || trim($item) === '') {
                 $this->findings[] = new Finding(FindingType::InvalidValue, $class, ['layer' => $layer, 'field' => $field, 'expected' => 'list of abilities']);
 
                 continue;
@@ -277,7 +277,7 @@ final class DeclarationReader
         $keys = [];
 
         foreach ($value as $ability => $key) {
-            if (! is_string($ability) || $ability === '' || ! is_string($key) || $key === '') {
+            if (! is_string($ability) || trim($ability) === '' || ! is_string($key) || trim($key) === '') {
                 $this->findings[] = new Finding(FindingType::InvalidValue, $class, ['layer' => $layer, 'field' => 'keys', 'expected' => 'ability => key']);
 
                 continue;

@@ -5,9 +5,11 @@ declare(strict_types=1);
 use Filament\Forms\Components\Select;
 use FinityLabs\FinProtector\Forms\Components\RolesSelect;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Thing;
+use FinityLabs\FinProtector\Tests\Fixtures\Roles\Teams\Team;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Users\Pages\CreateUser;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Users\Pages\EditUser;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -194,6 +196,31 @@ it('saves the user\'s own fields along with the roles and asks spatie for nothin
         ->and($pivot)->toHaveCount(2)
         ->and($pivot[0])->toStartWith('select')
         ->and($pivot[1])->toStartWith('select');
+});
+
+it('reads a role it offers and the user holds as held, under a scope on the role model that the screen\'s own query takes off, and gives it no second time', function (): void {
+    finProtectorHand($this->writer);
+
+    // What Filament puts on a model when another resource on it is scoped to the tenant: a scope under the panel's tenancy name, which Filament takes off for a resource that is not scoped, as the roles screen is not. Here it finds nothing.
+    $panel = filament()->getPanel('people')->tenant(Team::class);
+    Role::addGlobalScope($panel->getTenancyScopeName(), fn (Builder $query) => $query->whereRaw('1 = 0'));
+
+    try {
+        $page = finProtectorEditsPerson('people');
+        $select = finProtectorSelect($page);
+
+        expect(Role::query()->count())->toBe(0)
+            ->and(array_keys($select->getRoleOptions()))->toContain($this->writer->getKey())
+            ->and($select->getState())->toEqual([$this->writer->getKey()])
+            ->and($select->getHeldRoleKeys($this->person))->toBe([(string) $this->writer->getKey()]);
+
+        $page->call('save')->assertHasNoFormErrors();
+    } finally {
+        // A scope is kept per model class for the whole process.
+        Role::clearBootedModels();
+    }
+
+    expect(finProtectorHolds())->toBe(['writer@web']);
 });
 
 it('does not give a role it did not offer, whatever the request carries', function (): void {

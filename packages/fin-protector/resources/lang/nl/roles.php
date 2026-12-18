@@ -1,0 +1,31 @@
+<?php
+
+return [
+    'model' => [
+        'label' => 'rol',
+        'plural_label' => 'rollen',
+    ],
+    'form' => [
+        'name' => 'Naam',
+        'guard' => 'Guard',
+    ],
+    'table' => [
+        'name' => 'Naam',
+        'guard' => 'Guard',
+        'permissions' => 'Machtigingen',
+        'users' => 'Gebruikers',
+        'updated_at' => 'Bijgewerkt op',
+    ],
+    'teams' => [
+        'heading' => 'Rollen per team worden nog niet ondersteund',
+        'description' => 'Deze app heeft de teamfunctie van spatie/laravel-permission ingeschakeld. Dit scherm verwerkt nog geen rollen per team, dus toont het niets en wijzigt het niets.',
+    ],
+    'select' => [
+        'label' => 'Rollen',
+        'teams' => 'Rollen per team worden nog niet ondersteund, dus hier kunnen geen rollen worden toegewezen.',
+    ],
+    'delete' => [
+        'nobody' => 'Niemand heeft deze rol.',
+        'description' => ':count gebruiker heeft deze rol en verliest die wanneer ze wordt verwijderd.|:count gebruikers hebben deze rol en verliezen die wanneer ze wordt verwijderd.',
+    ],
+];

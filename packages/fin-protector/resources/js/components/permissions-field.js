@@ -13,14 +13,104 @@ export default function finProtectorPermissionsField({
     const selected = new Set()
     const held = new Set(tree.held)
 
+    // As Filament's own checkbox list compares: no accents, no case.
+    const fold = (text) =>
+        (text ?? '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+
+    const isOffered = (box) => box.length === 2
+
+    // The texts a search looks through, folded once. A row's own text is its
+    // label, description and class name. A box's is its label and its key.
+    const texts = tree.sections.map((section) => ({
+        text: fold(section.label),
+        groups: section.groups.map((group) => ({
+            text: fold(group.label),
+            rows: group.rows.map((row) => ({
+                text: fold(`${row.label}\n${row.description ?? ''}\n${row.class ?? ''}`),
+                boxes: row.boxes.map((box) =>
+                    fold(`${tree.labels[box[1]]}\n${isOffered(box) ? tree.keys[box[0]] : (box[0] ?? '')}`),
+                ),
+            })),
+        })),
+    }))
+
+    // What a search shows: for each group with a match, its rows as
+    // [place of the row, the places of its boxes or null for all of them].
+    // Null while nothing is searched for.
+    let found = null
+
+    const keysOf = (group, rows) => {
+        const keys = new Set()
+
+        ;(rows ?? group.rows.map((row, place) => [place, null])).forEach(([place, boxes]) =>
+            group.rows[place].boxes.forEach((box, boxPlace) => {
+                if (isOffered(box) && (boxes === null || boxes.includes(boxPlace))) {
+                    keys.add(box[0])
+                }
+            }),
+        )
+
+        return keys
+    }
+
+    // A scope is what a count and a bulk link speak for: its keys, each
+    // once, and the ones among them that are shown right now.
+    const scope = (groups) => {
+        const every = new Set()
+
+        groups.forEach((group) => keysOf(group).forEach((key) => every.add(key)))
+
+        return {
+            keys: [...every],
+            shown: () => {
+                if (found === null) {
+                    return [...every]
+                }
+
+                const shown = new Set()
+
+                groups.forEach((group) => {
+                    if (found.has(group.id)) {
+                        keysOf(group, found.get(group.id)).forEach((key) => shown.add(key))
+                    }
+                })
+
+                return [...shown]
+            },
+            has: () => found === null || groups.some((group) => found.has(group.id)),
+        }
+    }
+
+    const scopes = {
+        all: scope(tree.sections.flatMap((section) => section.groups)),
+        sections: tree.sections.map((section) => scope(section.groups)),
+        groups: Object.fromEntries(
+            tree.sections.flatMap((section) => section.groups.map((group) => [group.id, scope([group])])),
+        ),
+    }
+
+    const isTicked = (key) => selected.has(tree.keys[key])
+
     return {
         state,
 
         sections: Object.freeze(tree.sections),
 
+        scopes: Object.freeze(scopes),
+
         isDisabled,
 
         open: new Set(),
+
+        openBefore: null,
+
+        // Counted up when a tick changed and when the search changed, so a header's count and a group's rows follow.
+        ticks: 0,
+
+        searches: 0,
 
         init() {
             this.readState()
@@ -65,68 +155,241 @@ export default function finProtectorPermissionsField({
             this.setAll(!this.allOpen())
         },
 
-        // Called from x-effect on a group's container, so it runs again when the group opens or closes.
+        isSearching() {
+            return this.searches >= 0 && found !== null
+        },
+
+        isShown(scope) {
+            return this.searches >= 0 && scope.has()
+        },
+
+        anyShown() {
+            return this.searches >= 0 && (found === null || found.size > 0)
+        },
+
+        // Filters what travelled with the page. A box shows when every word is found: in the panel's or the group's name, in its row's own text, or in the box itself.
+        search(text) {
+            const words = fold(text).split(/\s+/).filter((word) => word !== '')
+
+            if (words.length === 0) {
+                if (found !== null) {
+                    found = null
+                    // Every group back the way it was before the first letter.
+                    this.open = this.openBefore
+                    this.openBefore = null
+                    this.searches++
+                }
+
+                return
+            }
+
+            if (found === null) {
+                this.openBefore = new Set(this.open)
+            }
+
+            found = new Map()
+
+            texts.forEach((section, sectionPlace) =>
+                section.groups.forEach((group, groupPlace) => {
+                    const data = tree.sections[sectionPlace].groups[groupPlace]
+                    const above = words.filter((word) => !section.text.includes(word) && !group.text.includes(word))
+                    const rows = []
+
+                    group.rows.forEach((row, rowPlace) => {
+                        const left = above.filter((word) => !row.text.includes(word))
+
+                        if (left.length === 0) {
+                            rows.push([rowPlace, null])
+
+                            return
+                        }
+
+                        // What the names above a box do not hold has to be in the box itself, all of it, and only such boxes show.
+                        const boxes = row.boxes.flatMap((box, boxPlace) => (left.every((word) => box.includes(word)) ? [boxPlace] : []))
+
+                        if (boxes.length) {
+                            rows.push([rowPlace, boxes])
+                        }
+                    })
+
+                    if (rows.length) {
+                        found.set(data.id, rows)
+                    }
+                }),
+            )
+
+            this.open = new Set(found.keys())
+            this.searches++
+        },
+
+        count(scope) {
+            const shown = this.searches >= 0 && found !== null ? scope.shown().length : null
+            const ticked = this.ticks >= 0 ? scope.keys.filter(isTicked).length : 0
+            const line = this.$refs.counts.content.querySelector(
+                shown === null ? '[data-count=plain]' : '[data-count=shown]',
+            ).textContent
+
+            return line.replace(':selected', ticked).replace(':total', scope.keys.length).replace(':shown', shown ?? '')
+        },
+
+        // A link is offered where it has a box to act on. Where no box of its scope can be ticked, or a search shows none of them, it is not there.
+        canAct(scope) {
+            return this.searches >= 0 && scope.shown().length > 0
+        },
+
+        allTicked(scope) {
+            const keys = this.searches >= 0 && this.ticks >= 0 ? scope.shown() : []
+
+            return keys.length > 0 && keys.every(isTicked)
+        },
+
+        // One click, one write of the state. Only what is shown and can be ticked changes.
+        bulk(scope) {
+            this.setKeys(scope.shown())
+        },
+
+        setKeys(keys) {
+            if (this.isDisabled || keys.length === 0) {
+                return
+            }
+
+            const tick = !keys.every(isTicked)
+
+            keys.forEach((key) => (tick ? selected.add(tree.keys[key]) : selected.delete(tree.keys[key])))
+
+            this.syncBoxes()
+            this.write()
+        },
+
+        write() {
+            this.state = tree.keys.filter((offered) => selected.has(offered))
+            this.ticks++
+            this.syncRows()
+        },
+
+        // Called from x-effect on a group's container, so it runs again when the group opens or closes, and when the search changes.
         draw(container, group, isOpen) {
-            if (!isOpen) {
+            const version = String(this.searches)
+
+            if (!isOpen || (found !== null && !found.has(group.id))) {
                 container.replaceChildren()
+                delete container.dataset.drawn
 
                 return
             }
 
-            if (container.childElementCount) {
+            if (container.dataset.drawn === version) {
                 return
             }
+
+            container.dataset.drawn = version
 
             const templates = this.$refs
             const rows = templates.rows.content.firstElementChild.cloneNode(false)
+            const clone = (name) => templates[name].content.firstElementChild.cloneNode(true)
+            const note = (name, text, id) => {
+                const line = clone(name)
 
-            group.rows.forEach((row, rowIndex) => {
+                line.id = id
+
+                if (text !== null) {
+                    line.textContent = text
+                }
+
+                return line
+            }
+
+            ;(found === null ? group.rows.map((row, place) => [place, null]) : found.get(group.id)).forEach(([rowIndex, shown]) => {
+                const row = group.rows[rowIndex]
                 const isCustom = row.type === 'custom'
-                const element = (isCustom ? templates.custom : templates.row)
-                    .content.firstElementChild.cloneNode(true)
+                const element = clone(isCustom ? 'custom' : 'row')
                 const boxes = element.querySelector('[data-boxes]') ?? element
+                const id = `${container.id}-${rowIndex}`
+                const notes = []
+
+                if (row.description) {
+                    notes.push(note('description', row.description, `${id}-description`))
+                }
+
+                if (row.twin) {
+                    notes.push(note('source', row.class, `${id}-class`))
+                }
+
+                if (row.mark) {
+                    notes.push(note(`mark-${row.mark}`, null, `${id}-mark`))
+                }
+
+                ;(row.shared ?? []).forEach((line, place) => notes.push(note('shared', line, `${id}-shared-${place}`)))
+
+                if (row.detail !== undefined) {
+                    ;(tree.details[row.detail] ?? []).forEach((line, place) => notes.push(note('detail', line, `${id}-detail-${place}`)))
+                }
 
                 if (!isCustom) {
                     const label = element.querySelector('[data-label]')
-                    const id = `${container.id}-${rowIndex}`
 
                     label.id = id
                     label.firstElementChild.textContent = row.label
                     element.setAttribute('aria-labelledby', id)
 
                     if (templates[row.type]) {
-                        label.append(templates[row.type].content.firstElementChild.cloneNode(true))
+                        label.append(clone(row.type))
+                    }
+
+                    if (notes.length) {
+                        element.setAttribute('aria-describedby', notes.map((line) => line.id).join(' '))
+                        element.querySelector('[data-notes]').append(...notes)
                     }
                 }
 
                 row.boxes.forEach((box, boxIndex) => {
-                    const cell = templates.box.content.firstElementChild.cloneNode(true)
+                    if (shown !== null && !shown.includes(boxIndex)) {
+                        return
+                    }
+
+                    const cell = clone('box')
                     const input = cell.querySelector('input')
-                    const isOffered = box.length === 2
 
                     cell.querySelector('[data-text]').textContent = tree.labels[box[1]]
-                    input.disabled = this.isDisabled || !isOffered
+                    input.disabled = this.isDisabled || !isOffered(box)
 
-                    if (isOffered) {
+                    if (isOffered(box)) {
                         input.dataset.key = box[0]
-                        input.checked = selected.has(tree.keys[box[0]])
+                        input.checked = isTicked(box[0])
                     } else {
-                        const reason = templates.reason.content.firstElementChild.cloneNode(true)
+                        const reason = clone('reason')
 
-                        reason.id = `${container.id}-${rowIndex}-${boxIndex}-reason`
+                        reason.id = `${id}-${boxIndex}-reason`
                         reason.textContent = this.reason(box)
                         input.checked = held.has(box[0])
                         input.setAttribute('aria-describedby', reason.id)
                         cell.append(reason)
                     }
 
+                    if (isCustom && notes.length) {
+                        input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), ...notes.map((line) => line.id)].filter(Boolean).join(' '))
+                        cell.append(...notes)
+                    }
+
                     boxes.append(cell)
                 })
+
+                // A row with one box to tick needs no link of its own.
+                if (!isCustom && !this.isDisabled && boxes.querySelectorAll('input[data-key]').length > 1) {
+                    const link = clone('bulk')
+                    const button = link.firstElementChild
+
+                    // Named by its own text and the row's label, so ten links do not all read alike.
+                    button.id = `${id}-bulk`
+                    button.setAttribute('aria-labelledby', `${button.id} ${id}`)
+                    boxes.append(link)
+                }
 
                 rows.append(element)
             })
 
-            container.append(rows)
+            container.replaceChildren(rows)
+            this.syncRows(container)
         },
 
         // One listener on the root for every box.
@@ -146,13 +409,37 @@ export default function finProtectorPermissionsField({
                 .querySelectorAll(`input[data-key="${input.dataset.key}"]`)
                 .forEach((twin) => (twin.checked = input.checked))
 
-            this.state = tree.keys.filter((offered) => selected.has(offered))
+            this.write()
+        },
+
+        // One listener on the root for every row's link.
+        press(event) {
+            const link = event.target.closest('[data-fin-protector-bulk=row]')
+
+            if (link === null) {
+                return
+            }
+
+            this.setKeys(
+                [...link.closest('[data-fin-protector-row]').querySelectorAll('input[data-key]')].map((input) => Number(input.dataset.key)),
+            )
+        },
+
+        // What each row's link offers: to tick its boxes, or to clear them once all are ticked.
+        syncRows(within = this.$root) {
+            within.querySelectorAll('[data-fin-protector-bulk=row]').forEach((link) => {
+                const inputs = [...link.closest('[data-fin-protector-row]').querySelectorAll('input[data-key]')]
+                const all = inputs.every((input) => input.checked)
+
+                link.querySelector('[data-select]').hidden = all
+                link.querySelector('[data-deselect]').hidden = !all
+            })
         },
 
         syncBoxes() {
             this.$root
                 .querySelectorAll('input[data-key]')
-                .forEach((input) => (input.checked = selected.has(tree.keys[input.dataset.key])))
+                .forEach((input) => (input.checked = isTicked(input.dataset.key)))
         },
 
         reason(box) {
@@ -167,6 +454,8 @@ export default function finProtectorPermissionsField({
         readState() {
             selected.clear()
             ;(this.state ?? []).forEach((key) => selected.add(key))
+            this.ticks++
+            this.syncRows()
         },
 
         matchesState() {

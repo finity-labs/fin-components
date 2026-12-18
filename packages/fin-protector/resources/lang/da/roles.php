@@ -1,0 +1,31 @@
+<?php
+
+return [
+    'model' => [
+        'label' => 'rolle',
+        'plural_label' => 'roller',
+    ],
+    'form' => [
+        'name' => 'Navn',
+        'guard' => 'Guard',
+    ],
+    'table' => [
+        'name' => 'Navn',
+        'guard' => 'Guard',
+        'permissions' => 'Tilladelser',
+        'users' => 'Brugere',
+        'updated_at' => 'Opdateret',
+    ],
+    'teams' => [
+        'heading' => 'Roller pr. team understøttes ikke endnu',
+        'description' => 'Denne app har teamfunktionen i spatie/laravel-permission slået til. Denne side håndterer endnu ikke roller pr. team, så den viser intet og ændrer intet.',
+    ],
+    'select' => [
+        'label' => 'Roller',
+        'teams' => 'Roller pr. team understøttes ikke endnu, så roller kan ikke tildeles her.',
+    ],
+    'delete' => [
+        'nobody' => 'Ingen har denne rolle.',
+        'description' => ':count bruger har denne rolle og mister den, når den slettes.|:count brugere har denne rolle og mister den, når den slettes.',
+    ],
+];

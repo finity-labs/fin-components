@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FinityLabs\FinProtector\Editor;
 
+use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Data\Collision;
 use FinityLabs\FinProtector\Data\Permission;
 use FinityLabs\FinProtector\Enums\CollisionType;
@@ -39,7 +40,7 @@ final class CollisionLines
         $rows = $this->rows();
         $permissions = $this->registry->permissions();
 
-        return array_map(fn (Collision $collision): array => $this->line($collision, $rows, $permissions), $this->registry->collisions());
+        return array_values(array_filter(array_map(fn (Collision $collision): ?array => $this->line($collision, $rows, $permissions), $this->registry->collisions())));
     }
 
     /**
@@ -47,18 +48,31 @@ final class CollisionLines
      * box a role on it can tick or as a disabled one. A collision among
      * keys only another guard is offered says nothing to this guard's role.
      *
+     * A sentence about boxes that move together names only the rows this
+     * guard draws with the key. A row on another guard's panel is another
+     * permission row in the database, so with fewer than two names left
+     * nothing moves together here, and the collision is left out.
+     *
      * @return list<array{line: string, count: int, parameters: array<string, string>, sources: list<string>, fix: string}>
      */
     public function for(string $guard): array
     {
         $drawn = array_fill_keys([...$this->tree->offered($guard), ...array_map(strval(...), array_keys($this->tree->disabled($guard)))], true);
+        $claimants = $this->claimants($guard);
         $rows = $this->rows();
         $permissions = $this->registry->permissions();
         $lines = [];
 
         foreach ($this->registry->collisions() as $collision) {
-            if (array_filter($collision->keys, fn (string $key): bool => isset($drawn[$key])) !== []) {
-                $lines[] = $this->line($collision, $rows, $permissions);
+            if (array_filter($collision->keys, fn (string $key): bool => isset($drawn[$key])) === []) {
+                continue;
+            }
+
+            // The claimants of this collision that have a row with one of its keys on a panel of this guard.
+            $line = $this->line($collision, $rows, $permissions, array_merge(...array_map(fn (string $key): array => $claimants[$key] ?? [], $collision->keys)));
+
+            if ($line !== null) {
+                $lines[] = $line;
             }
         }
 
@@ -66,12 +80,39 @@ final class CollisionLines
     }
 
     /**
+     * Per key, the claimants that have a row with it on a panel of this
+     * guard. Read once for a guard, and not once per collision.
+     *
+     * @return array<string, array<string, true>>
+     */
+    private function claimants(string $guard): array
+    {
+        $claimants = [];
+
+        foreach ($this->registry->entities() as $entry) {
+            if (Filament::getPanel($entry->entity->panel, isStrict: false)?->getAuthGuard() !== $guard) {
+                continue;
+            }
+
+            foreach ($entry->keys as $key) {
+                $claimants[$key][$entry->entity->model ?? $entry->entity->class] = true;
+            }
+        }
+
+        return $claimants;
+    }
+
+    /**
+     * Null for two rows with one key of which the guard asked about draws
+     * fewer than two.
+     *
      * @param  array<string, array{label: string, type: string}>  $rows
      * @param  array<string, Permission>  $permissions
+     * @param  array<string, true>|null  $drawing  the claimants with a row to name, or null to name them all
      *
-     * @return array{line: string, count: int, parameters: array<string, string>, sources: list<string>, fix: string}
+     * @return array{line: string, count: int, parameters: array<string, string>, sources: list<string>, fix: string}|null
      */
-    private function line(Collision $collision, array $rows, array $permissions): array
+    private function line(Collision $collision, array $rows, array $permissions, ?array $drawing = null): ?array
     {
         $key = $collision->keys[0];
         $sources = [];
@@ -108,11 +149,17 @@ final class CollisionLines
 
         // Two rows with one key are two boxes that move together. A custom permission that a class also builds has no box of its own where that class's row is drawn for the guard, and one of its own elsewhere.
         $hasCustom = array_filter($collision->sources, fn (string $source): bool => ! isset($rows[$source])) !== [];
+        // A custom permission is named wherever its key is drawn. A row is named where it is drawn.
+        $named = $drawing === null ? $collision->sources : array_values(array_filter($collision->sources, fn (string $source): bool => ! isset($rows[$source]) || isset($drawing[$source])));
+
+        if (count($named) < 2) {
+            return null;
+        }
 
         return [
             'line' => self::LINES.($hasCustom ? 'same_key_custom' : 'same_key'),
-            'count' => count($collision->sources),
-            'parameters' => ['key' => $key, 'names' => $this->join(array_map(fn (string $source): string => $this->name($source, $rows), $collision->sources))],
+            'count' => count($named),
+            'parameters' => ['key' => $key, 'names' => $this->join(array_map(fn (string $source): string => $this->name($source, $rows), $named))],
             'sources' => $sources,
             'fix' => self::LINES.'fix.same_key',
         ];

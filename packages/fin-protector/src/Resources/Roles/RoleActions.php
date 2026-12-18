@@ -26,7 +26,10 @@ final class RoleActions
             ->modalDescription(static function (Model $record): string {
                 $count = FinProtectorPlugin::roleResourceClass()::holderCount($record);
 
-                return trans_choice('fin-protector::roles.delete.description', $count, ['count' => $count]);
+                // The sentence for nobody has a line of its own: a language with three plural forms cannot write it as one case of the other.
+                return $count === 0
+                    ? (string) __('fin-protector::roles.delete.nobody')
+                    : trans_choice('fin-protector::roles.delete.description', $count, ['count' => $count]);
             })
             ->using(static fn (Model $record): bool => self::deleteWhole($record));
     }
@@ -37,11 +40,12 @@ final class RoleActions
      * spatie's own hook has taken the role's permissions off by then.
      *
      * That hook also asks the role's guard for its user model. A guard the
-     * app no longer has gives none, the hook throws, and the role would stay
-     * with nothing left of what it held. Such a role goes by its tables and
-     * with no model event, spatie's hook being one. A role model that
-     * soft-deletes never gets that far in the hook, and is deleted as the
-     * model says.
+     * app no longer has gives none, and one whose provider names a class
+     * that is gone gives a name nothing can load: the hook throws, and the
+     * role would stay with nothing left of what it held. Such a role goes by
+     * its tables and with no model event, spatie's hook being one. A role
+     * model that soft-deletes never gets that far in the hook, and is
+     * deleted as the model says.
      */
     private static function deleteWhole(Model $role): bool
     {
@@ -52,7 +56,9 @@ final class RoleActions
             $softDeletes = method_exists($role, 'isForceDeleting') && ! $role->isForceDeleting();
             $guard = (string) ($role->getAttribute('guard_name') ?? config('auth.defaults.guard'));
 
-            if ($softDeletes || getModelForGuard($guard) !== null) {
+            $holder = getModelForGuard($guard);
+
+            if ($softDeletes || ($holder !== null && class_exists($holder))) {
                 $deleted = (bool) $role->delete();
             } else {
                 foreach (['model_has_roles', 'role_has_permissions'] as $table) {

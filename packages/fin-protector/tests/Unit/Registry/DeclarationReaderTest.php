@@ -187,6 +187,41 @@ it('drops and records an ability named only with digits, from the attribute, the
         ->and(finProtectorReaderFindings($configFindings))->toBe($twice('config'));
 });
 
+it('drops and records an ability made only of blanks as it does an empty one, and a key made only of blanks, from the attribute, the methods and the config alike', function (): void {
+    $reader = new DeclarationReader;
+    $all = fn (string $layer): array => [
+        [FindingType::InvalidValue, ['layer' => $layer, 'field' => 'add', 'expected' => 'ability or ability => label']],
+        [FindingType::InvalidValue, ['layer' => $layer, 'field' => 'only', 'expected' => 'list of abilities']],
+        [FindingType::InvalidValue, ['layer' => $layer, 'field' => 'keys', 'expected' => 'ability => key']],
+        [FindingType::InvalidValue, ['layer' => $layer, 'field' => 'keys', 'expected' => 'ability => key']],
+    ];
+
+    [$fromAttribute, $attributeFindings] = $reader->fromClass(Declared\BlankAbilities::class);
+    [$fromMethod, $methodFindings] = $reader->fromClass(Declared\BlankAbilitiesByMethod::class);
+    [$fromConfig, $configFindings] = $reader->fromOverride(ThingResource::class, ['add' => [' ', 'publish'], 'only' => ["\t", 'viewAny'], 'keys' => ['  ' => 'thing.blank', 'viewAny' => ' ']]);
+
+    foreach ([$fromAttribute, $fromMethod, $fromConfig] as $declaration) {
+        expect($declaration->add)->toBe(['publish' => null])
+            ->and($declaration->only)->toBe(['viewAny'])
+            ->and($declaration->keys)->toBe([]);
+    }
+
+    expect(finProtectorReaderFindings($attributeFindings))->toEqualCanonicalizing($all('class'))
+        ->and(finProtectorReaderFindings($methodFindings))->toEqualCanonicalizing($all('class'))
+        ->and(finProtectorReaderFindings($configFindings))->toEqualCanonicalizing($all('config'));
+});
+
+it('reports a blank ability in except, and one with a label, the way it reports an empty one', function (string $blank): void {
+    [$declaration, $findings] = (new DeclarationReader)->fromOverride(ThingResource::class, ['add' => [$blank => 'Nothing', 'publish' => 'Publish'], 'except' => [$blank, 'delete']]);
+
+    expect($declaration->add)->toBe(['publish' => 'Publish'])
+        ->and($declaration->except)->toBe(['delete'])
+        ->and(finProtectorReaderFindings($findings))->toEqualCanonicalizing([
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'add', 'expected' => 'ability or ability => label']],
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'except', 'expected' => 'list of abilities']],
+        ]);
+})->with(['empty' => [''], 'one space' => [' '], 'a tab and a line end' => ["\t\n"]]);
+
 it('drops and records an ability that PHP would keep as a negative number, like one named only with digits', function (): void {
     [$declaration, $findings] = (new DeclarationReader)->fromOverride(ThingResource::class, ['add' => ['-5', 'publish']]);
 

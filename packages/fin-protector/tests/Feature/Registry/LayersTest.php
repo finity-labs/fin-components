@@ -6,6 +6,7 @@ use Acme\Audit\Widgets\EntryCount;
 use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Data\Entity;
 use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Pages\AuditLog;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Resources\Media\MediaResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Declarations\ByAttribute;
@@ -231,6 +232,33 @@ it('records an entry in default_abilities that is not a string, once for the run
             [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'default_abilities', 'expected' => 'list of abilities'], null],
         ]);
 });
+
+it('records an entry made only of blanks in default_abilities, exclude and exclude_panels like an empty one, and builds no key that ends in a blank', function (string $blank): void {
+    config()->set('fin-protector.default_abilities', ['viewAny', $blank, 'view']);
+    config()->set('fin-protector.exclude', [$blank]);
+    config()->set('fin-protector.exclude_panels', [$blank]);
+
+    $result = finProtectorDiscover();
+    $invalid = fn (string $key, string $expected): array => [[FindingType::InvalidValue, ['layer' => 'config', 'field' => $key, 'expected' => $expected], null]];
+
+    expect(finProtectorEntity($result, OrderResource::class, 'staff')->abilities)->toBe(['viewAny', 'view'])
+        ->and(finProtectorFindings($result, 'default_abilities'))->toBe($invalid('default_abilities', 'list of abilities'))
+        ->and(finProtectorFindings($result, 'exclude'))->toBe($invalid('exclude', 'list of class names and keys'))
+        ->and(finProtectorFindings($result, 'exclude_panels'))->toBe($invalid('exclude_panels', 'list of panel ids'))
+        ->and(array_filter(FinProtector::keys(), fn (string $key): bool => $key !== trim($key)))->toBe([]);
+})->with(['empty' => [''], 'one space' => [' '], 'a tab and a line end' => ["\t\n"]]);
+
+it('builds no key from an ability made only of blanks that the config adds to a class, and says so as for an empty one', function (string $blank): void {
+    config()->set('fin-protector.overrides', [OrderResource::class => ['add' => [$blank, 'ship']]]);
+
+    $result = finProtectorDiscover();
+
+    expect(finProtectorEntity($result, OrderResource::class, 'staff')->abilities)->toContain('ship')->not->toContain($blank)
+        ->and(finProtectorFindings($result, OrderResource::class))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'add', 'expected' => 'ability or ability => label'], 'staff'],
+        ])
+        ->and(array_filter(FinProtector::keys(), fn (string $key): bool => $key !== trim($key)))->toBe([]);
+})->with(['empty' => [''], 'one space' => [' '], 'a tab and a line end' => ["\t\n"]]);
 
 it('records an entry in exclude that is not a string, and keeps the rest', function (): void {
     config()->set('fin-protector.exclude', [PostReviewResource::class, 42, [OrderResource::class]]);

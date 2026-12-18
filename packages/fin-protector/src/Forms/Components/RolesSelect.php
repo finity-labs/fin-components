@@ -120,7 +120,10 @@ class RolesSelect extends Select
     }
 
     /**
-     * The keys of the roles a user holds, read from the table as it is now.
+     * The keys of the roles a user holds, read from the table as it is now
+     * and past every scope of the role model: the offered roles come past
+     * the panel's tenancy scope, and a role that is offered and held has to
+     * read as held.
      *
      * @return list<string>
      */
@@ -130,6 +133,6 @@ class RolesSelect extends Select
             return [];
         }
 
-        return array_map(strval(...), $user->roles()->get()->modelKeys());
+        return array_map(strval(...), $user->roles()->withoutGlobalScopes()->get()->modelKeys());
     }
 }

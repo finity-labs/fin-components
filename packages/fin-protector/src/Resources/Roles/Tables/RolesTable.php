@@ -16,6 +16,12 @@ final class RolesTable
 {
     public static function configure(Table $table): Table
     {
+        // Counted at most once per table, which is once per request, and again after a delete: that request draws its table once the role is gone.
+        $guards = null;
+        $hasGuards = static function () use (&$guards): bool {
+            return ($guards ??= FinProtectorPlugin::roleResourceClass()::getEloquentQuery()->distinct()->count('guard_name')) > 1;
+        };
+
         return $table
             ->modifyQueryUsing(static fn (Builder $query): Builder => FinProtectorPlugin::roleResourceClass()::withHolderCount($query))
             ->emptyStateHeading(static fn (): ?string => FinProtectorPlugin::roleResourceClass()::refusesTeams() ? __('fin-protector::roles.teams.heading') : null)
@@ -28,8 +34,8 @@ final class RolesTable
                     ->sortable(),
                 TextColumn::make('guard_name')
                     ->label(__('fin-protector::roles.table.guard'))
-                    // Counted once, as the table is built for a request: Filament asks a column whether it is visible many times per render.
-                    ->visible(FinProtectorPlugin::roleResourceClass()::getEloquentQuery()->distinct()->count('guard_name') > 1),
+                    // Filament asks a column whether it is visible many times per render.
+                    ->visible($hasGuards),
                 TextColumn::make('permissions_count')
                     ->label(__('fin-protector::roles.table.permissions'))
                     ->counts('permissions')
@@ -47,7 +53,9 @@ final class RolesTable
                 ViewAction::make(),
                 EditAction::make(),
                 RoleActions::duplicate(),
-                RoleActions::delete(),
+                RoleActions::delete()->after(static function () use (&$guards): void {
+                    $guards = null;
+                }),
             ]);
     }
 }

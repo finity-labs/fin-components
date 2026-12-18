@@ -138,6 +138,28 @@ it('counts the guards once per render, and shows the guard column when a second 
     expect([$first, $second, $third])->toBe([1, 1, 1]);
 });
 
+it('has no guard column in the response of the delete that took the last role of a second guard', function (): void {
+    $agent = Role::create(['name' => 'agent', 'guard_name' => 'backoffice']);
+    $counted = 0;
+
+    DB::listen(function (QueryExecuted $query) use (&$counted): void {
+        if (str_contains($query->sql, 'count(distinct') && str_contains($query->sql, 'guard_name')) {
+            $counted++;
+        }
+    });
+
+    $page = Livewire::test(ListRoles::class)->assertTableColumnVisible('guard_name');
+    $counted = 0;
+
+    $page->callTableAction('delete', $agent);
+
+    // Two requests: the one that opens the dialog counts once, and the one that deletes counts for the table the action is called on and once more for the table it draws after the delete.
+    expect(Role::query()->pluck('guard_name')->unique()->all())->toBe(['web'])
+        ->and($counted)->toBe(3);
+
+    $page->assertTableColumnHidden('guard_name');
+});
+
 it('says in the delete confirmation how many hold the role, on the row and on the edit page', function (): void {
     $agent = finProtectorAgentRole();
     $empty = Role::create(['name' => 'empty', 'guard_name' => 'web']);
@@ -217,6 +239,29 @@ it('deletes a role of a guard the app no longer has with every row that points a
         ->and(DB::table('model_has_roles')->pluck('role_id')->unique()->all())->toBe([$this->editor->getKey()])
         ->and(DB::table('role_has_permissions')->pluck('role_id')->unique()->all())->toBe([$this->editor->getKey()])
         ->and(Permission::query()->count())->toBe(3)
+        ->and(DB::transactionLevel())->toBe(0);
+});
+
+it('deletes a role whose guard names a user class that is gone, like a role of a guard the app no longer has', function (): void {
+    // The guard is still in the config, and its provider names a model nothing can load.
+    config()->set('auth.providers.ghosts', ['driver' => 'eloquent', 'model' => 'App\\Models\\Ghost']);
+    config()->set('auth.guards.ghost', ['driver' => 'session', 'provider' => 'ghosts']);
+
+    $lost = finProtectorLostRole('lost');
+
+    expect(getModelForGuard('ghost'))->toBe('App\\Models\\Ghost');
+
+    Schema::disableForeignKeyConstraints();
+
+    try {
+        Livewire::test(ListRoles::class)->callTableAction('delete', $lost);
+    } finally {
+        Schema::enableForeignKeyConstraints();
+    }
+
+    expect(Role::query()->pluck('name')->all())->toBe(['editor'])
+        ->and(DB::table('model_has_roles')->pluck('role_id')->unique()->all())->toBe([$this->editor->getKey()])
+        ->and(DB::table('role_has_permissions')->pluck('role_id')->unique()->all())->toBe([$this->editor->getKey()])
         ->and(DB::transactionLevel())->toBe(0);
 });
 

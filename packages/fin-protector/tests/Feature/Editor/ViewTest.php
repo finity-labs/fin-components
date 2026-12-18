@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 use Filament\Facades\Filament;
 use Filament\Support\Facades\FilamentAsset;
+use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Forms\Components\PermissionsField;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\Pages\EditRoleForm;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\RoleFormResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Models\Post;
+use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesSomePostKeys;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -41,27 +46,66 @@ it('registers its script as a Filament asset and loads it from there', function 
         ->assertSeeHtml('x-load-src="'.e($src).'"');
 });
 
-it('holds no data in the script file', function (): void {
+it('holds no data in the script file: no key, no label, no description, no class name, no line under a row and no text the view hands it', function (): void {
+    Gate::policy(Post::class, NamesSomePostKeys::class);
+    config()->set('fin-protector.custom', ['media.purge' => ['label' => 'Purge the media library', 'description' => 'Deletes every file']]);
+    FinProtector::forget();
+
     $script = (string) file_get_contents(dirname(__DIR__, 3).'/resources/js/components/permissions-field.js');
-    $tree = app(PermissionTree::class)->for('web');
-    $texts = [...$tree['keys'], ...$tree['labels']];
+    // A comment can use any word.
+    $code = (string) preg_replace('/^\s*\/\/.*$/m', '', $script);
+    $tree = app(PermissionTree::class)->for('web', withDetail: true);
+    $kinds = ['key' => $tree['keys'], 'label' => $tree['labels'], 'detail' => array_merge(...$tree['details'])];
 
     foreach ($tree['sections'] as $section) {
-        $texts[] = $section['label'];
+        $kinds['heading'][] = $section['label'];
 
         foreach ($section['groups'] as $group) {
-            $texts = [...$texts, $group['label'], ...array_column($group['rows'], 'label')];
+            $kinds['heading'][] = $group['label'];
+
+            foreach ($group['rows'] as $row) {
+                $kinds['label'][] = $row['label'];
+                $kinds['description'][] = $row['description'] ?? null;
+                $kinds['class'][] = $row['class'] ?? null;
+                $kinds['shared'] = [...($kinds['shared'] ?? []), ...($row['shared'] ?? [])];
+            }
         }
     }
 
-    $texts = array_values(array_unique(array_filter($texts)));
+    // What the view hands the script as text: every line of the package's own file, and Filament's lines the view prints.
+    $kinds['line'] = [
+        ...Arr::flatten((array) __('fin-protector::editor')),
+        __('filament-forms::components.checkbox_list.actions.select_all.label'),
+        __('filament-forms::components.checkbox_list.actions.deselect_all.label'),
+        __('filament-forms::components.select.no_search_results_message'),
+        __('filament-tables::table.fields.search.label'),
+        __('filament-tables::table.fields.search.placeholder'),
+    ];
 
-    expect(count($texts))->toBeGreaterThan(20);
+    // A line with no word in it, like the comma a list is joined with, is no text to look for.
+    $kinds = array_map(fn (array $texts): array => array_values(array_unique(array_filter($texts, fn (mixed $text): bool => is_string($text) && preg_match('/\pL{2}/u', $text) === 1))), $kinds);
 
-    foreach ($texts as $text) {
-        // Between any of the three quotes a script can write a text in.
-        foreach (["'", '"', '`'] as $quote) {
-            expect(str_contains($script, $quote.$text.$quote))->toBeFalse($text);
+    // Each kind is there to be looked for: a list that came back empty would hold nothing.
+    expect(array_map(count(...), $kinds))->each->toBeGreaterThan(0)
+        ->and(array_keys($kinds))->toEqualCanonicalizing(['key', 'label', 'detail', 'heading', 'description', 'class', 'shared', 'line'])
+        ->and(count($kinds['key']))->toBeGreaterThan(20)
+        ->and(count($kinds['line']))->toBeGreaterThan(40);
+
+    foreach ($kinds as $kind => $texts) {
+        foreach ($texts as $text) {
+            // As it is, and as a script has to write a text that holds a backslash, which a class name does.
+            foreach (array_unique([$text, addcslashes($text, '\\')]) as $written) {
+                // One short word may be a word of code. It is refused between any of the three quotes a script can write a text in. Anything longer is refused wherever it stands.
+                if (str_contains($text, ' ') || strlen($text) > 12) {
+                    expect(str_contains($code, $written))->toBeFalse($kind.': '.$text);
+
+                    continue;
+                }
+
+                foreach (["'", '"', '`'] as $quote) {
+                    expect(str_contains($code, $quote.$written.$quote))->toBeFalse($kind.': '.$text);
+                }
+            }
         }
     }
 });
@@ -328,3 +372,119 @@ it('saves inside the page\'s own transaction when the panel turns them on, and t
 
     expect(User::query()->findOrFail($user->getKey())->can('post.publish'))->toBeTrue();
 });
+
+it('draws its search box with Filament\'s own word for it and binds it to the script alone: it filters on input, stops Enter and sends nothing', function (): void {
+    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/forms/components/permissions-field.blade.php');
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+
+    // What the package hands Filament's input, read where it is written: how Filament prints it is Filament's.
+    preg_match('/<x-filament::input\s(.*?)\/>/s', $view, $input);
+
+    expect(__('filament-tables::table.fields.search.placeholder'))->toBe('Search')
+        ->and(__('filament-tables::table.fields.search.label'))->toBe('Search')
+        ->and($html)->toContain('data-fin-protector-search')
+        ->and($view)->toContain('<label x-bind:for="$id(\'input\')" class="fi-sr-only">{{ __(\'filament-tables::table.fields.search.label\') }}</label>')
+        ->and($input[1] ?? '')->toContain('type="search"')
+        ->and($input[1] ?? '')->toContain(':placeholder="__(\'filament-tables::table.fields.search.placeholder\')"')
+        // The browser clears a search box by itself, on Escape or with its own button, and says so with this event.
+        ->and($input[1] ?? '')->toContain('x-on:input.debounce.150ms="search($event.target.value)"')
+        // The box sits inside the role form: without this, Enter would save the role.
+        ->and($input[1] ?? '')->toContain('x-on:keydown.enter.prevent=""')
+        // Nothing in the tree is bound to the server but the state, which the script writes.
+        ->and($view)->not->toMatch('/wire:(model|click|change|keydown|input)/');
+});
+
+it('carries the two count lines as a template the script fills in, neither with a form that depends on a number', function (): void {
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+
+    foreach (['plain' => 'count', 'shown' => 'count_shown'] as $kind => $line) {
+        expect(__('fin-protector::editor.'.$line))->toContain(':selected', ':total')
+            // The script fills the numbers in and has no plural rules.
+            ->and(__('fin-protector::editor.'.$line))->not->toContain('|')
+            ->and($html)->toContain('data-count="'.$kind.'">'.e(__('fin-protector::editor.'.$line)).'<');
+    }
+
+    expect(__('fin-protector::editor.count_shown'))->toContain(':shown')
+        ->and(__('fin-protector::editor.count'))->not->toContain(':shown');
+});
+
+it('takes the two texts of a bulk link from Filament, in the reader\'s language', function (): void {
+    app()->setLocale('de');
+    FinProtector::forget();
+
+    $select = __('filament-forms::components.checkbox_list.actions.select_all.label');
+    $deselect = __('filament-forms::components.checkbox_list.actions.deselect_all.label');
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+
+    expect($select)->not->toBe('Select all')
+        ->and($deselect)->not->toBe('Deselect all')
+        ->and($html)->toContain('<span data-select>'.e($select).'</span>')
+        ->and($html)->toContain('<span data-deselect hidden>'.e($deselect).'</span>')
+        ->and($html)->not->toContain('Select all');
+});
+
+it('carries a template for every kind of line under a row, and one per mark with its label and its sentence', function (): void {
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+
+    foreach (['description', 'class', 'shared', 'detail'] as $kind) {
+        expect(substr_count($html, 'data-fin-protector-note="'.$kind.'"'))->toBe(1, $kind);
+    }
+
+    foreach (['none', 'none-strict', 'custom'] as $mark) {
+        // Whatever Filament draws a badge with, the text inside the package's own template is the package's two lines.
+        preg_match('/<template x-ref="mark-'.$mark.'">(.*?)<\/template>/s', $html, $template);
+
+        expect(__('fin-protector::editor.marks.'.$mark.'.label'))->not->toStartWith('fin-protector::')
+            ->and(__('fin-protector::editor.marks.'.$mark.'.text'))->not->toStartWith('fin-protector::')
+            ->and($template[1] ?? '')->toContain('data-fin-protector-mark="'.$mark.'"')
+            ->and(html_entity_decode(trim((string) preg_replace('/\s+/', ' ', strip_tags($template[1] ?? ''))), ENT_QUOTES))->toBe(__('fin-protector::editor.marks.'.$mark.'.label').' '.__('fin-protector::editor.marks.'.$mark.'.text'));
+    }
+});
+
+it('says that nothing matches in a status line that is in the page from the start, with Filament\'s own sentence', function (): void {
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+
+    preg_match('/<p[^>]*data-fin-protector-empty[^>]*>(.*?)<\/p>/s', $html, $line);
+
+    expect($line[0] ?? '')->toContain('role="status"')
+        ->and($line[0] ?? '')->toContain('aria-atomic="true"')
+        ->and(trim(strip_tags($line[1] ?? '')))->toBe(__('filament-forms::components.select.no_search_results_message'));
+});
+
+it('offers the bulk link of the role, of a panel and of a group only where the script says it has a box to act on', function (): void {
+    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/forms/components/permissions-field.blade.php');
+
+    foreach (['scopes.all', 'scopes.sections[sectionIndex]', 'scopes.groups[group.id]'] as $scope) {
+        expect(substr_count($view, 'x-show="canAct('.$scope.')"'))->toBe(1, $scope)
+            ->and(substr_count($view, 'x-on:click="bulk('.$scope.')"'))->toBe(1, $scope);
+    }
+});
+
+it('names the bulk link of the whole role by the field\'s label, as each other link is named by its heading', function (): void {
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+    $label = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->instance()->form->getFlatFields()['permissions']->getLabel();
+
+    preg_match('/<span[^>]*data-fin-protector-field-name[^>]*>(.*?)<\/span>/s', $html, $name);
+
+    expect((string) $label)->not->toBe('')
+        ->and(trim($name[1] ?? ''))->toBe(e(strip_tags((string) $label)));
+});
+
+it('heads the developer\'s notice with the number of mistakes, and with a sentence of its own when there are none to count', function (array $custom, int $mistakes, string $heading): void {
+    config()->set('app.debug', true);
+    // Every class of the fixtures is left out, the one with a mistake in its declaration among them: what is left is what this test adds.
+    config()->set('fin-protector.exclude', array_map(fn (EntityEntry $entry): string => $entry->entity->class, FinProtector::entities()));
+    config()->set('fin-protector.custom', $custom);
+    FinProtector::forget();
+
+    $page = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()]);
+
+    expect($page->instance()->form->getFlatFields()['permissions']->getFindings())->toHaveCount($mistakes);
+
+    $page->assertSeeHtml('data-fin-protector-notice="findings"')->assertSee($heading);
+})->with([
+    // Two keys that differ only by case are a collision and no mistake: the notice is there for the fix, with nothing to count.
+    'none' => [['Export' => [], 'export' => []], 0, 'No mistakes in permission declarations (shown because debug is on)'],
+    'one' => [['bad|key' => []], 1, '1 mistake in permission declarations (shown because debug is on)'],
+    'two' => [['bad|key' => [], 'worse|key' => []], 2, '2 mistakes in permission declarations (shown because debug is on)'],
+]);

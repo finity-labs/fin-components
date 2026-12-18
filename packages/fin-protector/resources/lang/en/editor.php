@@ -16,6 +16,33 @@ return [
         'digits' => 'Not selectable: the key ":detail" is made only of digits.',
         'case' => 'Not selectable: the key differs from ":detail" only in upper and lower case.',
     ],
+    'count' => ':selected of :total selected',
+    'count_shown' => ':selected of :total selected, :shown shown',
+    'marks' => [
+        'none' => [
+            'label' => 'No policy',
+            'text' => 'The model has no policy, so these boxes decide nothing yet.',
+        ],
+        'none-strict' => [
+            'label' => 'No policy',
+            'text' => 'The model has no policy, so these boxes decide nothing yet. This panel uses strict authorization, so the resource answers with an error until the model has one.',
+        ],
+        'custom' => [
+            'label' => 'Custom policy',
+            'text' => 'The policy has rules of its own, so a tick may not be the whole answer.',
+        ],
+        'detail' => [
+            'missing-method' => 'No policy method for: :abilities',
+            'key-not-named' => 'The policy method does not check this permission: :abilities',
+            'before' => 'The policy has a before() method, which can answer first.',
+        ],
+    ],
+    'shared' => [
+        'all' => 'Shared with the :panels',
+        'some' => '{1} :abilities is shared with the :panels|[2,*] :abilities are shared with the :panels',
+        'same' => 'The same permission as :names',
+        'same_some' => 'The same permission as :names: :abilities',
+    ],
     'unlisted' => 'This role also holds :count permission that isn\'t listed here|This role also holds :count permissions that aren\'t listed here',
     'collisions' => [
         'heading' => ':count permission is claimed more than once|:count permissions are claimed more than once',
@@ -42,7 +69,8 @@ return [
         ],
     ],
     'findings' => [
-        'heading' => '{0} No mistakes in permission declarations (shown because debug is on)|{1} :count mistake in permission declarations (shown because debug is on)|[2,*] :count mistakes in permission declarations (shown because debug is on)',
+        'none' => 'No mistakes in permission declarations (shown because debug is on)',
+        'heading' => ':count mistake in permission declarations (shown because debug is on)|:count mistakes in permission declarations (shown because debug is on)',
     ],
     'validation' => [
         'list' => 'The permissions were not sent as a list.',

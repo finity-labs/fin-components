@@ -25,6 +25,7 @@ return [
         'teams' => 'Roles per team are not supported yet, so roles cannot be assigned here.',
     ],
     'delete' => [
-        'description' => '{0} Nobody holds this role.|{1} :count user holds this role and loses it when it is deleted.|[2,*] :count users hold this role and lose it when it is deleted.',
+        'nobody' => 'Nobody holds this role.',
+        'description' => ':count user holds this role and loses it when it is deleted.|:count users hold this role and lose it when it is deleted.',
     ],
 ];

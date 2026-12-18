@@ -9,6 +9,7 @@ use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Resources\Roles\Pages\EditRole;
 use FinityLabs\FinProtector\Roles\RolePermissionWriter;
 use FinityLabs\FinProtector\Tests\Fixtures\Plugins\CallbackPlugin;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\PostResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Shop\OrderItems\OrderItemResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\OpenRolePolicy;
@@ -97,6 +98,43 @@ it('cuts the collision notice to what the role\'s guard is offered', function ()
         ->and($lines->for('web'))->toBe([])
         ->and($field($web)->getCollisionLines())->toBe([])
         ->and($field($office)->getCollisionLines())->toBe($lines->all());
+});
+
+it('names only the rows a guard draws in a sentence about boxes that move together, and has no such sentence where the guard draws fewer than two', function (): void {
+    // Order Items sits on the backoffice panel only, Things and Posts on web panels only. All three are given one key, which is one permission row per guard in the database.
+    config()->set('fin-protector.overrides', [
+        OrderItemResource::class => ['keys' => ['view' => 'thing.view']],
+        PostResource::class => ['keys' => ['view' => 'thing.view']],
+    ]);
+    FinProtector::forget();
+
+    $lines = app(CollisionLines::class);
+    $say = fn (array $entries): array => array_map(fn (array $entry): string => trans_choice($entry['line'], $entry['count'], $entry['parameters']), $entries);
+    $web = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+    $office = Role::create(['name' => 'agent', 'guard_name' => 'backoffice']);
+    $field = fn (Role $role) => Livewire::test(EditRole::class, ['record' => $role->getKey()])->instance()->form->getFlatFields()['permissions'];
+
+    expect($say($lines->all()))->toBe(['Posts, Things and Order Items are one permission, thing.view. Ticking one ticks the others.'])
+        ->and($say($lines->for('web')))->toBe(['Posts and Things are one permission, thing.view. Ticking one ticks the other.'])
+        ->and($say($lines->for('backoffice')))->toBe([])
+        ->and($say($field($web)->getCollisionLines()))->toBe($say($lines->for('web')))
+        ->and($field($office)->getCollisionLines())->toBe([])
+        // The small print still lists every class that claims the key, for whoever fixes it.
+        ->and($lines->for('web')[0]['sources'])->toBe($lines->all()[0]['sources']);
+});
+
+it('names a custom permission with the one row a guard draws, and has no sentence for a guard that draws the custom box alone', function (): void {
+    // The key Order Items builds on the backoffice panel, written into the config as a custom permission too: the web guard gets a box under General and no row.
+    config()->set('fin-protector.custom', ['shop.order-item.create' => []]);
+    FinProtector::forget();
+
+    $lines = app(CollisionLines::class);
+    $say = fn (array $entries): array => array_map(fn (array $entry): string => trans_choice($entry['line'], $entry['count'], $entry['parameters']), $entries);
+
+    expect($say($lines->all()))->toBe(['Order Items and a custom permission in the config are one permission, shop.order-item.create. A role that holds it holds both.'])
+        ->and($say($lines->for('backoffice')))->toBe($say($lines->all()))
+        ->and(app(PermissionTree::class)->offered('web'))->toContain('shop.order-item.create')
+        ->and($lines->for('web'))->toBe([]);
 });
 
 it('keeps a collision over a key every guard is offered in the notice of every guard', function (): void {

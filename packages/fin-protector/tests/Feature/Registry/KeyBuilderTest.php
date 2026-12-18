@@ -251,7 +251,7 @@ it('gives the ability its case under a pinned base too, and leaves the base as w
         ->and(finProtectorBuiltKey(OrderItemResource::class, 'deleteAny'))->toBe('DeleteAny:Warehouse.Lines');
 });
 
-it('cases an ability that is not written in camel case by its words, and leaves a dot where it is', function (string $ability, string $kebab, string $snake, string $camel, string $pascal): void {
+it('cases an ability that is not written in camel case by its words: a dot and a colon stay where they are and break no word, and every capital starts one', function (string $ability, string $kebab, string $snake, string $camel, string $pascal): void {
     $entity = new Entity(type: EntityType::Resource, class: OrderResource::class, panel: 'staff', abilities: [$ability], key: 'order');
     $built = [];
 

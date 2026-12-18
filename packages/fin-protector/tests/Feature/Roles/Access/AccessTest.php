@@ -13,10 +13,13 @@ use FinityLabs\FinProtector\Resources\Roles\Pages\ListRoles;
 use FinityLabs\FinProtector\Resources\Roles\Pages\ViewRole;
 use FinityLabs\FinProtector\Resources\Roles\RoleResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\BackedAbility;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\FiveMethodRolePolicy;
+use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\NamedAbility;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\SixMethodRolePolicy;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\SubRole;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
+use Illuminate\Auth\Access\Gate as AccessGate;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -147,6 +150,41 @@ it('asks the policy for an ability it has a method for', function (): void {
 
     expect(RoleResource::canReplicate($role))->toBeTrue()
         ->and(RoleResource::canEdit($role))->toBeTrue();
+});
+
+it('answers an ability handed over as an enum as Filament reads it, a backed enum by its value and any other by its name', function (string $policy, bool $copies): void {
+    Gate::policy(Role::class, $policy);
+
+    $role = Role::create(['name' => 'editor', 'guard_name' => 'web']);
+
+    $this->usesPanel('access', finProtectorRolesUser(FIN_PROTECTOR_ROLE_ABILITIES));
+
+    // The list has a method in both policies. Replicate has one only in the second, and without it nobody is let through.
+    expect(RoleResource::can(BackedAbility::List))->toBe(RoleResource::can('viewAny'))->toBeTrue()
+        ->and(RoleResource::can(NamedAbility::viewAny))->toBeTrue()
+        ->and(RoleResource::can(BackedAbility::Copy, $role))->toBe(RoleResource::can('replicate', $role))->toBe($copies)
+        ->and(RoleResource::can(NamedAbility::replicate, $role))->toBe($copies);
+
+    $this->usesPanel('access', finProtectorRolesUser([]));
+
+    expect(RoleResource::can(BackedAbility::List))->toBeFalse()
+        ->and(RoleResource::can(NamedAbility::viewAny))->toBeFalse();
+})->with(['a policy with no replicate' => [FiveMethodRolePolicy::class, false], 'a policy with all six' => [SixMethodRolePolicy::class, true]]);
+
+it('refuses an enum ability like its text while the role model has no policy, and under the teams refusal', function (): void {
+    $this->usesPanel('access', finProtectorRolesUser(FIN_PROTECTOR_ROLE_ABILITIES));
+
+    expect(RoleResource::can(BackedAbility::List))->toBeFalse()
+        ->and(RoleResource::can(NamedAbility::viewAny))->toBeFalse();
+
+    Gate::policy(Role::class, SixMethodRolePolicy::class);
+    config()->set('permission.teams', true);
+
+    // With teams on only the list opens, by whatever form its ability is asked for.
+    expect(RoleResource::can(BackedAbility::List))->toBeTrue()
+        ->and(RoleResource::can(NamedAbility::viewAny))->toBeTrue()
+        ->and(RoleResource::can(BackedAbility::Copy, Role::make()))->toBeFalse()
+        ->and(RoleResource::can(NamedAbility::replicate, Role::make()))->toBeFalse();
 });
 
 it('stays closed to who holds no key when another resource of the app skips its checks', function (): void {
@@ -368,6 +406,83 @@ it('puts no policy on the role model on a panel where the option is off, or outs
     $this->usesPanel('access', finProtectorRolesUser([]));
 
     expect(Gate::getPolicyFor(Role::class))->toBeNull();
+});
+
+it('keeps the screen closed on a panel that did not ask for the shipped policy, after a request on a panel that did in the same process', function (bool $superAdmin): void {
+    if ($superAdmin) {
+        Gate::before(fn (): bool => true);
+    }
+
+    $holder = finProtectorRolesUser(FIN_PROTECTOR_ROLE_ABILITIES);
+
+    // The first request, on the panel whose plugin puts the shipped policy on the role model.
+    $this->usesPanel('guarded', $holder);
+    $first = RoleResource::canViewAny();
+
+    // The next one, on a panel that did not ask, with the Gate the first one left: its plugin boots as for any request.
+    $panel = filament()->getPanel('access');
+    $panel->getPlugin('fin-protector')->boot($panel);
+    $this->usesPanel('access', $holder);
+
+    expect(Gate::getPolicyFor(Role::class))->toBeInstanceOf(RolePolicy::class)
+        ->and($first)->toBeTrue()
+        ->and(RoleResource::canViewAny())->toBeFalse()
+        ->and(RoleResource::canCreate())->toBeFalse();
+
+    $this->get('/access/roles')->assertForbidden();
+
+    // And back on the panel that asked, the same Gate still opens it.
+    $this->usesPanel('guarded', $holder);
+
+    expect(RoleResource::canViewAny())->toBeTrue();
+})->with(['a holder of the six keys' => [false], 'a Gate::before super admin' => [true]]);
+
+it('leaves the screen of a host that put the shipped policy on the role model by hand as it was, on a panel with the option off', function (bool $otherPanelAsked): void {
+    Gate::policy(Role::class, RolePolicy::class);
+
+    $holder = finProtectorRolesUser(FIN_PROTECTOR_ROLE_ABILITIES);
+
+    if ($otherPanelAsked) {
+        // A request on the panel that asks finds the host's registration and adds nothing of its own.
+        $this->usesPanel('guarded', $holder);
+    }
+
+    $this->usesPanel('access', $holder);
+
+    expect(RoleResource::canViewAny())->toBeTrue()
+        ->and(RoleResource::canCreate())->toBeTrue();
+
+    $this->get('/access/roles')->assertOk();
+
+    $this->usesPanel('access', finProtectorRolesUser([]));
+
+    expect(RoleResource::canViewAny())->toBeFalse();
+})->with(['no panel asks for the shipped policy' => [false], 'after a request on a panel that asks' => [true]]);
+
+it('remembers which Gate a plugin put the shipped policy on, and no other Gate of the process', function (): void {
+    $this->usesPanel('guarded', finProtectorRolesUser([]));
+
+    $first = Gate::getFacadeRoot();
+
+    expect(FinProtectorPlugin::putRolePolicyItself())->toBeTrue();
+
+    // A second Gate while the first is still alive, as a second application in one process has.
+    Gate::swap(new AccessGate($this->app, fn (): ?User => null));
+
+    expect(Gate::getFacadeRoot())->not->toBe($first)
+        ->and(FinProtectorPlugin::putRolePolicyItself())->toBeFalse();
+});
+
+it('leaves a policy of the host that extends the shipped one alone, on a panel with the option off', function (): void {
+    Gate::policy(Role::class, get_class(new class extends RolePolicy {}));
+
+    $this->usesPanel('access', finProtectorRolesUser(FIN_PROTECTOR_ROLE_ABILITIES));
+
+    expect(RoleResource::canViewAny())->toBeTrue();
+
+    $this->usesPanel('access', finProtectorRolesUser([]));
+
+    expect(RoleResource::canViewAny())->toBeFalse();
 });
 
 it('reads the registry on a panel page when the shipped policy is on', function (): void {

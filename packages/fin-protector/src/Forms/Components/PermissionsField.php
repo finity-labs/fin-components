@@ -285,7 +285,7 @@ class PermissionsField extends Field
      */
     public function getTree(): array
     {
-        return app(PermissionTree::class)->for($this->getGuard(), $this->getHeldNames());
+        return app(PermissionTree::class)->for($this->getGuard(), $this->getHeldNames(), $this->isShowingDeclarationMistakes());
     }
 
     /**

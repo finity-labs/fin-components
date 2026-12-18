@@ -1,0 +1,31 @@
+<?php
+
+return [
+    'model' => [
+        'label' => 'vlogo',
+        'plural_label' => 'vloge',
+    ],
+    'form' => [
+        'name' => 'Ime',
+        'guard' => 'Guard',
+    ],
+    'table' => [
+        'name' => 'Ime',
+        'guard' => 'Guard',
+        'permissions' => 'Dovoljenja',
+        'users' => 'Uporabniki',
+        'updated_at' => 'Posodobljeno',
+    ],
+    'teams' => [
+        'heading' => 'Vloge po ekipah še niso podprte',
+        'description' => 'Ta aplikacija ima vklopljeno funkcijo ekip paketa spatie/laravel-permission. Ta zaslon vlog po ekipah še ne podpira, zato ničesar ne prikaže in ničesar ne spremeni.',
+    ],
+    'select' => [
+        'label' => 'Vloge',
+        'teams' => 'Vloge po ekipah še niso podprte, zato tu vlog ni mogoče dodeliti.',
+    ],
+    'delete' => [
+        'nobody' => 'Te vloge nima nihče.',
+        'description' => ':count uporabnik ima to vlogo in jo bo izgubil, ko bo izbrisana.|:count uporabnika imata to vlogo in jo bosta izgubila, ko bo izbrisana.|:count uporabniki imajo to vlogo in jo bodo izgubili, ko bo izbrisana.|:count uporabnikov ima to vlogo in jo bo izgubilo, ko bo izbrisana.',
+    ],
+];

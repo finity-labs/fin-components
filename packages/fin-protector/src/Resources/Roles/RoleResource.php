@@ -13,6 +13,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use FinityLabs\FinProtector\Attributes\Permissions;
 use FinityLabs\FinProtector\FinProtectorPlugin;
+use FinityLabs\FinProtector\Policies\RolePolicy;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use FinityLabs\FinProtector\Resources\Roles\Pages\CreateRole;
 use FinityLabs\FinProtector\Resources\Roles\Pages\EditRole;
@@ -76,14 +77,22 @@ class RoleResource extends Resource
      */
     public static function getAuthorizationResponse(string|UnitEnum $action, ?Model $record = null): Response
     {
+        // The policy method an ability names, as Filament reads it: a backed enum by its value, any other enum by its name.
+        $method = $action instanceof BackedEnum ? $action->value : ($action instanceof UnitEnum ? $action->name : $action);
+
         // With spatie's teams on the list still opens, to say why, and nothing else does.
-        if (static::refusesTeams() && $action !== 'viewAny') {
+        if (static::refusesTeams() && $method !== 'viewAny') {
             return Response::deny();
         }
 
         $policy = Gate::getPolicyFor(static::getModel());
 
-        if ($policy === null || ! is_string($action) || ! method_exists($policy, $action)) {
+        if ($policy === null || ! is_string($method) || ! method_exists($policy, $method)) {
+            return Response::deny();
+        }
+
+        // A policy a panel's plugin put there speaks only on a panel whose plugin asked for it. A worker that keeps the Gate from one request to the next would otherwise carry it from that panel into every other. The same class put there by the host speaks everywhere.
+        if ($policy::class === RolePolicy::class && FinProtectorPlugin::putRolePolicyItself() && FinProtectorPlugin::on()?->registersRolePolicy() !== true) {
             return Response::deny();
         }
 

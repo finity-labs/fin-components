@@ -1,0 +1,31 @@
+<?php
+
+return [
+    'model' => [
+        'label' => 'rol',
+        'plural_label' => 'role',
+    ],
+    'form' => [
+        'name' => 'Emri',
+        'guard' => 'Guard',
+    ],
+    'table' => [
+        'name' => 'Emri',
+        'guard' => 'Guard',
+        'permissions' => 'Lejet',
+        'users' => 'Përdoruesit',
+        'updated_at' => 'Përditësuar më',
+    ],
+    'teams' => [
+        'heading' => 'Rolet sipas ekipit nuk mbështeten ende',
+        'description' => 'Ky aplikacion e ka të aktivizuar veçorinë e ekipeve të spatie/laravel-permission. Ky ekran ende nuk i trajton rolet sipas ekipit, ndaj nuk liston asgjë dhe nuk ndryshon asgjë.',
+    ],
+    'select' => [
+        'label' => 'Rolet',
+        'teams' => 'Rolet sipas ekipit nuk mbështeten ende, ndaj rolet nuk mund të caktohen këtu.',
+    ],
+    'delete' => [
+        'nobody' => 'Askush nuk e ka këtë rol.',
+        'description' => ':count përdorues e ka këtë rol dhe e humbet kur roli fshihet.|:count përdorues e kanë këtë rol dhe e humbasin kur roli fshihet.',
+    ],
+];

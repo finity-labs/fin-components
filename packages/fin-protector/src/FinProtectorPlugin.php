@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 use Spatie\Permission\PermissionRegistrar;
 use UnitEnum;
+use WeakMap;
 
 class FinProtectorPlugin implements Plugin
 {
@@ -53,6 +54,15 @@ class FinProtectorPlugin implements Plugin
      * it can be asked for.
      */
     private static ?self $registering = null;
+
+    /**
+     * The gates this package put its own policy on. A policy the host put
+     * on the role model, the shipped class by hand included, is in none.
+     * The note lives as long as the Gate that holds the policy does.
+     *
+     * @var WeakMap<object, true>|null
+     */
+    private static ?WeakMap $gatesWithShippedPolicy = null;
 
     public static function make(): static
     {
@@ -118,7 +128,19 @@ class FinProtectorPlugin implements Plugin
 
         if (Gate::getPolicyFor($role) === null) {
             Gate::policy($role, RolePolicy::class);
+
+            self::$gatesWithShippedPolicy ??= new WeakMap;
+            self::$gatesWithShippedPolicy[Gate::getFacadeRoot()] = true;
         }
+    }
+
+    /**
+     * Whether the policy on the role model was put there by a panel's
+     * plugin, and not by the host.
+     */
+    public static function putRolePolicyItself(): bool
+    {
+        return self::$gatesWithShippedPolicy?->offsetExists(Gate::getFacadeRoot()) ?? false;
     }
 
     /**

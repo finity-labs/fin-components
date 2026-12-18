@@ -585,7 +585,8 @@ final class PanelDiscovery implements DiscoversPermissions
 
     /**
      * A list of names from the config. An entry that is not a string, is
-     * empty or is a number as text ("2024") is recorded and left out.
+     * empty or made only of blanks, or is a number as text ("2024") is
+     * recorded and left out.
      *
      * @return list<string>
      */
@@ -595,7 +596,7 @@ final class PanelDiscovery implements DiscoversPermissions
 
         foreach ($this->configured($key) as $name) {
             // A name made only of digits is no ability, no class and no key.
-            if (! is_string($name) || $name === '' || Text::isNumber($name)) {
+            if (! is_string($name) || trim($name) === '' || Text::isNumber($name)) {
                 $this->findings[] = new Finding(FindingType::InvalidValue, $key, ['layer' => 'config', 'field' => $key, 'expected' => $expected]);
 
                 continue;
