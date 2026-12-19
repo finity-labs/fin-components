@@ -9,6 +9,17 @@ return [
         'page' => 'страница',
         'widget' => 'виджет',
     ],
+    'filters' => [
+        'type' => 'Тип',
+        'package' => 'Пакет',
+        'app' => 'Приложение',
+        'types' => [
+            'resource' => 'Ресурс',
+            'page' => 'Страница',
+            'widget' => 'Виджет',
+            'custom' => 'Дополнительное разрешение',
+        ],
+    ],
     'disabled' => [
         'character' => 'Недоступно для выбора: ключ содержит «:detail», а spatie читает этот знак как разделитель или подстановочный символ.',
         'length' => 'Недоступно для выбора: ключ длиннее, чем вмещает столбец (символов: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Выбрано: :selected из :total',
     'count_shown' => 'Выбрано: :selected из :total, показано: :shown',
+    'count_held' => 'Назначено: :selected из :total',
+    'count_held_shown' => 'Назначено: :selected из :total, показано: :shown',
     'marks' => [
         'none' => [
             'label' => 'Нет политики',

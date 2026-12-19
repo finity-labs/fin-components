@@ -9,6 +9,17 @@ return [
         'page' => 'страница',
         'widget' => 'виџет',
     ],
+    'filters' => [
+        'type' => 'Тип',
+        'package' => 'Пакет',
+        'app' => 'Апликација',
+        'types' => [
+            'resource' => 'Ресурс',
+            'page' => 'Страница',
+            'widget' => 'Виџет',
+            'custom' => 'Дополнителна дозвола',
+        ],
+    ],
     'disabled' => [
         'character' => 'Не може да се избере: клучот содржи „:detail“, што spatie го чита како разделувач или џокер-знак.',
         'length' => 'Не може да се избере: клучот е подолг отколку што собира колоната (знаци: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Избрани: :selected од :total',
     'count_shown' => 'Избрани: :selected од :total, прикажани: :shown',
+    'count_held' => 'Доделени: :selected од :total',
+    'count_held_shown' => 'Доделени: :selected од :total, прикажани: :shown',
     'marks' => [
         'none' => [
             'label' => 'Нема политика',

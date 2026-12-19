@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Nama',
         'guard' => 'Guard',
+        'guard_fixed' => 'Guard tidak dapat diubah setelah peran dibuat.',
     ],
     'table' => [
         'name' => 'Nama',

@@ -9,6 +9,17 @@ return [
         'page' => 'lapa',
         'widget' => 'logrīks',
     ],
+    'filters' => [
+        'type' => 'Tips',
+        'package' => 'Pakotne',
+        'app' => 'Lietotne',
+        'types' => [
+            'resource' => 'Resurss',
+            'page' => 'Lapa',
+            'widget' => 'Logrīks',
+            'custom' => 'Pielāgota atļauja',
+        ],
+    ],
     'disabled' => [
         'character' => 'Nevar atzīmēt: atslēgā ir „:detail”, ko spatie lasa kā atdalītāju vai aizstājējzīmi.',
         'length' => 'Nevar atzīmēt: atslēga ir garāka, nekā atļauj kolonna (lielākais rakstzīmju skaits: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Atlasītas: :selected no :total',
     'count_shown' => 'Atlasītas: :selected no :total, redzamas: :shown',
+    'count_held' => 'Piešķirtas: :selected no :total',
+    'count_held_shown' => 'Piešķirtas: :selected no :total, redzamas: :shown',
     'marks' => [
         'none' => [
             'label' => 'Nav politikas',

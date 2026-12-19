@@ -7,11 +7,13 @@ namespace FinityLabs\FinProtector\Editor;
 use Collator;
 use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Data\EntityEntry;
+use FinityLabs\FinProtector\Data\Permission;
 use FinityLabs\FinProtector\Data\PolicyReport;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Enums\PolicyGap;
 use FinityLabs\FinProtector\Enums\PolicyState;
 use FinityLabs\FinProtector\Registry\LabelResolver;
+use FinityLabs\FinProtector\Registry\PackageLocator;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -30,6 +32,12 @@ use Illuminate\Support\Str;
  * another one this guard is offered, or a name made only of digits, which
  * the registry refused as a key. Disabled, with no name at all because the
  * answer was empty: [null, place of its label, reason, null].
+ *
+ * A section names its panel, and General none. A row names the package its
+ * class or its plugin comes from, and nothing when it is the app's own. The
+ * tree lists the types and the packages its rows have, for the filters:
+ * the types in one order, the app first as an empty name, then the
+ * packages as the reader's language sorts them.
  */
 final class PermissionTree
 {
@@ -38,6 +46,7 @@ final class PermissionTree
 
     public function __construct(
         private readonly PermissionRegistry $registry,
+        private readonly PackageLocator $packages,
     ) {}
 
     /**
@@ -85,6 +94,8 @@ final class PermissionTree
             'boxes' => $tree['boxes'],
             'held' => array_map(strval(...), array_keys($held)),
             'details' => $withDetail ? $tree['details'] : [],
+            'types' => $tree['types'],
+            'packages' => $tree['packages'],
         ];
     }
 
@@ -97,7 +108,7 @@ final class PermissionTree
      * both are one reading, or have none of either, and then there is
      * nothing to draw.
      *
-     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>}
+     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>, types: list<string>, packages: list<string>}
      */
     private function build(string $guard): array
     {
@@ -111,7 +122,7 @@ final class PermissionTree
     }
 
     /**
-     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>}
+     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>, types: list<string>, packages: list<string>}
      */
     private function read(string $guard): array
     {
@@ -176,7 +187,7 @@ final class PermissionTree
                 $own = in_array('config', $permission->sources, true) ? [] : $own;
             }
 
-            $row = ['label' => $permission->entityLabel ?? $permission->label, 'type' => 'custom', 'description' => $permission->description, 'boxes' => [['key' => (string) $key, 'label' => $permission->label, 'refused' => null]]];
+            $row = ['label' => $permission->entityLabel ?? $permission->label, 'type' => 'custom', 'description' => $permission->description, 'package' => $this->packageOf($permission), 'boxes' => [['key' => (string) $key, 'label' => $permission->label, 'refused' => null]]];
 
             foreach ($own === [] ? [null] : $own as $panel) {
                 if ($panel !== null && ! isset($panels[$panel])) {
@@ -209,14 +220,16 @@ final class PermissionTree
         $sectionsIn = [];
 
         foreach ($panels as $id => $panel) {
-            $sectionsIn[] = [__('fin-protector::editor.panel', ['panel' => Str::headline($id)]), $panel, Filament::getPanel($id)->isAuthorizationStrict()];
+            $sectionsIn[] = [__('fin-protector::editor.panel', ['panel' => Str::headline($id)]), $panel, Filament::getPanel($id)->isAuthorizationStrict(), (string) $id];
         }
 
-        $sectionsIn[] = [__('fin-protector::editor.general'), $general, false];
+        $sectionsIn[] = [__('fin-protector::editor.general'), $general, false, null];
 
         $details = [];
+        $types = [];
+        $packages = [];
 
-        foreach ($sectionsIn as $sectionIndex => [$heading, $section, $isStrict]) {
+        foreach ($sectionsIn as $sectionIndex => [$heading, $section, $isStrict, $panelId]) {
             if ($section['ungrouped'] === [] && $section['groups'] === []) {
                 continue;
             }
@@ -230,7 +243,7 @@ final class PermissionTree
             usort($groups, $byLabel);
             array_unshift($groups, ['label' => null, 'rows' => $section['ungrouped']]);
 
-            $out = ['label' => $heading, 'groups' => []];
+            $out = ['label' => $heading, 'panel' => $panelId, 'groups' => []];
 
             foreach ($groups as $groupIndex => $group) {
                 if ($group['rows'] === []) {
@@ -262,6 +275,13 @@ final class PermissionTree
                     }
 
                     $line = ['label' => $row['label'], 'type' => $row['type'], 'boxes' => $cells];
+                    $types[$row['type']] = true;
+                    $packages[$row['package'] ?? ''] = true;
+
+                    // The app's own row names no package, so the tree carries no name for it.
+                    if (($row['package'] ?? null) !== null) {
+                        $line['package'] = $row['package'];
+                    }
 
                     if (is_string($row['description'] ?? null) && $row['description'] !== '') {
                         $line['description'] = $row['description'];
@@ -318,7 +338,13 @@ final class PermissionTree
         $labels = array_map(strval(...), array_keys($labels));
         $sections = $this->shared($sections, $labels);
 
-        return ['keys' => $keys, 'disabled' => $this->drawn($sections), 'labels' => $labels, 'sections' => $sections, 'plain' => $this->withoutDetail($sections), 'boxes' => $boxes, 'details' => $details];
+        // The app first, as an empty name, then the packages as the reader's language sorts them.
+        $named = array_values(array_filter(array_map(strval(...), array_keys($packages)), fn (string $package): bool => $package !== ''));
+        usort($named, fn (string $a, string $b): int => $collator->compare($a, $b) ?: strcmp($a, $b));
+        $packages = [...(isset($packages['']) ? [''] : []), ...$named];
+        $types = array_values(array_filter(['resource', 'page', 'widget', 'custom'], fn (string $type): bool => isset($types[$type])));
+
+        return ['keys' => $keys, 'disabled' => $this->drawn($sections), 'labels' => $labels, 'sections' => $sections, 'plain' => $this->withoutDetail($sections), 'boxes' => $boxes, 'details' => $details, 'types' => $types, 'packages' => $packages];
     }
 
     /**
@@ -367,7 +393,7 @@ final class PermissionTree
     /**
      * @param  array<string, int>  $order
      *
-     * @return array{label: string, type: string, boxes: list<array{key: string|null, label: string, refused: array{0: string, 1: string|null}|null}>}
+     * @return array{label: string, type: string, package: string|null, boxes: list<array{key: string|null, label: string, refused: array{0: string, 1: string|null}|null}>}
      */
     private function row(EntityEntry $entry, array $order): array
     {
@@ -381,6 +407,7 @@ final class PermissionTree
         return [
             'label' => $entry->label,
             'type' => $entry->entity->type->value,
+            'package' => $entry->entity->package,
             'description' => $entry->description,
             'class' => $entry->entity->class,
             'policy' => $entry->policy,
@@ -389,6 +416,36 @@ final class PermissionTree
                 ? ['key' => $entry->keys[$ability], 'label' => $entry->abilityLabels[$ability], 'refused' => null]
                 : ['key' => null, 'label' => $entry->refused[$ability]['label'], 'refused' => [$entry->refused[$ability]['reason'], $entry->refused[$ability]['key']]], $abilities),
         ];
+    }
+
+    /**
+     * The package a custom permission's box comes from: none for a key the
+     * config names, else the package of the first plugin that offers it on
+     * one of its panels, or of the first class that builds it.
+     */
+    private function packageOf(Permission $permission): ?string
+    {
+        if (in_array('config', $permission->sources, true)) {
+            return null;
+        }
+
+        $panels = Filament::getPanels();
+
+        foreach ($permission->sources as $source) {
+            if (! str_starts_with($source, 'plugin:')) {
+                return class_exists($source) ? $this->packages->packageOf($source) : null;
+            }
+
+            $plugin = substr($source, strlen('plugin:'));
+
+            foreach ($permission->panels as $panel) {
+                if (isset($panels[$panel]) && $panels[$panel]->hasPlugin($plugin)) {
+                    return $this->packages->packageOf($panels[$panel]->getPlugin($plugin)::class);
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

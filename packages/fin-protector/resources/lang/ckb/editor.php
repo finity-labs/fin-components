@@ -9,6 +9,17 @@ return [
         'page' => 'پەڕە',
         'widget' => 'ویجێت',
     ],
+    'filters' => [
+        'type' => 'جۆر',
+        'package' => 'پاکێج',
+        'app' => 'ئەپ',
+        'types' => [
+            'resource' => 'سەرچاوە',
+            'page' => 'پەڕە',
+            'widget' => 'ویجێت',
+            'custom' => 'مۆڵەتی تایبەت',
+        ],
+    ],
     'disabled' => [
         'character' => 'ناهەڵبژێردرێت: کلیلەکە نیشانەی «:detail» لەخۆ دەگرێت، کە spatie وەک جیاکەرەوە یان هێمای گشتگیر دەیخوێنێتەوە.',
         'length' => 'ناهەڵبژێردرێت: کلیلەکە لە :detail پیت درێژترە، کە ئەوپەڕی توانای ستوونەکەیە.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected لە :total هەڵبژێردراوە',
     'count_shown' => ':selected لە :total هەڵبژێردراوە، :shown نیشان دراوە',
+    'count_held' => ':selected لە :total پێدراوە',
+    'count_held_shown' => ':selected لە :total پێدراوە، :shown نیشان دراوە',
     'marks' => [
         'none' => [
             'label' => 'بێ سیاسەت',

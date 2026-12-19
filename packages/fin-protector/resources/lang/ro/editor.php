@@ -9,6 +9,17 @@ return [
         'page' => 'pagină',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Tip',
+        'package' => 'Pachet',
+        'app' => 'Aplicație',
+        'types' => [
+            'resource' => 'Resursă',
+            'page' => 'Pagină',
+            'widget' => 'Widget',
+            'custom' => 'Permisiune personalizată',
+        ],
+    ],
     'disabled' => [
         'character' => 'Nu se poate selecta: cheia conține „:detail”, pe care spatie îl citește ca separator sau ca metacaracter.',
         'length' => 'Nu se poate selecta: cheia este mai lungă decât permite coloana (numărul maxim de caractere: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected din :total selectate',
     'count_shown' => ':selected din :total selectate, afișate: :shown',
+    'count_held' => ':selected din :total atribuite',
+    'count_held_shown' => ':selected din :total atribuite, afișate: :shown',
     'marks' => [
         'none' => [
             'label' => 'Fără politică',

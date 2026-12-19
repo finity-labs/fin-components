@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Component;
 use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Resources\Roles\Pages\CreateRole;
 use FinityLabs\FinProtector\Resources\Roles\Schemas\RoleForm;
@@ -36,6 +38,16 @@ it('shows no guard field with one guard, and gives a new role the panel\'s guard
     $page->fillForm(['name' => 'agent'])->call('create')->assertHasNoFormErrors();
 
     expect(Role::query()->where('name', 'agent')->sole()->guard_name)->toBe('backoffice');
+});
+
+it('shows a new role\'s guard as a line beside the name, with the line that it can\'t be changed', function (): void {
+    $page = Livewire::test(CreateRole::class);
+    $line = collect($page->instance()->form->getFlatComponents(withHidden: true))
+        ->first(fn (Component $component): bool => $component instanceof TextEntry && $component->getName() === 'guard');
+
+    expect($line?->isHidden())->toBeFalse()
+        ->and($line?->getState())->toBe('backoffice')
+        ->and($page->html())->toContain(e(__('fin-protector::roles.form.guard_fixed')));
 });
 
 it('takes no guard from a request while the form has no guard field', function (): void {

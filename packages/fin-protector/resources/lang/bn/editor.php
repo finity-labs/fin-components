@@ -9,6 +9,17 @@ return [
         'page' => 'পৃষ্ঠা',
         'widget' => 'উইজেট',
     ],
+    'filters' => [
+        'type' => 'ধরন',
+        'package' => 'প্যাকেজ',
+        'app' => 'অ্যাপ',
+        'types' => [
+            'resource' => 'রিসোর্স',
+            'page' => 'পৃষ্ঠা',
+            'widget' => 'উইজেট',
+            'custom' => 'কাস্টম অনুমতি',
+        ],
+    ],
     'disabled' => [
         'character' => 'নির্বাচন করা যাবে না: কী-তে ":detail" আছে, যা spatie বিভাজক বা ওয়াইল্ডকার্ড হিসেবে পড়ে।',
         'length' => 'নির্বাচন করা যাবে না: কলাম যে :detail অক্ষর ধরে রাখতে পারে, কী-টি তার চেয়ে লম্বা।',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total-এর মধ্যে :selectedটি নির্বাচিত',
     'count_shown' => ':total-এর মধ্যে :selectedটি নির্বাচিত, :shownটি দেখানো হচ্ছে',
+    'count_held' => ':total-এর মধ্যে :selectedটি প্রদত্ত',
+    'count_held_shown' => ':total-এর মধ্যে :selectedটি প্রদত্ত, :shownটি দেখানো হচ্ছে',
     'marks' => [
         'none' => [
             'label' => 'নীতি নেই',

@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Ime',
         'guard' => 'Guard',
+        'guard_fixed' => 'Guarda po ustvarjanju vloge ni mogoče spremeniti.',
     ],
     'table' => [
         'name' => 'Ime',

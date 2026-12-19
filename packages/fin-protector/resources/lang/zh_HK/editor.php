@@ -9,6 +9,17 @@ return [
         'page' => '頁面',
         'widget' => '小工具',
     ],
+    'filters' => [
+        'type' => '類型',
+        'package' => '套件',
+        'app' => '應用程式',
+        'types' => [
+            'resource' => '資源',
+            'page' => '頁面',
+            'widget' => '小工具',
+            'custom' => '自訂權限',
+        ],
+    ],
     'disabled' => [
         'character' => '不可剔選：鍵名包含「:detail」，spatie 會把它當作分隔符或通配符。',
         'length' => '不可剔選：鍵名超出欄位可容納的 :detail 個字符。',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => '已選取 :selected 項（共 :total 項）',
     'count_shown' => '已選取 :selected 項（共 :total 項），顯示 :shown 項',
+    'count_held' => '已授予 :selected 項（共 :total 項）',
+    'count_held_shown' => '已授予 :selected 項（共 :total 項），顯示 :shown 項',
     'marks' => [
         'none' => [
             'label' => '沒有策略',

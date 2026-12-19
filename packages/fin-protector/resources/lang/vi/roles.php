@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Tên',
         'guard' => 'Guard',
+        'guard_fixed' => 'Không thể thay đổi guard sau khi vai trò đã được tạo.',
     ],
     'table' => [
         'name' => 'Tên',

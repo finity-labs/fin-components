@@ -9,6 +9,17 @@ return [
         'page' => 'stránka',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Typ',
+        'package' => 'Balík',
+        'app' => 'Aplikácia',
+        'types' => [
+            'resource' => 'Zdroj',
+            'page' => 'Stránka',
+            'widget' => 'Widget',
+            'custom' => 'Vlastné oprávnenie',
+        ],
+    ],
     'disabled' => [
         'character' => 'Nedá sa označiť: kľúč obsahuje „:detail“, čo spatie číta ako oddeľovač alebo zástupný znak.',
         'length' => 'Nedá sa označiť: kľúč je dlhší ako :detail znakov, ktoré stĺpec pojme.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Označené :selected z :total',
     'count_shown' => 'Označené :selected z :total, zobrazené :shown',
+    'count_held' => 'Pridelené :selected z :total',
+    'count_held_shown' => 'Pridelené :selected z :total, zobrazené :shown',
     'marks' => [
         'none' => [
             'label' => 'Bez policy',

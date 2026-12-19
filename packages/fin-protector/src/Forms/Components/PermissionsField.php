@@ -5,12 +5,9 @@ declare(strict_types=1);
 namespace FinityLabs\FinProtector\Forms\Components;
 
 use Closure;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\Field;
-use FinityLabs\FinProtector\Data\Finding;
-use FinityLabs\FinProtector\Editor\CollisionLines;
+use FinityLabs\FinProtector\Editor\Concerns\DrawsPermissionTree;
 use FinityLabs\FinProtector\Editor\PermissionTree;
-use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use FinityLabs\FinProtector\Roles\RolePermissionWriter;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
@@ -25,18 +22,13 @@ use Spatie\Permission\PermissionRegistrar;
  */
 class PermissionsField extends Field
 {
+    use DrawsPermissionTree;
+
     public const OPEN_GROUPS_UP_TO = 500;
 
     public const NAMES_REFUSED_KEYS_UP_TO = 10;
 
     protected string $view = 'fin-protector::forms.components.permissions-field';
-
-    protected int|Closure $openGroupsUpTo = self::OPEN_GROUPS_UP_TO;
-
-    protected string|Closure|null $guard = null;
-
-    /** @var array{0: Model, 1: list<string>, 2: list<string>}|null the record, the names it holds on its own guard, and its rows of other guards as "name (guard)", read once for as long as this field object lives, which is one request */
-    protected ?array $heldNames = null;
 
     protected function setUp(): void
     {
@@ -156,45 +148,6 @@ class PermissionsField extends Field
     }
 
     /**
-     * Up to this many boxes every group starts open. Above it every group
-     * starts closed.
-     */
-    public function openGroupsUpTo(int|Closure $boxes): static
-    {
-        $this->openGroupsUpTo = $boxes;
-
-        return $this;
-    }
-
-    public function getOpenGroupsUpTo(): int
-    {
-        return (int) $this->evaluate($this->openGroupsUpTo);
-    }
-
-    /**
-     * The guard the editor draws and validates for. Without it the field
-     * reads the record's, and for a role that does not exist yet, or a
-     * record that has none, the current panel's. A save always writes
-     * against the role's own guard.
-     */
-    public function guard(string|Closure|null $guard): static
-    {
-        $this->guard = $guard;
-
-        return $this;
-    }
-
-    public function getGuard(): string
-    {
-        $record = $this->getRecord();
-        $own = $record instanceof Model && $record->exists ? $record->getAttribute('guard_name') : null;
-
-        return $this->evaluate($this->guard)
-            ?? (is_string($own) && $own !== '' ? $own : null)
-            ?? Filament::getAuthGuard();
-    }
-
-    /**
      * The names the database holds, on the guard these keys would be
      * written for, that it matches to one of the keys and that are not
      * exactly one of them. The database is asked, so whatever its column
@@ -224,113 +177,5 @@ class PermissionsField extends Field
         sort($other, SORT_STRING);
 
         return $other;
-    }
-
-    /**
-     * Whether the field edits a saved role whose guard is empty. Nothing
-     * of spatie's writes one, and a row from elsewhere can have it.
-     */
-    public function hasRecordWithoutGuard(): bool
-    {
-        $record = $this->getRecord();
-
-        return $record instanceof Model && $record->exists && in_array($record->getAttribute('guard_name'), [null, ''], true);
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function getOfferedKeys(): array
-    {
-        return app(PermissionTree::class)->offered($this->getGuard());
-    }
-
-    /**
-     * Every permission name the role holds on its own guard, read by exact
-     * name. Its rows of other guards are kept apart, for the line about
-     * unlisted names. The state, the disabled boxes and that line all ask
-     * for it, and the table is read once for them.
-     *
-     * @return list<string>
-     */
-    public function getHeldNames(): array
-    {
-        $record = $this->getRecord();
-
-        if (! $record instanceof Model || ! $record->exists || ! method_exists($record, 'permissions')) {
-            return [];
-        }
-
-        if (($this->heldNames[0] ?? null) !== $record) {
-            $guard = (string) $record->getAttribute('guard_name');
-            $own = $foreign = [];
-
-            // A row of another guard is held and is not this role's to tick: it is named with its guard and is never part of the state.
-            foreach ($record->permissions()->toBase()->get(['name', 'guard_name']) as $row) {
-                if ((string) $row->guard_name === $guard) {
-                    $own[] = (string) $row->name;
-                } else {
-                    $foreign[] = $row->name.' ('.$row->guard_name.')';
-                }
-            }
-
-            $this->heldNames = [$record, $own, $foreign];
-        }
-
-        return $this->heldNames[1];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public function getTree(): array
-    {
-        return app(PermissionTree::class)->for($this->getGuard(), $this->getHeldNames(), $this->isShowingDeclarationMistakes());
-    }
-
-    /**
-     * What the role holds that the editor does not list, sorted.
-     *
-     * @return list<string>
-     */
-    public function getUnlistedNames(): array
-    {
-        $tree = app(PermissionTree::class);
-        $guard = $this->getGuard();
-        $listed = [...$tree->offered($guard), ...array_map(strval(...), array_keys($tree->disabled($guard)))];
-        $unlisted = [...array_values(array_diff($this->getHeldNames(), $listed)), ...($this->heldNames[2] ?? [])];
-        sort($unlisted, SORT_STRING);
-
-        return $unlisted;
-    }
-
-    /**
-     * A sentence about the boxes for each collision, shown with debug on
-     * or off. Each entry also carries the line about its fix, which the
-     * view shows to a developer only.
-     *
-     * @return list<array{line: string, count: int, parameters: array<string, string>, sources: list<string>, fix: string}>
-     */
-    public function getCollisionLines(): array
-    {
-        return app(CollisionLines::class)->for($this->getGuard());
-    }
-
-    /**
-     * Whether the notice for developers is shown at all: only with debug on.
-     */
-    public function isShowingDeclarationMistakes(): bool
-    {
-        return (bool) config('app.debug');
-    }
-
-    /**
-     * Declaration mistakes, for the developer: only with debug on.
-     *
-     * @return list<Finding>
-     */
-    public function getFindings(): array
-    {
-        return $this->isShowingDeclarationMistakes() ? app(PermissionRegistry::class)->findings() : [];
     }
 }

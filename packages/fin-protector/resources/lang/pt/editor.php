@@ -9,6 +9,17 @@ return [
         'page' => 'página',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Tipo',
+        'package' => 'Pacote',
+        'app' => 'Aplicação',
+        'types' => [
+            'resource' => 'Recurso',
+            'page' => 'Página',
+            'widget' => 'Widget',
+            'custom' => 'Permissão personalizada',
+        ],
+    ],
     'disabled' => [
         'character' => 'Não é possível marcar: a chave contém «:detail», que spatie lê como separador ou como carácter universal.',
         'length' => 'Não é possível marcar: a chave tem mais do que os :detail caracteres que a coluna comporta.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Marcadas: :selected de :total',
     'count_shown' => 'Marcadas: :selected de :total, visíveis: :shown',
+    'count_held' => 'Atribuídas: :selected de :total',
+    'count_held_shown' => 'Atribuídas: :selected de :total, visíveis: :shown',
     'marks' => [
         'none' => [
             'label' => 'Sem policy',

@@ -9,6 +9,17 @@ return [
         'page' => 'page',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Type',
+        'package' => 'Package',
+        'app' => 'App',
+        'types' => [
+            'resource' => 'Resource',
+            'page' => 'Page',
+            'widget' => 'Widget',
+            'custom' => 'Custom permission',
+        ],
+    ],
     'disabled' => [
         'character' => 'Not selectable: the key contains ":detail", which spatie reads as a separator or a wildcard.',
         'length' => 'Not selectable: the key is longer than the :detail characters the column holds.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected of :total selected',
     'count_shown' => ':selected of :total selected, :shown shown',
+    'count_held' => ':selected of :total held',
+    'count_held_shown' => ':selected of :total held, :shown shown',
     'marks' => [
         'none' => [
             'label' => 'No policy',

@@ -9,6 +9,17 @@ return [
         'page' => 'ukurasa',
         'widget' => 'wijeti',
     ],
+    'filters' => [
+        'type' => 'Aina',
+        'package' => 'Kifurushi',
+        'app' => 'Programu',
+        'types' => [
+            'resource' => 'Rasilimali',
+            'page' => 'Ukurasa',
+            'widget' => 'Wijeti',
+            'custom' => 'Ruhusa maalum',
+        ],
+    ],
     'disabled' => [
         'character' => 'Haiwezi kuchaguliwa: ufunguo una herufi ":detail", ambayo spatie huisoma kama kitenganishi au kadi-pori.',
         'length' => 'Haiwezi kuchaguliwa: ufunguo ni mrefu kuliko herufi :detail ambazo safu inaweza kuhifadhi.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Zilizochaguliwa: :selected kati ya :total',
     'count_shown' => 'Zilizochaguliwa: :selected kati ya :total, zinazoonyeshwa: :shown',
+    'count_held' => 'Zilizotolewa: :selected kati ya :total',
+    'count_held_shown' => 'Zilizotolewa: :selected kati ya :total, zinazoonyeshwa: :shown',
     'marks' => [
         'none' => [
             'label' => 'Hakuna sera',

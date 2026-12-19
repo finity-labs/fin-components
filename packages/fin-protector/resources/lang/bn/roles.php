@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'নাম',
         'guard' => 'Guard',
+        'guard_fixed' => 'ভূমিকা তৈরি হওয়ার পর Guard পরিবর্তন করা যায় না।',
     ],
     'table' => [
         'name' => 'নাম',

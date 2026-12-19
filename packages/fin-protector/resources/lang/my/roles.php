@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'အမည်',
         'guard' => 'Guard',
+        'guard_fixed' => 'အခန်းကဏ္ဍ ဖန်တီးပြီးနောက် Guard ကို ပြောင်းလဲ၍ မရပါ။',
     ],
     'table' => [
         'name' => 'အမည်',

@@ -9,6 +9,17 @@ return [
         'page' => 'сторінка',
         'widget' => 'віджет',
     ],
+    'filters' => [
+        'type' => 'Тип',
+        'package' => 'Пакет',
+        'app' => 'Застосунок',
+        'types' => [
+            'resource' => 'Ресурс',
+            'page' => 'Сторінка',
+            'widget' => 'Віджет',
+            'custom' => 'Додатковий дозвіл',
+        ],
+    ],
     'disabled' => [
         'character' => 'Недоступно для вибору: ключ містить «:detail», а spatie читає цей знак як роздільник або символ підстановки.',
         'length' => 'Недоступно для вибору: ключ довший, ніж уміщує стовпець (символів: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Обрано: :selected з :total',
     'count_shown' => 'Обрано: :selected з :total, показано: :shown',
+    'count_held' => 'Призначено: :selected з :total',
+    'count_held_shown' => 'Призначено: :selected з :total, показано: :shown',
     'marks' => [
         'none' => [
             'label' => 'Немає політики',

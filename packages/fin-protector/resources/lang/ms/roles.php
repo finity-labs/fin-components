@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Nama',
         'guard' => 'Guard',
+        'guard_fixed' => 'Guard tidak boleh diubah selepas peranan dicipta.',
     ],
     'table' => [
         'name' => 'Nama',

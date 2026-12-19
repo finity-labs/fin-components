@@ -9,6 +9,17 @@ return [
         'page' => 'halaman',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Jenis',
+        'package' => 'Paket',
+        'app' => 'Aplikasi',
+        'types' => [
+            'resource' => 'Sumber daya',
+            'page' => 'Halaman',
+            'widget' => 'Widget',
+            'custom' => 'Izin khusus',
+        ],
+    ],
     'disabled' => [
         'character' => 'Tidak dapat dipilih: kunci berisi ":detail", yang dibaca spatie sebagai pemisah atau karakter pengganti.',
         'length' => 'Tidak dapat dipilih: kunci lebih panjang dari :detail karakter yang dapat ditampung kolom.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected dari :total dipilih',
     'count_shown' => ':selected dari :total dipilih, :shown ditampilkan',
+    'count_held' => ':selected dari :total diberikan',
+    'count_held_shown' => ':selected dari :total diberikan, :shown ditampilkan',
     'marks' => [
         'none' => [
             'label' => 'Tanpa kebijakan',

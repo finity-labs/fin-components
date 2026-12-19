@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Hming',
         'guard' => 'Guard',
+        'guard_fixed' => 'Chanvo siam zawh hnuah guard thlak theih a ni lo.',
     ],
     'table' => [
         'name' => 'Hming',

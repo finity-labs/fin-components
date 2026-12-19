@@ -9,6 +9,17 @@ return [
         'page' => 'página',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Tipo',
+        'package' => 'Paquete',
+        'app' => 'Aplicación',
+        'types' => [
+            'resource' => 'Recurso',
+            'page' => 'Página',
+            'widget' => 'Widget',
+            'custom' => 'Permiso personalizado',
+        ],
+    ],
     'disabled' => [
         'character' => 'No seleccionable: la clave contiene «:detail», que spatie lee como separador o comodín.',
         'length' => 'No seleccionable: la clave supera los :detail caracteres que admite la columna.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected de :total seleccionados',
     'count_shown' => ':selected de :total seleccionados, visibles: :shown',
+    'count_held' => ':selected de :total asignados',
+    'count_held_shown' => ':selected de :total asignados, visibles: :shown',
     'marks' => [
         'none' => [
             'label' => 'Sin política',

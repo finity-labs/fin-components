@@ -9,6 +9,17 @@ return [
         'page' => 'stránka',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Typ',
+        'package' => 'Balíček',
+        'app' => 'Aplikace',
+        'types' => [
+            'resource' => 'Zdroj',
+            'page' => 'Stránka',
+            'widget' => 'Widget',
+            'custom' => 'Vlastní oprávnění',
+        ],
+    ],
     'disabled' => [
         'character' => 'Nelze vybrat: klíč obsahuje „:detail“, což spatie čte jako oddělovač nebo zástupný znak.',
         'length' => 'Nelze vybrat: klíč je delší než :detail znaků, které sloupec pojme.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Vybráno :selected z :total',
     'count_shown' => 'Vybráno :selected z :total, zobrazeno :shown',
+    'count_held' => 'Přiděleno :selected z :total',
+    'count_held_shown' => 'Přiděleno :selected z :total, zobrazeno :shown',
     'marks' => [
         'none' => [
             'label' => 'Bez policy',

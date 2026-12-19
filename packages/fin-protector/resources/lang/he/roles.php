@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'שם',
         'guard' => 'Guard',
+        'guard_fixed' => 'לא ניתן לשנות את ה-Guard לאחר יצירת התפקיד.',
     ],
     'table' => [
         'name' => 'שם',

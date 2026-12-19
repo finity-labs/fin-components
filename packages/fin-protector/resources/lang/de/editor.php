@@ -9,6 +9,17 @@ return [
         'page' => 'Seite',
         'widget' => 'Widget',
     ],
+    'filters' => [
+        'type' => 'Typ',
+        'package' => 'Paket',
+        'app' => 'App',
+        'types' => [
+            'resource' => 'Ressource',
+            'page' => 'Seite',
+            'widget' => 'Widget',
+            'custom' => 'Eigene Berechtigung',
+        ],
+    ],
     'disabled' => [
         'character' => 'Nicht auswählbar: Der Schlüssel enthält „:detail“, was spatie als Trennzeichen oder Platzhalter liest.',
         'length' => 'Nicht auswählbar: Der Schlüssel ist länger als die :detail Zeichen, die die Spalte fasst.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected von :total ausgewählt',
     'count_shown' => ':selected von :total ausgewählt, :shown angezeigt',
+    'count_held' => ':selected von :total zugewiesen',
+    'count_held_shown' => ':selected von :total zugewiesen, :shown angezeigt',
     'marks' => [
         'none' => [
             'label' => 'Keine Policy',

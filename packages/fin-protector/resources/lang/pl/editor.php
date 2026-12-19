@@ -9,6 +9,17 @@ return [
         'page' => 'strona',
         'widget' => 'widżet',
     ],
+    'filters' => [
+        'type' => 'Typ',
+        'package' => 'Pakiet',
+        'app' => 'Aplikacja',
+        'types' => [
+            'resource' => 'Zasób',
+            'page' => 'Strona',
+            'widget' => 'Widżet',
+            'custom' => 'Własne uprawnienie',
+        ],
+    ],
     'disabled' => [
         'character' => 'Nie można zaznaczyć: klucz zawiera „:detail”, co spatie odczytuje jako separator lub symbol wieloznaczny.',
         'length' => 'Nie można zaznaczyć: klucz jest dłuższy, niż pozwala kolumna (limit znaków: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Zaznaczono :selected z :total',
     'count_shown' => 'Zaznaczono :selected z :total, widoczne: :shown',
+    'count_held' => 'Przypisano :selected z :total',
+    'count_held_shown' => 'Przypisano :selected z :total, widoczne: :shown',
     'marks' => [
         'none' => [
             'label' => 'Brak policy',

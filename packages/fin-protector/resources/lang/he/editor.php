@@ -9,6 +9,17 @@ return [
         'page' => 'עמוד',
         'widget' => 'ווידג׳ט',
     ],
+    'filters' => [
+        'type' => 'סוג',
+        'package' => 'חבילה',
+        'app' => 'אפליקציה',
+        'types' => [
+            'resource' => 'משאב',
+            'page' => 'עמוד',
+            'widget' => 'ווידג׳ט',
+            'custom' => 'הרשאה מותאמת',
+        ],
+    ],
     'disabled' => [
         'character' => 'לא ניתן לבחירה: המפתח מכיל ":detail", והספרייה spatie קוראת זאת כמפריד או כתו כללי.',
         'length' => 'לא ניתן לבחירה: המפתח חורג ממספר התווים שהעמודה מכילה, שהוא :detail.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'נבחרו :selected מתוך :total',
     'count_shown' => 'נבחרו :selected מתוך :total, מוצגים :shown',
+    'count_held' => 'הוענקו :selected מתוך :total',
+    'count_held_shown' => 'הוענקו :selected מתוך :total, מוצגים :shown',
     'marks' => [
         'none' => [
             'label' => 'ללא מדיניות',

@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Naziv',
         'guard' => 'Guard',
+        'guard_fixed' => 'Guard se ne može promeniti nakon što je uloga kreirana.',
     ],
     'table' => [
         'name' => 'Naziv',

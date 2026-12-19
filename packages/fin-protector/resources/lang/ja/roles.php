@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => '名前',
         'guard' => 'ガード',
+        'guard_fixed' => 'ロールの作成後はガードを変更できません。',
     ],
     'table' => [
         'name' => '名前',

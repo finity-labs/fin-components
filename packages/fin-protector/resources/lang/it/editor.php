@@ -9,6 +9,17 @@ return [
         'page' => 'pagina',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Tipo',
+        'package' => 'Pacchetto',
+        'app' => 'Applicazione',
+        'types' => [
+            'resource' => 'Risorsa',
+            'page' => 'Pagina',
+            'widget' => 'Widget',
+            'custom' => 'Permesso personalizzato',
+        ],
+    ],
     'disabled' => [
         'character' => 'Non selezionabile: la chiave contiene «:detail», che spatie interpreta come separatore o come carattere jolly.',
         'length' => 'Non selezionabile: la chiave supera i :detail caratteri che la colonna può contenere.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Selezionati: :selected su :total',
     'count_shown' => 'Selezionati: :selected su :total, visibili: :shown',
+    'count_held' => 'Assegnati: :selected su :total',
+    'count_held_shown' => 'Assegnati: :selected su :total, visibili: :shown',
     'marks' => [
         'none' => [
             'label' => 'Nessuna policy',

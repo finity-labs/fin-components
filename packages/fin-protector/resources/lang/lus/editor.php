@@ -9,6 +9,17 @@ return [
         'page' => 'phek',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Chi',
+        'package' => 'Package',
+        'app' => 'App',
+        'types' => [
+            'resource' => 'Resource',
+            'page' => 'Phek',
+            'widget' => 'Widget',
+            'custom' => 'Phalna bik',
+        ],
+    ],
     'disabled' => [
         'character' => 'Thlan theih a ni lo: key-ah ":detail" a tel a, spatie chuan chu chu inthenna emaw wildcard angin a chhiar.',
         'length' => 'Thlan theih a ni lo: key hi column-in a dawh theih hawrawp :detail aiin a sei zawk.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total zinga :selected thlan',
     'count_shown' => ':total zinga :selected thlan, :shown lang',
+    'count_held' => ':total zinga :selected neih',
+    'count_held_shown' => ':total zinga :selected neih, :shown lang',
     'marks' => [
         'none' => [
             'label' => 'Policy a awm lo',

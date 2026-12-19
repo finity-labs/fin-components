@@ -9,6 +9,17 @@ return [
         'page' => 'pàgina',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Tipus',
+        'package' => 'Paquet',
+        'app' => 'Aplicació',
+        'types' => [
+            'resource' => 'Recurs',
+            'page' => 'Pàgina',
+            'widget' => 'Widget',
+            'custom' => 'Permís personalitzat',
+        ],
+    ],
     'disabled' => [
         'character' => 'No es pot seleccionar: la clau conté «:detail», que spatie llegeix com a separador o com a comodí.',
         'length' => 'No es pot seleccionar: la clau supera els :detail caràcters que admet la columna.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Seleccionats: :selected de :total',
     'count_shown' => 'Seleccionats: :selected de :total, visibles: :shown',
+    'count_held' => 'Assignats: :selected de :total',
+    'count_held_shown' => 'Assignats: :selected de :total, visibles: :shown',
     'marks' => [
         'none' => [
             'label' => 'Sense política',

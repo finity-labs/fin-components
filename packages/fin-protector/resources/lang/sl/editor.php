@@ -9,6 +9,17 @@ return [
         'page' => 'stran',
         'widget' => 'gradnik',
     ],
+    'filters' => [
+        'type' => 'Vrsta',
+        'package' => 'Paket',
+        'app' => 'Aplikacija',
+        'types' => [
+            'resource' => 'Vir',
+            'page' => 'Stran',
+            'widget' => 'Gradnik',
+            'custom' => 'Dovoljenje po meri',
+        ],
+    ],
     'disabled' => [
         'character' => 'Ni mogoče označiti: ključ vsebuje „:detail“, kar spatie bere kot ločilo ali nadomestni znak.',
         'length' => 'Ni mogoče označiti: ključ je daljši, kot ga stolpec dopušča (največ znakov: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Označeno: :selected od :total',
     'count_shown' => 'Označeno: :selected od :total, prikazano: :shown',
+    'count_held' => 'Dodeljeno: :selected od :total',
+    'count_held_shown' => 'Dodeljeno: :selected od :total, prikazano: :shown',
     'marks' => [
         'none' => [
             'label' => 'Brez razreda policy',

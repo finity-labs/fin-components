@@ -16,6 +16,7 @@ use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ViewErrorBag;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -111,7 +112,7 @@ it('holds no data in the script file: no key, no label, no description, no class
 });
 
 it('names no class in the script file: every class name is in the view, where the host\'s theme finds it', function (): void {
-    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/forms/components/permissions-field.blade.php');
+    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/partials/permission-tree.blade.php');
     $script = (string) file_get_contents(dirname(__DIR__, 3).'/resources/js/components/permissions-field.js');
     // A comment can use any word.
     $code = (string) preg_replace('/^\s*\/\/.*$/m', '', $script);
@@ -260,6 +261,21 @@ it('gives the tree\'s element another key once the number of boxes up to which g
         ->and($closed)->not->toBe($open);
 });
 
+it('keeps the tree\'s key when the field is drawn on another panel\'s tab, since the open tab is the browser\'s', function (): void {
+    $field = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->instance()->form->getFlatFields()['permissions'];
+    // The field drawn by itself, as the page draws it: the page around it would link to the panel it is drawn on.
+    view()->share('errors', new ViewErrorBag);
+    $roles = $field->toHtml();
+
+    Filament::setCurrentPanel(Filament::getPanel('staff'));
+    $staff = $field->toHtml();
+
+    expect($roles)->toContain('openTab: 2,')
+        ->and($staff)->toContain('openTab: 1,')
+        ->and(finProtectorTreeKey($roles))->not->toBe('')
+        ->and(finProtectorTreeKey($staff))->toBe(finProtectorTreeKey($roles));
+});
+
 it('shows the line about unlisted permissions with their names, and only when there are some', function (): void {
     Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])
         ->assertSeeHtml('data-fin-protector-notice="unlisted"')
@@ -374,7 +390,7 @@ it('saves inside the page\'s own transaction when the panel turns them on, and t
 });
 
 it('draws its search box with Filament\'s own word for it and binds it to the script alone: it filters on input, stops Enter and sends nothing', function (): void {
-    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/forms/components/permissions-field.blade.php');
+    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/partials/permission-tree.blade.php');
     $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
 
     // What the package hands Filament's input, read where it is written: how Filament prints it is Filament's.
@@ -418,8 +434,10 @@ it('takes the two texts of a bulk link from Filament, in the reader\'s language'
 
     expect($select)->not->toBe('Select all')
         ->and($deselect)->not->toBe('Deselect all')
-        ->and($html)->toContain('<span data-select>'.e($select).'</span>')
-        ->and($html)->toContain('<span data-deselect hidden>'.e($deselect).'</span>')
+        // A row's checkbox is named by the first, and every link keeps the width of the longer of the two.
+        ->and($html)->toContain('<span class="fi-sr-only" data-select>'.e($select).'</span>')
+        ->and($html)->toContain('aria-hidden="true">'.e($select).'</span>')
+        ->and($html)->toContain('aria-hidden="true">'.e($deselect).'</span>')
         ->and($html)->not->toContain('Select all');
 });
 
@@ -452,7 +470,7 @@ it('says that nothing matches in a status line that is in the page from the star
 });
 
 it('offers the bulk link of the role, of a panel and of a group only where the script says it has a box to act on', function (): void {
-    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/forms/components/permissions-field.blade.php');
+    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/partials/permission-tree.blade.php');
 
     foreach (['scopes.all', 'scopes.sections[sectionIndex]', 'scopes.groups[group.id]'] as $scope) {
         expect(substr_count($view, 'x-show="canAct('.$scope.')"'))->toBe(1, $scope)

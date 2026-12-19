@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Название',
         'guard' => 'Guard',
+        'guard_fixed' => 'Guard нельзя изменить после создания роли.',
     ],
     'table' => [
         'name' => 'Название',

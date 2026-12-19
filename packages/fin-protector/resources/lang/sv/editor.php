@@ -9,6 +9,17 @@ return [
         'page' => 'sida',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Typ',
+        'package' => 'Paket',
+        'app' => 'App',
+        'types' => [
+            'resource' => 'Resurs',
+            'page' => 'Sida',
+            'widget' => 'Widget',
+            'custom' => 'Anpassad behörighet',
+        ],
+    ],
     'disabled' => [
         'character' => 'Kan inte markeras: nyckeln innehåller ”:detail”, som spatie läser som en avgränsare eller ett jokertecken.',
         'length' => 'Kan inte markeras: nyckeln är längre än de :detail tecken som kolumnen rymmer.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected av :total valda',
     'count_shown' => ':selected av :total valda, :shown visas',
+    'count_held' => ':selected av :total tilldelade',
+    'count_held_shown' => ':selected av :total tilldelade, :shown visas',
     'marks' => [
         'none' => [
             'label' => 'Ingen policy',

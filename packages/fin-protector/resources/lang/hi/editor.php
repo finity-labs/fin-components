@@ -9,6 +9,17 @@ return [
         'page' => 'पेज',
         'widget' => 'विजेट',
     ],
+    'filters' => [
+        'type' => 'प्रकार',
+        'package' => 'पैकेज',
+        'app' => 'ऐप',
+        'types' => [
+            'resource' => 'रिसोर्स',
+            'page' => 'पेज',
+            'widget' => 'विजेट',
+            'custom' => 'कस्टम अनुमति',
+        ],
+    ],
     'disabled' => [
         'character' => 'चयन योग्य नहीं: कुंजी में ":detail" है, जिसे spatie विभाजक या वाइल्डकार्ड मानता है।',
         'length' => 'चयन योग्य नहीं: कुंजी उन :detail वर्णों से लंबी है जो कॉलम में आ सकते हैं।',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total में से :selected चयनित',
     'count_shown' => ':total में से :selected चयनित, :shown प्रदर्शित',
+    'count_held' => ':total में से :selected प्रदत्त',
+    'count_held_shown' => ':total में से :selected प्रदत्त, :shown प्रदर्शित',
     'marks' => [
         'none' => [
             'label' => 'कोई पॉलिसी नहीं',

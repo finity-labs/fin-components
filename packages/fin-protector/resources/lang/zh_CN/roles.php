@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => '名称',
         'guard' => 'Guard',
+        'guard_fixed' => '角色创建后无法更改 Guard。',
     ],
     'table' => [
         'name' => '名称',

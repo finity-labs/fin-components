@@ -9,6 +9,17 @@ return [
         'page' => 'puslapis',
         'widget' => 'valdiklis',
     ],
+    'filters' => [
+        'type' => 'Tipas',
+        'package' => 'Paketas',
+        'app' => 'Programa',
+        'types' => [
+            'resource' => 'Išteklius',
+            'page' => 'Puslapis',
+            'widget' => 'Valdiklis',
+            'custom' => 'Pasirinktinis leidimas',
+        ],
+    ],
     'disabled' => [
         'character' => 'Negalima pažymėti: rakte yra „:detail“, o spatie tai skaito kaip skyriklį arba pakaitos simbolį.',
         'length' => 'Negalima pažymėti: raktas ilgesnis, nei leidžia stulpelis (didžiausias simbolių skaičius: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Pažymėta: :selected iš :total',
     'count_shown' => 'Pažymėta: :selected iš :total, rodoma: :shown',
+    'count_held' => 'Suteikta: :selected iš :total',
+    'count_held_shown' => 'Suteikta: :selected iš :total, rodoma: :shown',
     'marks' => [
         'none' => [
             'label' => 'Nėra politikos',

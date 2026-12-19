@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Nome',
         'guard' => 'Guard',
+        'guard_fixed' => 'O guard não pode ser alterado depois que a função é criada.',
     ],
     'table' => [
         'name' => 'Nome',

@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Jina',
         'guard' => 'Guard',
+        'guard_fixed' => 'Guard haiwezi kubadilishwa baada ya jukumu kuundwa.',
     ],
     'table' => [
         'name' => 'Jina',

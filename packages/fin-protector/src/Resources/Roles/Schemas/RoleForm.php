@@ -8,6 +8,8 @@ use Closure;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -22,25 +24,43 @@ final class RoleForm
     public static function configure(Schema $schema): Schema
     {
         return $schema->columns(1)->components([
-            self::name(static fn (Get $get, ?Model $record): string => self::guardFor($get, $record), ignoreRecord: true),
-            Select::make('guard_name')
-                ->label(__('fin-protector::roles.form.guard'))
-                ->options(static fn (): array => array_combine(self::guards(), self::guards()))
-                ->default(static fn (): string => Filament::getAuthGuard())
-                ->required()
-                ->selectablePlaceholder(false)
-                ->live()
-                ->visible(static fn (string $operation): bool => $operation === 'create' && count(self::guards()) > 1)
-                // A tick the chosen guard is not offered is dropped, so the admin is not sent back by the field's own rule.
-                // The guard is the one the role is saved with, so a value a request puts into the hidden field drops nothing.
-                ->afterStateUpdated(static function (Set $set, Get $get, ?Model $record): void {
-                    $ticked = $get('permissions');
+            Grid::make(['default' => 1, 'sm' => 2])->schema([
+                self::name(static fn (Get $get, ?Model $record): string => self::guardFor($get, $record), ignoreRecord: true),
+                Select::make('guard_name')
+                    ->label(__('fin-protector::roles.form.guard'))
+                    ->options(static fn (): array => array_combine(self::guards(), self::guards()))
+                    ->default(static fn (): string => Filament::getAuthGuard())
+                    ->required()
+                    ->selectablePlaceholder(false)
+                    ->live()
+                    ->visible(static fn (string $operation): bool => self::choosesGuard($operation))
+                    // A tick the chosen guard is not offered is dropped, so the admin is not sent back by the field's own rule.
+                    // The guard is the one the role is saved with, so a value a request puts into the hidden field drops nothing.
+                    ->afterStateUpdated(static function (Set $set, Get $get, ?Model $record): void {
+                        $ticked = $get('permissions');
 
-                    $set('permissions', array_values(array_intersect(is_array($ticked) ? $ticked : [], app(PermissionTree::class)->offered(self::guardFor($get, $record)))));
-                }),
+                        $set('permissions', array_values(array_intersect(is_array($ticked) ? $ticked : [], app(PermissionTree::class)->offered(self::guardFor($get, $record)))));
+                    }),
+                // Where nobody chooses the guard, it is shown: the role's own, or the one a new role gets. An entry, so the form sends nothing for it.
+                TextEntry::make('guard')
+                    ->label(__('fin-protector::roles.form.guard'))
+                    ->state(static fn (Get $get, ?Model $record): string => $record !== null && $record->exists ? (string) $record->getAttribute('guard_name') : self::guardFor($get, $record))
+                    ->helperText(__('fin-protector::roles.form.guard_fixed'))
+                    ->hidden(static fn (string $operation): bool => self::choosesGuard($operation)),
+            ]),
             PermissionsField::make('permissions')
+                ->label(__('fin-protector::roles.table.permissions'))
                 ->guard(static fn (Get $get, ?Model $record): string => self::guardFor($get, $record)),
         ]);
+    }
+
+    /**
+     * Whether the form offers a choice of guard: only for a new role, and
+     * only where the app's panels use more than one.
+     */
+    public static function choosesGuard(string $operation): bool
+    {
+        return $operation === 'create' && count(self::guards()) > 1;
     }
 
     /**

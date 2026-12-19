@@ -9,6 +9,17 @@ return [
         'page' => 'صفحه',
         'widget' => 'ویجت',
     ],
+    'filters' => [
+        'type' => 'نوع',
+        'package' => 'بسته',
+        'app' => 'برنامه',
+        'types' => [
+            'resource' => 'منبع',
+            'page' => 'صفحه',
+            'widget' => 'ویجت',
+            'custom' => 'مجوز سفارشی',
+        ],
+    ],
     'disabled' => [
         'character' => 'قابل انتخاب نیست: کلید شامل «:detail» است که spatie آن را جداکننده یا نویسه‌ی عام می‌خواند.',
         'length' => 'قابل انتخاب نیست: کلید بلندتر از :detail نویسه‌ای است که ستون جا می‌دهد.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected از :total انتخاب شده',
     'count_shown' => ':selected از :total انتخاب شده، :shown نمایان',
+    'count_held' => ':selected از :total اعطا شده',
+    'count_held_shown' => ':selected از :total اعطا شده، :shown نمایان',
     'marks' => [
         'none' => [
             'label' => 'بدون سیاست',

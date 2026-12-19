@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'نام',
         'guard' => 'Guard',
+        'guard_fixed' => 'کردار بننے کے بعد Guard تبدیل نہیں کیا جا سکتا۔',
     ],
     'table' => [
         'name' => 'نام',

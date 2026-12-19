@@ -9,6 +9,17 @@ return [
         'page' => 'ページ',
         'widget' => 'ウィジェット',
     ],
+    'filters' => [
+        'type' => '種類',
+        'package' => 'パッケージ',
+        'app' => 'アプリ',
+        'types' => [
+            'resource' => 'リソース',
+            'page' => 'ページ',
+            'widget' => 'ウィジェット',
+            'custom' => 'カスタム権限',
+        ],
+    ],
     'disabled' => [
         'character' => '選択できません：キーに「:detail」が含まれています。spatieはこれを区切り文字またはワイルドカードとして読み取ります。',
         'length' => '選択できません：キーが、列に保存できる:detail文字を超えています。',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total件中:selected件選択済み',
     'count_shown' => ':total件中:selected件選択済み、:shown件表示中',
+    'count_held' => ':total件中:selected件付与済み',
+    'count_held_shown' => ':total件中:selected件付与済み、:shown件表示中',
     'marks' => [
         'none' => [
             'label' => 'ポリシーなし',

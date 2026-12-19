@@ -9,6 +9,17 @@ return [
         'page' => 'გვერდი',
         'widget' => 'ვიჯეტი',
     ],
+    'filters' => [
+        'type' => 'ტიპი',
+        'package' => 'პაკეტი',
+        'app' => 'აპლიკაცია',
+        'types' => [
+            'resource' => 'რესურსი',
+            'page' => 'გვერდი',
+            'widget' => 'ვიჯეტი',
+            'custom' => 'მორგებული ნებართვა',
+        ],
+    ],
     'disabled' => [
         'character' => 'მონიშვნა შეუძლებელია: გასაღებში არის „:detail“, რასაც spatie გამყოფად ან ჩანაცვლების ნიშნად კითხულობს.',
         'length' => 'მონიშვნა შეუძლებელია: გასაღები უფრო გრძელია, ვიდრე სვეტში დასატევი :detail სიმბოლო.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'მონიშნულია :selected, სულ :total',
     'count_shown' => 'მონიშნულია :selected, სულ :total, ჩანს :shown',
+    'count_held' => 'მინიჭებულია :selected, სულ :total',
+    'count_held_shown' => 'მინიჭებულია :selected, სულ :total, ჩანს :shown',
     'marks' => [
         'none' => [
             'label' => 'პოლიტიკა არ არის',

@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'სახელი',
         'guard' => 'Guard',
+        'guard_fixed' => 'როლის შექმნის შემდეგ guard-ის შეცვლა შეუძლებელია.',
     ],
     'table' => [
         'name' => 'სახელი',

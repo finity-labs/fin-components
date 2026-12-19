@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Ad',
         'guard' => 'Guard',
+        'guard_fixed' => 'Rol yaradıldıqdan sonra guard dəyişdirilə bilməz.',
     ],
     'table' => [
         'name' => 'Ad',

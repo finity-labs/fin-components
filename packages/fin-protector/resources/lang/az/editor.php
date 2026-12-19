@@ -9,6 +9,17 @@ return [
         'page' => 'səhifə',
         'widget' => 'vidjet',
     ],
+    'filters' => [
+        'type' => 'Növ',
+        'package' => 'Paket',
+        'app' => 'Tətbiq',
+        'types' => [
+            'resource' => 'Resurs',
+            'page' => 'Səhifə',
+            'widget' => 'Vidjet',
+            'custom' => 'Xüsusi icazə',
+        ],
+    ],
     'disabled' => [
         'character' => 'Seçilə bilməz: açarda ":detail" var və spatie bunu ayırıcı və ya joker simvol kimi oxuyur.',
         'length' => 'Seçilə bilməz: açar sütunun saxlaya bildiyi :detail simvoldan uzundur.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total arasından :selected seçilib',
     'count_shown' => ':total arasından :selected seçilib, :shown göstərilir',
+    'count_held' => ':total arasından :selected verilib',
+    'count_held_shown' => ':total arasından :selected verilib, :shown göstərilir',
     'marks' => [
         'none' => [
             'label' => 'Siyasət yoxdur',

@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'ስም',
         'guard' => 'Guard',
+        'guard_fixed' => 'ሚናው ከተፈጠረ በኋላ Guard መቀየር አይቻልም።',
     ],
     'table' => [
         'name' => 'ስም',

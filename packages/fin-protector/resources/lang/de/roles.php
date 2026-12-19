@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Name',
         'guard' => 'Guard',
+        'guard_fixed' => 'Der Guard kann nach dem Erstellen der Rolle nicht mehr geändert werden.',
     ],
     'table' => [
         'name' => 'Name',

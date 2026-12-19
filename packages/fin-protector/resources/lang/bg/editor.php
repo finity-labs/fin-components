@@ -9,6 +9,17 @@ return [
         'page' => 'страница',
         'widget' => 'уиджет',
     ],
+    'filters' => [
+        'type' => 'Тип',
+        'package' => 'Пакет',
+        'app' => 'Приложение',
+        'types' => [
+            'resource' => 'Ресурс',
+            'page' => 'Страница',
+            'widget' => 'Уиджет',
+            'custom' => 'Допълнително разрешение',
+        ],
+    ],
     'disabled' => [
         'character' => 'Не може да се избере: ключът съдържа знака „:detail“, който spatie чете като разделител или заместващ символ.',
         'length' => 'Не може да се избере: ключът е по-дълъг, отколкото събира колоната (знаци: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Избрани: :selected от :total',
     'count_shown' => 'Избрани: :selected от :total, показани: :shown',
+    'count_held' => 'Предоставени: :selected от :total',
+    'count_held_shown' => 'Предоставени: :selected от :total, показани: :shown',
     'marks' => [
         'none' => [
             'label' => 'Няма политика',

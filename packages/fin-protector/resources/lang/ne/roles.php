@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'नाम',
         'guard' => 'Guard',
+        'guard_fixed' => 'भूमिका सिर्जना भएपछि Guard परिवर्तन गर्न सकिँदैन।',
     ],
     'table' => [
         'name' => 'नाम',

@@ -9,6 +9,17 @@ return [
         'page' => 'صفحہ',
         'widget' => 'ویجیٹ',
     ],
+    'filters' => [
+        'type' => 'قسم',
+        'package' => 'پیکیج',
+        'app' => 'ایپ',
+        'types' => [
+            'resource' => 'ریسورس',
+            'page' => 'صفحہ',
+            'widget' => 'ویجیٹ',
+            'custom' => 'حسب ضرورت اجازت',
+        ],
+    ],
     'disabled' => [
         'character' => 'منتخب نہیں کیا جا سکتا: کلید میں ":detail" شامل ہے، جسے spatie جداکار یا وائلڈ کارڈ سمجھتا ہے۔',
         'length' => 'منتخب نہیں کیا جا سکتا: کلید ان :detail حروف سے لمبی ہے جو کالم میں سما سکتے ہیں۔',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total میں سے :selected منتخب',
     'count_shown' => ':total میں سے :selected منتخب، نظر آنے والے: :shown',
+    'count_held' => ':total میں سے :selected تفویض شدہ',
+    'count_held_shown' => ':total میں سے :selected تفویض شدہ، نظر آنے والے: :shown',
     'marks' => [
         'none' => [
             'label' => 'کوئی پالیسی نہیں',

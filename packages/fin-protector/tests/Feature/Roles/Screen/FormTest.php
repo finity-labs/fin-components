@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
+use Filament\Infolists\Components\Entry;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Component;
 use FinityLabs\FinProtector\Editor\PermissionTree;
+use FinityLabs\FinProtector\Infolists\Components\PermissionsEntry;
 use FinityLabs\FinProtector\Resources\Roles\Pages\CreateRole;
 use FinityLabs\FinProtector\Resources\Roles\Pages\EditRole;
 use FinityLabs\FinProtector\Resources\Roles\Pages\ViewRole;
@@ -10,6 +14,7 @@ use FinityLabs\FinProtector\Resources\Roles\Schemas\RoleForm;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\OpenRolePolicy;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -142,16 +147,44 @@ it('opens a role read-only on the view page', function (): void {
     $editor->givePermissionTo(Permission::findOrCreate($this->webOnly[0], 'web'));
 
     $page = Livewire::test(ViewRole::class, ['record' => $editor->getKey()])->assertOk();
-    $fields = $page->instance()->form->getFlatFields(withHidden: true);
+    $entries = collect($page->instance()->getSchema('infolist')->getFlatComponents(withHidden: true))
+        ->filter(fn (Component $component): bool => $component instanceof Entry)
+        ->mapWithKeys(fn (Entry $entry): array => [$entry->getName() => $entry]);
 
-    expect($fields['permissions']->isDisabled())->toBeTrue()
-        ->and($fields['name']->isDisabled())->toBeTrue()
-        ->and($page->get('data.permissions'))->toBe([$this->webOnly[0]]);
+    // An infolist and no field: nothing on the page can be ticked or sent.
+    expect($entries->keys()->all())->toContain('name', 'permissions')
+        ->and($entries['permissions'])->toBeInstanceOf(PermissionsEntry::class)
+        ->and($entries['permissions']->getHeldKeys())->toBe([$this->webOnly[0]])
+        ->and($page->get('data'))->toBe([]);
 });
 
 it('takes the labels of its fields from the translation file', function (): void {
     $fields = Livewire::test(CreateRole::class)->instance()->form->getFlatFields(withHidden: true);
 
     expect($fields['name']->getLabel())->toBe(__('fin-protector::roles.form.name'))->toBe('Name')
-        ->and($fields['guard_name']->getLabel())->toBe(__('fin-protector::roles.form.guard'))->toBe('Guard');
+        ->and($fields['guard_name']->getLabel())->toBe(__('fin-protector::roles.form.guard'))->toBe('Guard')
+        ->and($fields['permissions']->getLabel())->toBe(__('fin-protector::roles.table.permissions'))->toBe('Permissions');
+
+    // Filament's own label for a field is its name, in English in every language.
+    app()->setLocale('de');
+
+    expect(Livewire::test(CreateRole::class)->instance()->form->getFlatFields(withHidden: true)['permissions']->getLabel())->toBe(__('fin-protector::roles.table.permissions'))->toBe('Berechtigungen');
+});
+
+it('shows the guard on the edit page as a line beside the name, with the line that it can\'t be changed, and offers it on create where the panels use more than one', function (): void {
+    $editor = Role::create(['name' => 'editor', 'guard_name' => 'backoffice']);
+    $line = fn (Testable $page): ?TextEntry => collect($page->instance()->form->getFlatComponents(withHidden: true))
+        ->first(fn (Component $component): bool => $component instanceof TextEntry && $component->getName() === 'guard');
+
+    $edit = Livewire::test(EditRole::class, ['record' => $editor->getKey()]);
+    $create = Livewire::test(CreateRole::class);
+
+    expect($line($edit)?->isHidden())->toBeFalse()
+        ->and($line($edit)?->getLabel())->toBe(__('fin-protector::roles.form.guard'))
+        ->and($line($edit)?->getState())->toBe('backoffice')
+        ->and($edit->html())->toContain(e(__('fin-protector::roles.form.guard_fixed')))
+        // Two guards among the panels: a new role's guard is chosen, and no line stands beside the select.
+        ->and($line($create)?->isHidden())->toBeTrue()
+        ->and($create->instance()->form->getFlatFields()['guard_name'] ?? null)->not->toBeNull()
+        ->and($create->html())->not->toContain(e(__('fin-protector::roles.form.guard_fixed')));
 });

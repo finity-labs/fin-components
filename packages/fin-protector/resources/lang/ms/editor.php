@@ -9,6 +9,17 @@ return [
         'page' => 'halaman',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Jenis',
+        'package' => 'Pakej',
+        'app' => 'Aplikasi',
+        'types' => [
+            'resource' => 'Sumber',
+            'page' => 'Halaman',
+            'widget' => 'Widget',
+            'custom' => 'Kebenaran tersuai',
+        ],
+    ],
     'disabled' => [
         'character' => 'Tidak boleh dipilih: kunci mengandungi ":detail", yang dibaca oleh spatie sebagai pemisah atau aksara kad bebas.',
         'length' => 'Tidak boleh dipilih: kunci lebih panjang daripada :detail aksara yang boleh dimuatkan oleh lajur.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected daripada :total dipilih',
     'count_shown' => ':selected daripada :total dipilih, :shown dipaparkan',
+    'count_held' => ':selected daripada :total diberikan',
+    'count_held_shown' => ':selected daripada :total diberikan, :shown dipaparkan',
     'marks' => [
         'none' => [
             'label' => 'Tiada polisi',

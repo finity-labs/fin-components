@@ -9,6 +9,17 @@ return [
         'page' => 'หน้า',
         'widget' => 'วิดเจ็ต',
     ],
+    'filters' => [
+        'type' => 'ประเภท',
+        'package' => 'แพ็กเกจ',
+        'app' => 'แอป',
+        'types' => [
+            'resource' => 'ทรัพยากร',
+            'page' => 'หน้า',
+            'widget' => 'วิดเจ็ต',
+            'custom' => 'สิทธิ์กำหนดเอง',
+        ],
+    ],
     'disabled' => [
         'character' => 'เลือกไม่ได้: คีย์มี ":detail" ซึ่ง spatie อ่านเป็นตัวคั่นหรือไวลด์การ์ด',
         'length' => 'เลือกไม่ได้: คีย์ยาวเกิน :detail ตัวอักษรที่คอลัมน์รองรับ',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'เลือกแล้ว :selected จาก :total',
     'count_shown' => 'เลือกแล้ว :selected จาก :total, แสดงอยู่ :shown',
+    'count_held' => 'มอบให้แล้ว :selected จาก :total',
+    'count_held_shown' => 'มอบให้แล้ว :selected จาก :total, แสดงอยู่ :shown',
     'marks' => [
         'none' => [
             'label' => 'ไม่มีนโยบาย',

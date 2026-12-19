@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Pavadinimas',
         'guard' => 'Guard',
+        'guard_fixed' => 'Sukūrus rolę, guard pakeisti negalima.',
     ],
     'table' => [
         'name' => 'Pavadinimas',

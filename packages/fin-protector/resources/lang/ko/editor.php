@@ -9,6 +9,17 @@ return [
         'page' => '페이지',
         'widget' => '위젯',
     ],
+    'filters' => [
+        'type' => '유형',
+        'package' => '패키지',
+        'app' => '앱',
+        'types' => [
+            'resource' => '리소스',
+            'page' => '페이지',
+            'widget' => '위젯',
+            'custom' => '사용자 지정 권한',
+        ],
+    ],
     'disabled' => [
         'character' => '선택할 수 없음: 키에 포함된 ":detail" 문자를 spatie가 구분자나 와일드카드로 읽습니다.',
         'length' => '선택할 수 없음: 키가 열에 저장할 수 있는 :detail자보다 깁니다.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total개 중 :selected개 선택됨',
     'count_shown' => ':total개 중 :selected개 선택됨, :shown개 표시됨',
+    'count_held' => ':total개 중 :selected개 부여됨',
+    'count_held_shown' => ':total개 중 :selected개 부여됨, :shown개 표시됨',
     'marks' => [
         'none' => [
             'label' => '정책 없음',

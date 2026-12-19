@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Naam',
         'guard' => 'Guard',
+        'guard_fixed' => 'De guard kan niet meer worden gewijzigd nadat de rol is aangemaakt.',
     ],
     'table' => [
         'name' => 'Naam',

@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'ناو',
         'guard' => 'Guard',
+        'guard_fixed' => 'دوای دروستکردنی ڕۆڵەکە، ناتوانرێت Guard بگۆڕدرێت.',
     ],
     'table' => [
         'name' => 'ناو',

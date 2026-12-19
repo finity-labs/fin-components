@@ -9,6 +9,17 @@ return [
         'page' => 'صفحة',
         'widget' => 'ودجت',
     ],
+    'filters' => [
+        'type' => 'النوع',
+        'package' => 'الحزمة',
+        'app' => 'التطبيق',
+        'types' => [
+            'resource' => 'مورد',
+            'page' => 'صفحة',
+            'widget' => 'ودجت',
+            'custom' => 'صلاحية مخصصة',
+        ],
+    ],
     'disabled' => [
         'character' => 'غير قابل للتحديد: يحتوي المفتاح على «:detail»، وتقرؤه spatie فاصلًا أو حرف بدل.',
         'length' => 'غير قابل للتحديد: المفتاح أطول من عدد الأحرف الذي يتسع له العمود، وهو :detail.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'تم تحديد :selected من :total',
     'count_shown' => 'تم تحديد :selected من :total، والظاهر منها :shown',
+    'count_held' => 'تم منح :selected من :total',
+    'count_held_shown' => 'تم منح :selected من :total، والظاهر منها :shown',
     'marks' => [
         'none' => [
             'label' => 'بلا سياسة',

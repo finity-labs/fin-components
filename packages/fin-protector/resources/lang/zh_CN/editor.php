@@ -9,6 +9,17 @@ return [
         'page' => '页面',
         'widget' => '小部件',
     ],
+    'filters' => [
+        'type' => '类型',
+        'package' => '扩展包',
+        'app' => '应用',
+        'types' => [
+            'resource' => '资源',
+            'page' => '页面',
+            'widget' => '小部件',
+            'custom' => '自定义权限',
+        ],
+    ],
     'disabled' => [
         'character' => '不可勾选：键名包含“:detail”，spatie 会将其视为分隔符或通配符。',
         'length' => '不可勾选：键名超过了数据列可容纳的 :detail 个字符。',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total 项中已选 :selected 项',
     'count_shown' => ':total 项中已选 :selected 项，显示 :shown 项',
+    'count_held' => ':total 项中已授予 :selected 项',
+    'count_held_shown' => ':total 项中已授予 :selected 项，显示 :shown 项',
     'marks' => [
         'none' => [
             'label' => '无策略',

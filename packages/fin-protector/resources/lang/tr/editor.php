@@ -9,6 +9,17 @@ return [
         'page' => 'sayfa',
         'widget' => 'bileşen',
     ],
+    'filters' => [
+        'type' => 'Tür',
+        'package' => 'Paket',
+        'app' => 'Uygulama',
+        'types' => [
+            'resource' => 'Kaynak',
+            'page' => 'Sayfa',
+            'widget' => 'Bileşen',
+            'custom' => 'Özel yetki',
+        ],
+    ],
     'disabled' => [
         'character' => 'Seçilemez: anahtar ":detail" içeriyor ve spatie bunu ayırıcı ya da joker karakter olarak okur.',
         'length' => 'Seçilemez: anahtar, sütunun alabildiği :detail karakterden uzun.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total içinden :selected seçili',
     'count_shown' => ':total içinden :selected seçili, :shown gösteriliyor',
+    'count_held' => ':total içinden :selected atanmış',
+    'count_held_shown' => ':total içinden :selected atanmış, :shown gösteriliyor',
     'marks' => [
         'none' => [
             'label' => 'Politika yok',

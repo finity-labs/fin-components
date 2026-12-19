@@ -9,6 +9,17 @@ return [
         'page' => 'страница',
         'widget' => 'виџет',
     ],
+    'filters' => [
+        'type' => 'Тип',
+        'package' => 'Пакет',
+        'app' => 'Апликација',
+        'types' => [
+            'resource' => 'Ресурс',
+            'page' => 'Страница',
+            'widget' => 'Виџет',
+            'custom' => 'Прилагођена дозвола',
+        ],
+    ],
     'disabled' => [
         'character' => 'Није могуће означити: кључ садржи „:detail“, што spatie чита као раздвајач или џокер знак.',
         'length' => 'Није могуће означити: кључ је дужи него што колона прима (највише знакова: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Означено: :selected од :total',
     'count_shown' => 'Означено: :selected од :total, приказано: :shown',
+    'count_held' => 'Додељено: :selected од :total',
+    'count_held_shown' => 'Додељено: :selected од :total, приказано: :shown',
     'marks' => [
         'none' => [
             'label' => 'Без policy класе',

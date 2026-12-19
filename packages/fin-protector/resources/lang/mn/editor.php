@@ -9,6 +9,17 @@ return [
         'page' => 'хуудас',
         'widget' => 'виджет',
     ],
+    'filters' => [
+        'type' => 'Төрөл',
+        'package' => 'Багц',
+        'app' => 'Апп',
+        'types' => [
+            'resource' => 'Нөөц',
+            'page' => 'Хуудас',
+            'widget' => 'Виджет',
+            'custom' => 'Тусгай зөвшөөрөл',
+        ],
+    ],
     'disabled' => [
         'character' => 'Сонгох боломжгүй: түлхүүрт «:detail» орсон бөгөөд spatie үүнийг тусгаарлагч эсвэл орлуулагч тэмдэгт гэж уншдаг.',
         'length' => 'Сонгох боломжгүй: түлхүүр нь баганын багтаах :detail тэмдэгтээс урт байна.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Сонгосон: :selected, нийт: :total',
     'count_shown' => 'Сонгосон: :selected, нийт: :total, харагдаж буй: :shown',
+    'count_held' => 'Олгогдсон: :selected, нийт: :total',
+    'count_held_shown' => 'Олгогдсон: :selected, нийт: :total, харагдаж буй: :shown',
     'marks' => [
         'none' => [
             'label' => 'Policy байхгүй',

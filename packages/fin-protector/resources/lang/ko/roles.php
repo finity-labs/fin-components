@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => '이름',
         'guard' => '가드',
+        'guard_fixed' => '역할을 만든 후에는 가드를 변경할 수 없습니다.',
     ],
     'table' => [
         'name' => '이름',

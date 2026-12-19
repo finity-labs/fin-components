@@ -9,6 +9,17 @@ return [
         'page' => 'sahifa',
         'widget' => 'vidjet',
     ],
+    'filters' => [
+        'type' => 'Turi',
+        'package' => 'Paket',
+        'app' => 'Ilova',
+        'types' => [
+            'resource' => 'Resurs',
+            'page' => 'Sahifa',
+            'widget' => 'Vidjet',
+            'custom' => 'Maxsus ruxsat',
+        ],
+    ],
     'disabled' => [
         'character' => 'Belgilab bo\'lmaydi: kalitda ":detail" bor, spatie uni ajratuvchi yoki joker belgi deb o\'qiydi.',
         'length' => 'Belgilab bo\'lmaydi: kalit ustun sig\'diradigan :detail belgidan uzun.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Belgilangan: :selected / :total',
     'count_shown' => 'Belgilangan: :selected / :total, ko\'rsatilgan: :shown',
+    'count_held' => 'Berilgan: :selected / :total',
+    'count_held_shown' => 'Berilgan: :selected / :total, ko\'rsatilgan: :shown',
     'marks' => [
         'none' => [
             'label' => 'Siyosat yo\'q',

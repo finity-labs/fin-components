@@ -9,6 +9,17 @@ return [
         'page' => 'trang',
         'widget' => 'tiện ích',
     ],
+    'filters' => [
+        'type' => 'Loại',
+        'package' => 'Gói',
+        'app' => 'Ứng dụng',
+        'types' => [
+            'resource' => 'Tài nguyên',
+            'page' => 'Trang',
+            'widget' => 'Tiện ích',
+            'custom' => 'Quyền tùy chỉnh',
+        ],
+    ],
     'disabled' => [
         'character' => 'Không thể chọn: khóa chứa ":detail", ký tự mà spatie hiểu là dấu phân cách hoặc ký tự đại diện.',
         'length' => 'Không thể chọn: khóa dài hơn :detail ký tự mà cột có thể chứa.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Đã chọn :selected trên :total',
     'count_shown' => 'Đã chọn :selected trên :total, đang hiển thị :shown',
+    'count_held' => 'Đã cấp :selected trên :total',
+    'count_held_shown' => 'Đã cấp :selected trên :total, đang hiển thị :shown',
     'marks' => [
         'none' => [
             'label' => 'Không có chính sách',

@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Név',
         'guard' => 'Guard',
+        'guard_fixed' => 'A guard a szerepkör létrehozása után nem módosítható.',
     ],
     'table' => [
         'name' => 'Név',

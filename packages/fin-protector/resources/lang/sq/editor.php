@@ -9,6 +9,17 @@ return [
         'page' => 'faqe',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Lloji',
+        'package' => 'Paketa',
+        'app' => 'Aplikacioni',
+        'types' => [
+            'resource' => 'Burim',
+            'page' => 'Faqe',
+            'widget' => 'Widget',
+            'custom' => 'Leje e personalizuar',
+        ],
+    ],
     'disabled' => [
         'character' => 'Nuk mund të zgjidhet: çelësi përmban „:detail“, që spatie e lexon si ndarës ose si shenjë zëvendësuese.',
         'length' => 'Nuk mund të zgjidhet: çelësi është më i gjatë se sa lejon kolona (:detail karaktere).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected nga :total të zgjedhura',
     'count_shown' => ':selected nga :total të zgjedhura, :shown të shfaqura',
+    'count_held' => ':selected nga :total të caktuara',
+    'count_held_shown' => ':selected nga :total të caktuara, :shown të shfaqura',
     'marks' => [
         'none' => [
             'label' => 'Pa politikë',

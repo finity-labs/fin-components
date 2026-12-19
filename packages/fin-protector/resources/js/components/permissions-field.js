@@ -8,6 +8,7 @@ export default function finProtectorPermissionsField({
     tree,
     isDisabled,
     openUpTo,
+    openTab,
 }) {
     // Kept out of Alpine's data on purpose: nothing here is watched.
     const selected = new Set()
@@ -37,10 +38,13 @@ export default function finProtectorPermissionsField({
         })),
     }))
 
-    // What a search shows: for each group with a match, its rows as
-    // [place of the row, the places of its boxes or null for all of them].
-    // Null while nothing is searched for.
+    // What a search and the filters show: for each group with a match, its
+    // rows as [place of the row, the places of its boxes or null for all of
+    // them]. Null while nothing is searched for and nothing is filtered.
     let found = null
+
+    // The words searched for, folded.
+    let words = []
 
     const keysOf = (group, rows) => {
         const keys = new Set()
@@ -112,6 +116,14 @@ export default function finProtectorPermissionsField({
 
         searches: 0,
 
+        // The place of the tab that is open.
+        tab: openTab,
+
+        // What the two filters have ticked: types and packages. Nothing ticked is everything.
+        types: [],
+
+        packages: [],
+
         init() {
             this.readState()
 
@@ -122,15 +134,19 @@ export default function finProtectorPermissionsField({
                 }
             })
 
+            this.$watch('types', () => this.refilter())
+            this.$watch('packages', () => this.refilter())
+
             if (tree.boxes <= openUpTo) {
                 this.setAll(true)
             }
         },
 
-        groups() {
-            return this.sections.flatMap((section) =>
-                section.groups.filter((group) => group.label !== null),
-            )
+        // The groups with a header: of one section, or of all of them.
+        groups(sectionIndex = null) {
+            return this.sections
+                .filter((section, place) => sectionIndex === null || place === sectionIndex)
+                .flatMap((section) => section.groups.filter((group) => group.label !== null))
         },
 
         isOpen(id) {
@@ -141,18 +157,34 @@ export default function finProtectorPermissionsField({
             this.open.has(id) ? this.open.delete(id) : this.open.add(id)
         },
 
-        allOpen() {
-            return this.groups().every((group) => this.open.has(group.id))
+        allOpen(sectionIndex = null) {
+            return this.groups(sectionIndex).every((group) => this.open.has(group.id))
         },
 
-        setAll(isOpen) {
-            this.groups().forEach((group) =>
+        setAll(isOpen, sectionIndex = null) {
+            this.groups(sectionIndex).forEach((group) =>
                 isOpen ? this.open.add(group.id) : this.open.delete(group.id),
             )
         },
 
-        toggleAll() {
-            this.setAll(!this.allOpen())
+        toggleAll(sectionIndex = null) {
+            this.setAll(!this.allOpen(sectionIndex), sectionIndex)
+        },
+
+        // A tab's badge: how many of its keys are ticked, or while a search or a filter is on, how many it shows.
+        badge(sectionIndex) {
+            const scope = this.scopes.sections[sectionIndex]
+
+            return this.searches >= 0 && this.ticks >= 0 && found !== null
+                ? scope.shown().length
+                : scope.keys.filter(isTicked).length
+        },
+
+        // What a closed filter reads: the names of what it has ticked, in the order it lists them. Null when nothing is ticked.
+        chosen(options, values) {
+            const names = options.filter(([value]) => values.includes(value)).map(([, name]) => name)
+
+            return names.length ? names.join(', ') : null
         },
 
         isSearching() {
@@ -167,11 +199,18 @@ export default function finProtectorPermissionsField({
             return this.searches >= 0 && (found === null || found.size > 0)
         },
 
-        // Filters what travelled with the page. A box shows when every word is found: in the panel's or the group's name, in its row's own text, or in the box itself.
         search(text) {
-            const words = fold(text).split(/\s+/).filter((word) => word !== '')
+            words = fold(text).split(/\s+/).filter((word) => word !== '')
+            this.refilter()
+        },
 
-            if (words.length === 0) {
+        // Filters what travelled with the page. A row shows when the filters take its type and its package. A box of it shows when every word is found: in the panel's or the group's name, in its row's own text, or in the box itself.
+        refilter() {
+            const types = [...this.types]
+            const packages = [...this.packages]
+            const isFiltered = types.length > 0 || packages.length > 0
+
+            if (words.length === 0 && !isFiltered) {
                 if (found !== null) {
                     found = null
                     // Every group back the way it was before the first letter.
@@ -196,6 +235,12 @@ export default function finProtectorPermissionsField({
                     const rows = []
 
                     group.rows.forEach((row, rowPlace) => {
+                        const own = data.rows[rowPlace]
+
+                        if ((types.length && !types.includes(own.type)) || (packages.length && !packages.includes(own.package ?? ''))) {
+                            return
+                        }
+
                         const left = above.filter((word) => !row.text.includes(word))
 
                         if (left.length === 0) {
@@ -220,6 +265,15 @@ export default function finProtectorPermissionsField({
 
             this.open = new Set(found.keys())
             this.searches++
+
+            // The tab that is open shows nothing: the first one that shows something opens.
+            if (!this.scopes.sections[this.tab]?.has()) {
+                const first = this.scopes.sections.findIndex((scope) => scope.has())
+
+                if (first !== -1) {
+                    this.tab = first
+                }
+            }
         },
 
         count(scope) {
@@ -230,6 +284,14 @@ export default function finProtectorPermissionsField({
             ).textContent
 
             return line.replace(':selected', ticked).replace(':total', scope.keys.length).replace(':shown', shown ?? '')
+        },
+
+        // The widest a count can read, plain or with what is shown: every number at the role's total. It stands invisible in each count's cell, so a count keeps one width while a tick, a search or a filter changes it, and the same width on every tab.
+        widest(form) {
+            const total = String(scopes.all.keys.length)
+            const line = this.$refs.counts.content.querySelector(`[data-count=${form}]`).textContent
+
+            return line.replace(':selected', total).replace(':total', total).replace(':shown', total)
         },
 
         // A link is offered where it has a box to act on. Where no box of its scope can be ticked, or a search shows none of them, it is not there.
@@ -349,40 +411,50 @@ export default function finProtectorPermissionsField({
 
                     const cell = clone('box')
                     const input = cell.querySelector('input')
+                    // The view page draws an icon in place of the checkbox, and the box's notes describe the box itself.
+                    const described = input ?? cell.firstElementChild
+                    const isHeld = isOffered(box) ? isTicked(box[0]) : held.has(box[0])
 
                     cell.querySelector('[data-text]').textContent = tree.labels[box[1]]
-                    input.disabled = this.isDisabled || !isOffered(box)
 
-                    if (isOffered(box)) {
-                        input.dataset.key = box[0]
-                        input.checked = isTicked(box[0])
+                    if (input === null) {
+                        cell.querySelector('[data-held]').hidden = !isHeld
+                        cell.querySelector('[data-not-held]').hidden = isHeld
                     } else {
+                        input.disabled = this.isDisabled || !isOffered(box)
+                        input.checked = isHeld
+
+                        if (isOffered(box)) {
+                            input.dataset.key = box[0]
+                        }
+                    }
+
+                    if (!isOffered(box)) {
                         const reason = clone('reason')
 
                         reason.id = `${id}-${boxIndex}-reason`
                         reason.textContent = this.reason(box)
-                        input.checked = held.has(box[0])
-                        input.setAttribute('aria-describedby', reason.id)
+                        described.setAttribute('aria-describedby', reason.id)
                         cell.append(reason)
                     }
 
                     if (isCustom && notes.length) {
-                        input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), ...notes.map((line) => line.id)].filter(Boolean).join(' '))
+                        described.setAttribute('aria-describedby', [described.getAttribute('aria-describedby'), ...notes.map((line) => line.id)].filter(Boolean).join(' '))
                         cell.append(...notes)
                     }
 
                     boxes.append(cell)
                 })
 
-                // A row with one box to tick needs no link of its own.
+                // A row with one box to tick needs no checkbox of its own, and keeps the empty place.
                 if (!isCustom && !this.isDisabled && boxes.querySelectorAll('input[data-key]').length > 1) {
-                    const link = clone('bulk')
-                    const button = link.firstElementChild
+                    const check = clone('bulk')
+                    const name = check.querySelector('[data-select]')
 
-                    // Named by its own text and the row's label, so ten links do not all read alike.
-                    button.id = `${id}-bulk`
-                    button.setAttribute('aria-labelledby', `${button.id} ${id}`)
-                    boxes.append(link)
+                    // Named "Select all" and the row's label, so ten checkboxes do not all read alike.
+                    name.id = `${id}-bulk`
+                    check.querySelector('input').setAttribute('aria-labelledby', `${name.id} ${id}`)
+                    element.querySelector('[data-check]').append(check)
                 }
 
                 rows.append(element)
@@ -392,11 +464,26 @@ export default function finProtectorPermissionsField({
             this.syncRows(container)
         },
 
-        // One listener on the root for every box.
+        // One listener on the root for every box, and for every row's checkbox.
         tick(event) {
             const input = event.target
 
-            if (input.dataset.key === undefined || this.isDisabled) {
+            if (this.isDisabled) {
+                return
+            }
+
+            // A row's checkbox ticks the row's shown boxes, or clears them all once all are ticked.
+            const check = input.closest?.('[data-fin-protector-bulk=row]')
+
+            if (check) {
+                this.setKeys(
+                    [...check.closest('[data-fin-protector-row]').querySelectorAll('input[data-key]')].map((box) => Number(box.dataset.key)),
+                )
+
+                return
+            }
+
+            if (input.dataset.key === undefined) {
                 return
             }
 
@@ -412,27 +499,12 @@ export default function finProtectorPermissionsField({
             this.write()
         },
 
-        // One listener on the root for every row's link.
-        press(event) {
-            const link = event.target.closest('[data-fin-protector-bulk=row]')
-
-            if (link === null) {
-                return
-            }
-
-            this.setKeys(
-                [...link.closest('[data-fin-protector-row]').querySelectorAll('input[data-key]')].map((input) => Number(input.dataset.key)),
-            )
-        },
-
-        // What each row's link offers: to tick its boxes, or to clear them once all are ticked.
+        // Each row's checkbox is ticked when every box it acts on is, and only then.
         syncRows(within = this.$root) {
-            within.querySelectorAll('[data-fin-protector-bulk=row]').forEach((link) => {
-                const inputs = [...link.closest('[data-fin-protector-row]').querySelectorAll('input[data-key]')]
-                const all = inputs.every((input) => input.checked)
+            within.querySelectorAll('[data-fin-protector-bulk=row]').forEach((check) => {
+                const inputs = [...check.closest('[data-fin-protector-row]').querySelectorAll('input[data-key]')]
 
-                link.querySelector('[data-select]').hidden = all
-                link.querySelector('[data-deselect]').hidden = !all
+                check.querySelector('input').checked = inputs.every((input) => input.checked)
             })
         },
 

@@ -9,6 +9,17 @@ return [
         'page' => 'ገጽ',
         'widget' => 'ዊጀት',
     ],
+    'filters' => [
+        'type' => 'ዓይነት',
+        'package' => 'ጥቅል',
+        'app' => 'መተግበሪያ',
+        'types' => [
+            'resource' => 'ሀብት',
+            'page' => 'ገጽ',
+            'widget' => 'ዊጀት',
+            'custom' => 'ብጁ ፈቃድ',
+        ],
+    ],
     'disabled' => [
         'character' => 'መምረጥ አይቻልም፦ ቁልፉ ":detail" ይዟል፤ spatie ይህንን እንደ መለያያ ምልክት ወይም እንደ ዋይልድካርድ ያነበዋል።',
         'length' => 'መምረጥ አይቻልም፦ ቁልፉ ዓምዱ ከሚይዘው :detail ቁምፊ በላይ ይረዝማል።',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'ከ:total ውስጥ :selected የተመረጡ',
     'count_shown' => 'ከ:total ውስጥ :selected የተመረጡ፣ :shown የሚታዩ',
+    'count_held' => 'ከ:total ውስጥ :selected የተሰጡ',
+    'count_held_shown' => 'ከ:total ውስጥ :selected የተሰጡ፣ :shown የሚታዩ',
     'marks' => [
         'none' => [
             'label' => 'ፖሊሲ የለም',

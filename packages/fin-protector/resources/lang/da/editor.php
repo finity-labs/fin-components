@@ -9,6 +9,17 @@ return [
         'page' => 'side',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Type',
+        'package' => 'Pakke',
+        'app' => 'App',
+        'types' => [
+            'resource' => 'Ressource',
+            'page' => 'Side',
+            'widget' => 'Widget',
+            'custom' => 'Brugerdefineret tilladelse',
+        ],
+    ],
     'disabled' => [
         'character' => 'Kan ikke vælges: Nøglen indeholder »:detail«, som spatie læser som skilletegn eller jokertegn.',
         'length' => 'Kan ikke vælges: Nøglen er længere end de :detail tegn, kolonnen kan rumme.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected af :total valgt',
     'count_shown' => ':selected af :total valgt, :shown vist',
+    'count_held' => ':selected af :total tildelt',
+    'count_held_shown' => ':selected af :total tildelt, :shown vist',
     'marks' => [
         'none' => [
             'label' => 'Ingen policy',

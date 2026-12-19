@@ -9,6 +9,17 @@ return [
         'page' => 'pagina',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Type',
+        'package' => 'Pakket',
+        'app' => 'App',
+        'types' => [
+            'resource' => 'Resource',
+            'page' => 'Pagina',
+            'widget' => 'Widget',
+            'custom' => 'Eigen machtiging',
+        ],
+    ],
     'disabled' => [
         'character' => 'Niet selecteerbaar: de sleutel bevat “:detail”, dat spatie leest als scheidingsteken of jokerteken.',
         'length' => 'Niet selecteerbaar: de sleutel is langer dan de :detail tekens die de kolom kan bevatten.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected van :total geselecteerd',
     'count_shown' => ':selected van :total geselecteerd, :shown getoond',
+    'count_held' => ':selected van :total toegekend',
+    'count_held_shown' => ':selected van :total toegekend, :shown getoond',
     'marks' => [
         'none' => [
             'label' => 'Geen policy',

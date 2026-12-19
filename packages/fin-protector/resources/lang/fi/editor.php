@@ -9,6 +9,17 @@ return [
         'page' => 'sivu',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Tyyppi',
+        'package' => 'Paketti',
+        'app' => 'Sovellus',
+        'types' => [
+            'resource' => 'Resurssi',
+            'page' => 'Sivu',
+            'widget' => 'Widget',
+            'custom' => 'Mukautettu käyttöoikeus',
+        ],
+    ],
     'disabled' => [
         'character' => 'Ei valittavissa: avaimessa on ”:detail”, jonka spatie lukee erottimeksi tai jokerimerkiksi.',
         'length' => 'Ei valittavissa: avain on pidempi kuin sarakkeeseen mahtuvat :detail merkkiä.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'Valittu :selected / :total',
     'count_shown' => 'Valittu :selected / :total, näkyvissä :shown',
+    'count_held' => 'Myönnetty :selected / :total',
+    'count_held_shown' => 'Myönnetty :selected / :total, näkyvissä :shown',
     'marks' => [
         'none' => [
             'label' => 'Ei policya',

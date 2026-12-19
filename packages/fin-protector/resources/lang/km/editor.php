@@ -9,6 +9,17 @@ return [
         'page' => 'ទំព័រ',
         'widget' => 'វិជែត',
     ],
+    'filters' => [
+        'type' => 'ប្រភេទ',
+        'package' => 'កញ្ចប់',
+        'app' => 'កម្មវិធី',
+        'types' => [
+            'resource' => 'ធនធាន',
+            'page' => 'ទំព័រ',
+            'widget' => 'វិជែត',
+            'custom' => 'សិទ្ធិផ្ទាល់ខ្លួន',
+        ],
+    ],
     'disabled' => [
         'character' => 'មិនអាចជ្រើសរើសបាន៖ គន្លឹះមាន ":detail" ដែល spatie អានជាសញ្ញាបំបែក ឬសញ្ញាជំនួស។',
         'length' => 'មិនអាចជ្រើសរើសបាន៖ គន្លឹះវែងជាង :detail តួអក្សរដែលជួរឈរអាចផ្ទុកបាន។',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => 'បានជ្រើសរើស :selected ក្នុងចំណោម :total',
     'count_shown' => 'បានជ្រើសរើស :selected ក្នុងចំណោម :total, បង្ហាញ :shown',
+    'count_held' => 'បានផ្ដល់ :selected ក្នុងចំណោម :total',
+    'count_held_shown' => 'បានផ្ដល់ :selected ក្នុងចំណោម :total, បង្ហាញ :shown',
     'marks' => [
         'none' => [
             'label' => 'គ្មានគោលការណ៍',

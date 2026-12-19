@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'الاسم',
         'guard' => 'Guard',
+        'guard_fixed' => 'لا يمكن تغيير Guard بعد إنشاء الدور.',
     ],
     'table' => [
         'name' => 'الاسم',

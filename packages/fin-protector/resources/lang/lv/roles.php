@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Nosaukums',
         'guard' => 'Guard',
+        'guard_fixed' => 'Pēc lomas izveides guard nevar mainīt.',
     ],
     'table' => [
         'name' => 'Nosaukums',

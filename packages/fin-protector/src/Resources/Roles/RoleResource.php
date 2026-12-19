@@ -20,6 +20,7 @@ use FinityLabs\FinProtector\Resources\Roles\Pages\EditRole;
 use FinityLabs\FinProtector\Resources\Roles\Pages\ListRoles;
 use FinityLabs\FinProtector\Resources\Roles\Pages\ViewRole;
 use FinityLabs\FinProtector\Resources\Roles\Schemas\RoleForm;
+use FinityLabs\FinProtector\Resources\Roles\Schemas\RoleInfolist;
 use FinityLabs\FinProtector\Resources\Roles\Tables\RolesTable;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Support\Htmlable;
@@ -260,6 +261,15 @@ class RoleResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return RoleForm::configure($schema);
+    }
+
+    /**
+     * What the view page shows. With it the page is an infolist, and the
+     * form is not drawn there disabled.
+     */
+    public static function infolist(Schema $schema): Schema
+    {
+        return RoleInfolist::configure($schema);
     }
 
     public static function table(Table $table): Table

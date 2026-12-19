@@ -9,6 +9,17 @@ return [
         'page' => 'oldal',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Típus',
+        'package' => 'Csomag',
+        'app' => 'Alkalmazás',
+        'types' => [
+            'resource' => 'Erőforrás',
+            'page' => 'Oldal',
+            'widget' => 'Widget',
+            'custom' => 'Egyedi jogosultság',
+        ],
+    ],
     'disabled' => [
         'character' => 'Nem jelölhető ki: a kulcsban szereplő „:detail” karaktert a spatie elválasztóként vagy helyettesítő karakterként olvassa.',
         'length' => 'Nem jelölhető ki: a kulcs hosszabb, mint az oszlopba férő :detail karakter.',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total közül :selected kijelölve',
     'count_shown' => ':total közül :selected kijelölve, :shown látható',
+    'count_held' => ':total közül :selected hozzárendelve',
+    'count_held_shown' => ':total közül :selected hozzárendelve, :shown látható',
     'marks' => [
         'none' => [
             'label' => 'Nincs policy',

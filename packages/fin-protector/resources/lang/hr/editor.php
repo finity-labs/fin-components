@@ -9,6 +9,17 @@ return [
         'page' => 'stranica',
         'widget' => 'widget',
     ],
+    'filters' => [
+        'type' => 'Vrsta',
+        'package' => 'Paket',
+        'app' => 'Aplikacija',
+        'types' => [
+            'resource' => 'Resurs',
+            'page' => 'Stranica',
+            'widget' => 'Widget',
+            'custom' => 'Prilagođena dozvola',
+        ],
+    ],
     'disabled' => [
         'character' => 'Nije moguće označiti: ključ sadrži „:detail”, što spatie čita kao razdjelnik ili zamjenski znak.',
         'length' => 'Nije moguće označiti: ključ je dulji nego što stupac dopušta (najviše znakova: :detail).',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':selected od :total označeno',
     'count_shown' => ':selected od :total označeno, :shown prikazano',
+    'count_held' => ':selected od :total dodijeljeno',
+    'count_held_shown' => ':selected od :total dodijeljeno, :shown prikazano',
     'marks' => [
         'none' => [
             'label' => 'Bez policy klase',

@@ -8,6 +8,7 @@ return [
     'form' => [
         'name' => 'Нэр',
         'guard' => 'Guard',
+        'guard_fixed' => 'Үүрэг үүсгэсний дараа guard-ыг өөрчлөх боломжгүй.',
     ],
     'table' => [
         'name' => 'Нэр',

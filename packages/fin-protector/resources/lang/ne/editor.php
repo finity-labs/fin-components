@@ -9,6 +9,17 @@ return [
         'page' => 'पृष्ठ',
         'widget' => 'विजेट',
     ],
+    'filters' => [
+        'type' => 'प्रकार',
+        'package' => 'प्याकेज',
+        'app' => 'एप',
+        'types' => [
+            'resource' => 'स्रोत',
+            'page' => 'पृष्ठ',
+            'widget' => 'विजेट',
+            'custom' => 'अनुकूलित अनुमति',
+        ],
+    ],
     'disabled' => [
         'character' => 'चयन गर्न मिल्दैन: कुञ्जीमा ":detail" छ, जसलाई spatie ले विभाजक वा वाइल्डकार्डका रूपमा पढ्छ।',
         'length' => 'चयन गर्न मिल्दैन: कुञ्जी स्तम्भले राख्न सक्ने :detail अक्षरभन्दा लामो छ।',
@@ -18,6 +29,8 @@ return [
     ],
     'count' => ':total मध्ये :selected चयन गरिएका',
     'count_shown' => ':total मध्ये :selected चयन गरिएका, :shown देखाइएका',
+    'count_held' => ':total मध्ये :selected प्रदान गरिएका',
+    'count_held_shown' => ':total मध्ये :selected प्रदान गरिएका, :shown देखाइएका',
     'marks' => [
         'none' => [
             'label' => 'नीति छैन',
