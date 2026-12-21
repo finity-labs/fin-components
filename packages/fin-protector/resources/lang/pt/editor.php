@@ -28,9 +28,7 @@ return [
         'case' => 'Não é possível marcar: a chave só difere de «:detail» em maiúsculas e minúsculas.',
     ],
     'count' => 'Marcadas: :selected de :total',
-    'count_shown' => 'Marcadas: :selected de :total, visíveis: :shown',
     'count_held' => 'Atribuídas: :selected de :total',
-    'count_held_shown' => 'Atribuídas: :selected de :total, visíveis: :shown',
     'marks' => [
         'none' => [
             'label' => 'Sem policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Partilhado',
         'all' => 'Partilhado com: :panels',
         'some' => '{1} :abilities é partilhado com: :panels|[2,*] :abilities são partilhados com: :panels',
         'same' => 'A mesma permissão que :names',

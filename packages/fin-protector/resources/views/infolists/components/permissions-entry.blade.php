@@ -1,6 +1,8 @@
 @php
     $tree = $getTree();
     $openUpTo = $getOpenGroupsUpTo();
+    $layout = $getTreeLayout();
+    $compact = $isCompactTree();
 @endphp
 
 <x-dynamic-component :component="$getEntryWrapperView()" :entry="$entry">
@@ -16,6 +18,8 @@
         'isReadOnly' => true,
         'openUpTo' => $openUpTo,
         'openTab' => $getOpenTab(),
-        'key' => $getLivewireKey().'.'.substr(md5(json_encode([$tree, $openUpTo])), 0, 16),
+        'layout' => $layout,
+        'compact' => $compact,
+        'key' => $getLivewireKey().'.'.substr(md5(json_encode([$tree, $openUpTo, $layout->value, $compact])), 0, 16),
     ])
 </x-dynamic-component>

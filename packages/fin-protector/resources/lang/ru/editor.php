@@ -28,9 +28,7 @@ return [
         'case' => 'Недоступно для выбора: ключ отличается от «:detail» только регистром букв.',
     ],
     'count' => 'Выбрано: :selected из :total',
-    'count_shown' => 'Выбрано: :selected из :total, показано: :shown',
     'count_held' => 'Назначено: :selected из :total',
-    'count_held_shown' => 'Назначено: :selected из :total, показано: :shown',
     'marks' => [
         'none' => [
             'label' => 'Нет политики',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Общее',
         'all' => 'Используется также в: :panels',
         'some' => '{1} :abilities используется также в: :panels|[2,*] :abilities используются также в: :panels',
         'same' => 'То же разрешение, что и :names',

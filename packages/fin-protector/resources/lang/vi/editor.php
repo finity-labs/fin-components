@@ -28,9 +28,7 @@ return [
         'case' => 'Không thể chọn: khóa này chỉ khác ":detail" ở chữ hoa và chữ thường.',
     ],
     'count' => 'Đã chọn :selected trên :total',
-    'count_shown' => 'Đã chọn :selected trên :total, đang hiển thị :shown',
     'count_held' => 'Đã cấp :selected trên :total',
-    'count_held_shown' => 'Đã cấp :selected trên :total, đang hiển thị :shown',
     'marks' => [
         'none' => [
             'label' => 'Không có chính sách',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Dùng chung',
         'all' => 'Dùng chung với :panels',
         'some' => '{1} :abilities được dùng chung với :panels|[2,*] :abilities được dùng chung với :panels',
         'same' => 'Cùng một quyền với :names',

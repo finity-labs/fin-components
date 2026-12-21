@@ -28,9 +28,7 @@ return [
         'case' => 'เลือกไม่ได้: คีย์ต่างจาก ":detail" เพียงตัวพิมพ์ใหญ่และตัวพิมพ์เล็ก',
     ],
     'count' => 'เลือกแล้ว :selected จาก :total',
-    'count_shown' => 'เลือกแล้ว :selected จาก :total, แสดงอยู่ :shown',
     'count_held' => 'มอบให้แล้ว :selected จาก :total',
-    'count_held_shown' => 'มอบให้แล้ว :selected จาก :total, แสดงอยู่ :shown',
     'marks' => [
         'none' => [
             'label' => 'ไม่มีนโยบาย',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'ใช้ร่วมกัน',
         'all' => 'ใช้ร่วมกับ :panels',
         'some' => '{1} ใช้ร่วมกับ :panels: :abilities|[2,*] ใช้ร่วมกับ :panels: :abilities',
         'same' => 'สิทธิ์เดียวกับ :names',

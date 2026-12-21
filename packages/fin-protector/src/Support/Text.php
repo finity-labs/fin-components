@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FinityLabs\FinProtector\Support;
 
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Str;
 use Stringable;
 
 /**
@@ -57,10 +58,11 @@ final class Text
     }
 
     /**
-     * "order-item", "OrderItem" and "acme.purge" as words.
+     * "order-item", "OrderItem" and "acme.purge" as words, in sentence case:
+     * "markAsPaid" reads "Mark as paid".
      */
     public static function headline(string $name): string
     {
-        return str($name)->replace(['.', ':', '/'], ' ')->headline()->toString();
+        return Str::ucfirst(mb_strtolower(str($name)->replace(['.', ':', '/'], ' ')->headline()->toString()));
     }
 }

@@ -28,9 +28,7 @@ return [
         'case' => 'Niet selecteerbaar: de sleutel verschilt alleen in hoofdletters en kleine letters van “:detail”.',
     ],
     'count' => ':selected van :total geselecteerd',
-    'count_shown' => ':selected van :total geselecteerd, :shown getoond',
     'count_held' => ':selected van :total toegekend',
-    'count_held_shown' => ':selected van :total toegekend, :shown getoond',
     'marks' => [
         'none' => [
             'label' => 'Geen policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Gedeeld',
         'all' => 'Gedeeld met :panels',
         'some' => '{1} :abilities wordt gedeeld met :panels|[2,*] :abilities worden gedeeld met :panels',
         'same' => 'Dezelfde machtiging als :names',

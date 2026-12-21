@@ -28,9 +28,7 @@ return [
         'case' => 'قابل انتخاب نیست: کلید فقط در حروف بزرگ و کوچک با «:detail» تفاوت دارد.',
     ],
     'count' => ':selected از :total انتخاب شده',
-    'count_shown' => ':selected از :total انتخاب شده، :shown نمایان',
     'count_held' => ':selected از :total اعطا شده',
-    'count_held_shown' => ':selected از :total اعطا شده، :shown نمایان',
     'marks' => [
         'none' => [
             'label' => 'بدون سیاست',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'مشترک',
         'all' => 'مشترک با :panels',
         'some' => '{1} :abilities با :panels مشترک است|[2,*] :abilities با :panels مشترک هستند',
         'same' => 'همان مجوز :names',

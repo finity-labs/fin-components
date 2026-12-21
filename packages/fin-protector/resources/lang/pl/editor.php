@@ -28,9 +28,7 @@ return [
         'case' => 'Nie można zaznaczyć: klucz różni się od „:detail” tylko wielkością liter.',
     ],
     'count' => 'Zaznaczono :selected z :total',
-    'count_shown' => 'Zaznaczono :selected z :total, widoczne: :shown',
     'count_held' => 'Przypisano :selected z :total',
-    'count_held_shown' => 'Przypisano :selected z :total, widoczne: :shown',
     'marks' => [
         'none' => [
             'label' => 'Brak policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Współdzielone',
         'all' => 'Współdzielone: :panels',
         'some' => '{1} Współdzielone: :panels (:abilities)|[2,*] Współdzielone: :panels (:abilities)',
         'same' => 'To samo uprawnienie co :names',

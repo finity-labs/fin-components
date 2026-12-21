@@ -28,9 +28,7 @@ return [
         'case' => 'לא ניתן לבחירה: ההבדל בין המפתח לבין ":detail" הוא רק באותיות גדולות וקטנות.',
     ],
     'count' => 'נבחרו :selected מתוך :total',
-    'count_shown' => 'נבחרו :selected מתוך :total, מוצגים :shown',
     'count_held' => 'הוענקו :selected מתוך :total',
-    'count_held_shown' => 'הוענקו :selected מתוך :total, מוצגים :shown',
     'marks' => [
         'none' => [
             'label' => 'ללא מדיניות',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'משותף',
         'all' => 'משותף עם :panels',
         'some' => '{1} :abilities משותף עם :panels|[2,*] :abilities משותפים עם :panels',
         'same' => 'אותה הרשאה כמו :names',

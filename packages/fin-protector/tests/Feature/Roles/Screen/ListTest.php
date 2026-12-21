@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Resources\Roles\Pages\EditRole;
 use FinityLabs\FinProtector\Resources\Roles\Pages\ListRoles;
@@ -69,8 +72,10 @@ it('lists the name as stored, how many permissions and how many holders, on any 
     $table = $page->instance()->getTable();
 
     $page->assertTableColumnStateSet('name', 'editor', $this->editor)
-        ->assertTableColumnStateSet('permissions_count', 2, $this->editor)
+        // The editor holds two rows, and the editor offers one of them: legacy.thing is no key it offers.
+        ->assertTableColumnStateSet('permissions_count', 1, $this->editor)
         ->assertTableColumnStateSet('permissions_count', 0, $agent)
+        ->assertTableColumnStateSet('permissions_count', 0, $lost)
         ->assertTableColumnStateSet('users_count', 2, $this->editor)
         ->assertTableColumnStateSet('users_count', 3, $agent)
         ->assertTableColumnStateSet('users_count', 0, $lost)
@@ -97,12 +102,109 @@ it('lists the name as stored, how many permissions and how many holders, on any 
         ->and($table->getColumn('name')->isToggleable())->toBeFalse();
 });
 
-it('has no bulk action and no row to select', function (): void {
+it('has no bulk action and no row to select, and each row action is an icon button with its own label as tooltip, in the table only', function (): void {
     $table = Livewire::test(ListRoles::class)->instance()->getTable();
+    $actions = $table->getFlatRecordActions();
 
     expect($table->getFlatBulkActions())->toBe([])
         ->and($table->isSelectionEnabled())->toBeFalse()
-        ->and(array_keys($table->getFlatRecordActions()))->toBe(['view', 'edit', 'replicate', 'delete']);
+        ->and(array_keys($actions))->toBe(['view', 'edit', 'replicate', 'delete']);
+
+    $rows = [];
+
+    foreach ($actions as $name => $action) {
+        $label = $action->getLabel();
+        $rows[$name] = [$action->isIconButton(), filled($label) && $action->getTooltip() === $label];
+    }
+
+    expect($rows)->toBe(array_fill_keys(['view', 'edit', 'replicate', 'delete'], [true, true]));
+
+    // Duplicate and Delete are the same actions on the View and Edit pages, which keep their buttons.
+    $buttons = [];
+
+    foreach (['view' => ViewRole::class, 'edit' => EditRole::class] as $place => $page) {
+        foreach (Livewire::test($page, ['record' => $this->editor->getKey()])->instance()->getCachedHeaderActions() as $action) {
+            $buttons[$place.':'.$action->getName()] = $action->isIconButton();
+        }
+    }
+
+    expect($buttons)->toBe(['view:edit' => false, 'view:replicate' => false, 'edit:view' => false, 'edit:replicate' => false, 'edit:delete' => false]);
+});
+
+it("shows a role's share of what the editor offers on its guard as figures with a bar, and reads the held sentence aloud", function (): void {
+    $backoffice = app(PermissionTree::class)->offered('backoffice');
+    $clerk = Role::create(['name' => 'clerk', 'guard_name' => 'backoffice']);
+    $clerk->givePermissionTo(Permission::findOrCreate($backoffice[0], 'backoffice'), Permission::findOrCreate($backoffice[1], 'backoffice'));
+    // A row of another guard under a name that guard offers, as an app that changed guards has them: the editor's guard does not offer it.
+    DB::table('role_has_permissions')->insert(['permission_id' => Permission::findOrCreate($backoffice[0], 'backoffice')->getKey(), 'role_id' => $this->editor->getKey()]);
+    // On a guard no panel uses, the editor offers nothing, whatever the role holds there.
+    $lost = Role::create(['name' => 'lost', 'guard_name' => 'ghost']);
+    DB::table('role_has_permissions')->insert(['permission_id' => Permission::findOrCreate($this->web[0], 'ghost')->getKey(), 'role_id' => $lost->getKey()]);
+
+    $page = Livewire::test(ListRoles::class)->assertOk();
+    $column = $page->instance()->getTable()->getColumn('permissions_count');
+
+    expect($column)->toBeInstanceOf(ViewColumn::class)
+        ->and($column->getView())->toBe('fin-protector::tables.columns.share')
+        ->and((string) $column->getLabel())->toBe('Permissions')
+        ->and($column->isSortable())->toBeTrue();
+
+    $page->assertTableColumnStateSet('permissions_count', 1, $this->editor)
+        ->assertTableColumnStateSet('permissions_count', 2, $clerk)
+        ->assertTableColumnStateSet('permissions_count', 0, $lost);
+
+    foreach ([[1, count($this->web)], [2, count($backoffice)], [0, 0]] as [$held, $total]) {
+        $width = $total > 0 ? (int) round(100 * $held / $total) : 0;
+
+        // The figures read left to right in every language, and a screen reader reads the sentence in their place.
+        $page->assertSeeHtml('dir="ltr" aria-hidden="true">'.$held.' / '.$total.'</span>')
+            ->assertSeeHtml('<span class="fi-sr-only">'.e(__('fin-protector::editor.count_held', ['selected' => $held, 'total' => $total])).'</span>')
+            ->assertSeeHtml('aria-hidden="true"><span style="width: '.$width.'%"');
+    }
+});
+
+it('counts the share in one query, so the list costs no query per row', function (): void {
+    Role::create(['name' => 'writer', 'guard_name' => 'web'])->givePermissionTo(Permission::findOrCreate($this->web[1], 'web'));
+
+    $queries = function (): int {
+        DB::flushQueryLog();
+        Livewire::test(ListRoles::class)->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+
+    DB::enableQueryLog();
+    // Each count is taken on a second render: the first reads what later renders keep.
+    $queries();
+    $two = $queries();
+
+    foreach (range(2, 5) as $held) {
+        Role::create(['name' => 'role '.$held, 'guard_name' => 'web'])->givePermissionTo(array_map(fn (string $key): Permission => Permission::findOrCreate($key, 'web'), array_slice($this->web, 0, $held)));
+    }
+
+    $queries();
+    $six = $queries();
+    DB::disableQueryLog();
+
+    expect(Role::query()->count())->toBe(6)
+        ->and($six)->toBe($two);
+
+    $page = Livewire::test(ListRoles::class);
+
+    foreach (range(1, 5) as $held) {
+        $page->assertSeeHtml('dir="ltr" aria-hidden="true">'.$held.' / '.count($this->web).'</span>');
+    }
+});
+
+it('shows how many hold a role as a gray badge with the user icon', function (): void {
+    $column = Livewire::test(ListRoles::class)->instance()->getTable()->getColumn('users_count');
+
+    expect($column)->toBeInstanceOf(TextColumn::class)
+        ->and($column->isBadge())->toBeTrue()
+        ->and($column->getColor(2))->toBe('gray')
+        ->and($column->getIcon(2))->toBe(Heroicon::User)
+        ->and((string) $column->getLabel())->toBe('Users')
+        ->and($column->isSortable())->toBeTrue();
 });
 
 it('shows no guard column while every role is on one guard', function (): void {

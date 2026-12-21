@@ -28,9 +28,7 @@ return [
         'case' => '不可勾选：键名与“:detail”仅有大小写不同。',
     ],
     'count' => ':total 项中已选 :selected 项',
-    'count_shown' => ':total 项中已选 :selected 项，显示 :shown 项',
     'count_held' => ':total 项中已授予 :selected 项',
-    'count_held_shown' => ':total 项中已授予 :selected 项，显示 :shown 项',
     'marks' => [
         'none' => [
             'label' => '无策略',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => '共享',
         'all' => '已与 :panels 共享',
         'some' => '{1} :abilities 已与 :panels 共享|[2,*] :abilities 已与 :panels 共享',
         'same' => '与 :names 相同的权限',

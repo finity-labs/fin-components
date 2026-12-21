@@ -28,9 +28,7 @@ return [
         'case' => 'Nuk mund të zgjidhet: çelësi ndryshon nga „:detail“ vetëm te shkronjat e mëdha dhe të vogla.',
     ],
     'count' => ':selected nga :total të zgjedhura',
-    'count_shown' => ':selected nga :total të zgjedhura, :shown të shfaqura',
     'count_held' => ':selected nga :total të caktuara',
-    'count_held_shown' => ':selected nga :total të caktuara, :shown të shfaqura',
     'marks' => [
         'none' => [
             'label' => 'Pa politikë',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Ndarë',
         'all' => 'Ndarë me: :panels',
         'some' => '{1} Ndarë me: :panels (:abilities)|[2,*] Ndarë me: :panels (:abilities)',
         'same' => 'E njëjta leje si :names',

@@ -13,8 +13,9 @@ use UnitEnum;
 
 /**
  * The group an entry sits in when nobody replaced this class: the declared
- * group as written, else where Filament's own navigation puts the class,
- * with the package's name appended for a class the app does not own.
+ * group as written, else where Filament's own navigation puts the class. A
+ * class from a package sits in its navigation group like the app's own,
+ * and the editor names its package once over its rows.
  */
 final class GroupResolver implements ResolvesGroups
 {
@@ -24,15 +25,9 @@ final class GroupResolver implements ResolvesGroups
             return Text::translate($entity->group);
         }
 
-        $group = $entity->type === EntityType::Widget
+        return $entity->type === EntityType::Widget
             ? Text::translate('filament-panels::pages/dashboard.title')
             : $this->navigationGroup($entity->class);
-
-        if ($entity->package === null) {
-            return $group;
-        }
-
-        return $group === null ? $entity->package : $group.' ('.$entity->package.')';
     }
 
     /**

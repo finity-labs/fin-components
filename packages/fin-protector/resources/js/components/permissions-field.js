@@ -2,7 +2,8 @@
 // label, class name and sentence arrives with the page. Alpine draws the
 // headings and the group headers. The rows are cloned from templates in the
 // page and filled here, because a directive on every box costs about ten
-// times as much script time.
+// times as much script time. The templates are the layout's: where a box
+// goes is read from what they hold.
 export default function finProtectorPermissionsField({
     state,
     tree,
@@ -24,13 +25,14 @@ export default function finProtectorPermissionsField({
     const isOffered = (box) => box.length === 2
 
     // The texts a search looks through, folded once. A row's own text is its
-    // label, description and class name. A box's is its label and its key.
+    // label, description, class name and package: no heading names the
+    // package. A box's is its label and its key.
     const texts = tree.sections.map((section) => ({
         text: fold(section.label),
         groups: section.groups.map((group) => ({
             text: fold(group.label),
             rows: group.rows.map((row) => ({
-                text: fold(`${row.label}\n${row.description ?? ''}\n${row.class ?? ''}`),
+                text: fold(`${row.label}\n${row.description ?? ''}\n${row.class ?? ''}\n${row.package ?? ''}`),
                 boxes: row.boxes.map((box) =>
                     fold(`${tree.labels[box[1]]}\n${isOffered(box) ? tree.keys[box[0]] : (box[0] ?? '')}`),
                 ),
@@ -180,11 +182,9 @@ export default function finProtectorPermissionsField({
                 : scope.keys.filter(isTicked).length
         },
 
-        // What a closed filter reads: the names of what it has ticked, in the order it lists them. Null when nothing is ticked.
-        chosen(options, values) {
-            const names = options.filter(([value]) => values.includes(value)).map(([, name]) => name)
-
-            return names.length ? names.join(', ') : null
+        // How many a filter has ticked. Its button reads the number in a badge, and Filament's word for all while it is 0.
+        ticked(values) {
+            return values.length
         },
 
         isSearching() {
@@ -195,8 +195,9 @@ export default function finProtectorPermissionsField({
             return this.searches >= 0 && scope.has()
         },
 
-        anyShown() {
-            return this.searches >= 0 && (found === null || found.size > 0)
+        // While a search or a filter is on, whether the open tab shows nothing. The status line then says so, on a tab the search left empty and on one a click opened.
+        isOpenTabEmpty() {
+            return this.isSearching() && !(this.scopes.sections[this.tab]?.has() ?? false)
         },
 
         search(text) {
@@ -276,22 +277,32 @@ export default function finProtectorPermissionsField({
             }
         },
 
+        // The figures a count reads, the same in every language. A search or a filter does not change them: who searches knows not everything is shown.
         count(scope) {
-            const shown = this.searches >= 0 && found !== null ? scope.shown().length : null
-            const ticked = this.ticks >= 0 ? scope.keys.filter(isTicked).length : 0
-            const line = this.$refs.counts.content.querySelector(
-                shown === null ? '[data-count=plain]' : '[data-count=shown]',
-            ).textContent
-
-            return line.replace(':selected', ticked).replace(':total', scope.keys.length).replace(':shown', shown ?? '')
+            return this.counted('figures', scope)
         },
 
-        // The widest a count can read, plain or with what is shown: every number at the role's total. It stands invisible in each count's cell, so a count keeps one width while a tick, a search or a filter changes it, and the same width on every tab.
-        widest(form) {
-            const total = String(scopes.all.keys.length)
-            const line = this.$refs.counts.content.querySelector(`[data-count=${form}]`).textContent
+        // The sentence a screen reader reads in place of the figures.
+        sentence(scope) {
+            return this.counted('sentence', scope)
+        },
 
-            return line.replace(':selected', total).replace(':total', total).replace(':shown', total)
+        // A count's line from the page, with its numbers in it: how many of the scope's keys are ticked, and how many it has.
+        counted(form, scope) {
+            const ticked = this.ticks >= 0 ? scope.keys.filter(isTicked).length : 0
+
+            return this.$refs.counts.content.querySelector(`[data-count=${form}]`).textContent
+                .replace(':selected', ticked)
+                .replace(':total', scope.keys.length)
+        },
+
+        // The widest figures a count can read: every number at the role's total. They stand invisible in each count's cell, so a count keeps one width while a tick changes it, and the same width on every tab.
+        widest() {
+            const total = String(scopes.all.keys.length)
+
+            return this.$refs.counts.content.querySelector('[data-count=figures]').textContent
+                .replace(':selected', total)
+                .replace(':total', total)
         },
 
         // A link is offered where it has a box to act on. Where no box of its scope can be ticked, or a search shows none of them, it is not there.
@@ -330,25 +341,38 @@ export default function finProtectorPermissionsField({
         },
 
         // Called from x-effect on a group's container, so it runs again when the group opens or closes, and when the search changes.
+        // Where a row and its boxes go is read from the templates the page holds, never from a name: a row with cells puts the box of each of Filament's abilities in the group's column for it,
+        // a row with room for places gets the group's places and puts it in its place, a page or a widget of one box is drawn as that box in front of its name where the page has a template for it,
+        // and any other box goes into its row's boxes.
         draw(container, group, isOpen) {
             const version = String(this.searches)
+            const isDrawn = isOpen && (found === null || found.has(group.id))
 
-            if (!isOpen || (found !== null && !found.has(group.id))) {
+            if (isDrawn && container.dataset.drawn === version) {
+                return
+            }
+
+            // Alpine does not look under x-ignore, where the rows stand, so it does not stop their tooltips either. They are stopped here before their rows go, so none stays open when a group closes or a search draws it again.
+            container.querySelectorAll('[data-fin-protector-tip]').forEach((host) => window.Alpine.destroyTree(host))
+
+            if (!isDrawn) {
                 container.replaceChildren()
                 delete container.dataset.drawn
 
                 return
             }
 
-            if (container.dataset.drawn === version) {
-                return
-            }
-
             container.dataset.drawn = version
 
             const templates = this.$refs
-            const rows = templates.rows.content.firstElementChild.cloneNode(false)
             const clone = (name) => templates[name].content.firstElementChild.cloneNode(true)
+            const rows = clone('rows')
+            // Where the page has them: the table of the rows with columns, its row of headings, and the strip of the rows drawn as one box.
+            const table = rows.querySelector('[data-table] table')
+            const heads = rows.querySelector('[data-heads]')
+            const singles = rows.querySelector('[data-singles]')
+            // Rows drawn as one box, in their order: in the strip, where the page has one, else after the group's other rows.
+            const after = document.createDocumentFragment()
             const note = (name, text, id) => {
                 const line = clone(name)
 
@@ -361,31 +385,108 @@ export default function finProtectorPermissionsField({
                 return line
             }
 
+            // A package's heading, before the first of its rows in a place: in a row of its own over every cell where the rows go into a table, else as it stands.
+            const headingOf = (name, isInTable) => {
+                const heading = clone('package-head')
+
+                heading.querySelector('[data-package]').textContent = name
+
+                if (!isInTable) {
+                    return heading
+                }
+
+                const line = clone('package-row')
+
+                line.firstElementChild.firstElementChild.colSpan = 2 + group.columns.length
+                line.firstElementChild.firstElementChild.append(heading)
+
+                return line
+            }
+
+            // The source of the last row drawn in each place a row goes: the package's name, or undefined for the app's own. And the source of the last row drawn at all.
+            const last = new Map()
+            let source
+
+            // The group's places, where the page has a template for them: one per column of the group, in its order, each with an invisible box for each label the group's rows give
+            // that ability, shown by a search or not, so a place is as wide in every row of the group, a line wraps at the same place in every row, and a place lines up down the group.
+            const places = templates.place === undefined ? [] : group.columns.map((place) => {
+                const slot = clone('place')
+
+                slot.dataset.place = place
+                slot.append(
+                    ...[...new Set(group.rows.flatMap((row) => row.boxes.filter((box, boxIndex) => row.places?.[boxIndex] === place).map((box) => box[1])))].map((label) => {
+                        const sizer = clone('sizer')
+
+                        sizer.lastElementChild.textContent = tree.labels[label]
+
+                        return sizer
+                    }),
+                )
+
+                return slot
+            })
+
+            // A heading for each column of the group, before the last cell, in the word the tree heads that ability's column with.
+            if (heads !== null) {
+                heads.lastElementChild.before(
+                    ...group.columns.map((place) => {
+                        const head = clone('head')
+
+                        head.textContent = tree.labels[tree.heads[place]]
+
+                        return head
+                    }),
+                )
+            }
+
             ;(found === null ? group.rows.map((row, place) => [place, null]) : found.get(group.id)).forEach(([rowIndex, shown]) => {
                 const row = group.rows[rowIndex]
                 const isCustom = row.type === 'custom'
-                const element = clone(isCustom ? 'custom' : 'row')
+                // Only a resource row has places: a page or a widget of one box is that box, where the page has a template for it.
+                const isSingle = !isCustom && row.places === undefined && row.boxes.length === 1 && templates.single !== undefined
+                const element = isCustom ? clone('custom') : isSingle ? clone('single') : clone('row')
+                const cells = element.querySelector('[data-cells]')
                 const boxes = element.querySelector('[data-boxes]') ?? element
                 const id = `${container.id}-${rowIndex}`
                 const notes = []
+                // The class of a twin and the policy's detail: in a row of their own under a row with cells, where the page has one, or in the row's own line under its boxes, where it has one; else among the notes.
+                const below = element.querySelector('[data-under]')
+                const under = (cells !== null && templates['detail-row'] !== undefined) || below !== null ? [] : notes
 
                 if (row.description) {
                     notes.push(note('description', row.description, `${id}-description`))
                 }
 
                 if (row.twin) {
-                    notes.push(note('source', row.class, `${id}-class`))
+                    under.push(note('source', row.class, `${id}-class`))
                 }
 
                 if (row.mark) {
                     notes.push(note(`mark-${row.mark}`, null, `${id}-mark`))
                 }
 
-                ;(row.shared ?? []).forEach((line, place) => notes.push(note('shared', line, `${id}-shared-${place}`)))
+                // One icon for all a row shares, with a line each in it, written before its tooltip starts and reads them.
+                if (row.shared?.length) {
+                    const shared = note('shared', null, `${id}-shared`)
+
+                    shared.querySelector('[data-lines]').append(
+                        ...row.shared.map((text) => {
+                            const line = clone('shared-line')
+
+                            line.textContent = text
+
+                            return line
+                        }),
+                    )
+
+                    notes.push(shared)
+                }
 
                 if (row.detail !== undefined) {
-                    ;(tree.details[row.detail] ?? []).forEach((line, place) => notes.push(note('detail', line, `${id}-detail-${place}`)))
+                    ;(tree.details[row.detail] ?? []).forEach((line, place) => under.push(note('detail', line, `${id}-detail-${place}`)))
                 }
+
+                const described = under === notes ? notes : [...notes, ...under]
 
                 if (!isCustom) {
                     const label = element.querySelector('[data-label]')
@@ -398,70 +499,172 @@ export default function finProtectorPermissionsField({
                         label.append(clone(row.type))
                     }
 
+                    if (described.length) {
+                        element.setAttribute('aria-describedby', described.map((line) => line.id).join(' '))
+                    }
+
                     if (notes.length) {
-                        element.setAttribute('aria-describedby', notes.map((line) => line.id).join(' '))
                         element.querySelector('[data-notes]').append(...notes)
                     }
+
+                    // The lines under a row: in its own line under its boxes, or in a row that spans every cell of a row with cells: the name's, one per column and the last.
+                    if (under !== notes && under.length) {
+                        if (below !== null) {
+                            below.append(...under)
+                        } else {
+                            const lines = clone('detail-row')
+
+                            lines.firstElementChild.colSpan = 2 + group.columns.length
+                            lines.firstElementChild.append(...under)
+                            cells.after(lines)
+                        }
+                    }
                 }
+
+                // A line under the boxes that got nothing is left out.
+                if (below !== null && below.childElementCount === 0) {
+                    below.remove()
+                }
+
+                // A resource row gets every place of its group, where its template has room for them, before its boxes go in.
+                const placesOfRow = element.querySelector('[data-places]')
+
+                if (placesOfRow !== null && row.places !== undefined) {
+                    placesOfRow.append(...places.map((slot) => slot.cloneNode(true)))
+                }
+
+                // The cells of Filament's abilities, by their place among the twelve, where the row has cells.
+                const placed = new Map()
 
                 row.boxes.forEach((box, boxIndex) => {
                     if (shown !== null && !shown.includes(boxIndex)) {
                         return
                     }
 
-                    const cell = clone('box')
-                    const input = cell.querySelector('input')
-                    // The view page draws an icon in place of the checkbox, and the box's notes describe the box itself.
-                    const described = input ?? cell.firstElementChild
-                    const isHeld = isOffered(box) ? isTicked(box[0]) : held.has(box[0])
+                    // A row drawn as one box holds its box: it is filled where it stands.
+                    if (isSingle) {
+                        this.fill(element, box, id, boxIndex)
 
-                    cell.querySelector('[data-text]').textContent = tree.labels[box[1]]
-
-                    if (input === null) {
-                        cell.querySelector('[data-held]').hidden = !isHeld
-                        cell.querySelector('[data-not-held]').hidden = isHeld
-                    } else {
-                        input.disabled = this.isDisabled || !isOffered(box)
-                        input.checked = isHeld
-
-                        if (isOffered(box)) {
-                            input.dataset.key = box[0]
-                        }
+                        return
                     }
 
-                    if (!isOffered(box)) {
-                        const reason = clone('reason')
-
-                        reason.id = `${id}-${boxIndex}-reason`
-                        reason.textContent = this.reason(box)
-                        described.setAttribute('aria-describedby', reason.id)
-                        cell.append(reason)
-                    }
+                    // A box goes into a column the group has, or into its place where the row has one for it; any other into the row's boxes.
+                    const place = cells !== null && group.columns.includes(row.places?.[boxIndex]) ? row.places[boxIndex] : -1
+                    const slot = element.querySelector(`[data-place="${row.places?.[boxIndex] ?? -1}"]`)
+                    const cell = place >= 0 ? clone('cell') : clone('box')
+                    const target = this.fill(cell, box, id, boxIndex)
 
                     if (isCustom && notes.length) {
-                        described.setAttribute('aria-describedby', [described.getAttribute('aria-describedby'), ...notes.map((line) => line.id)].filter(Boolean).join(' '))
+                        target.setAttribute('aria-describedby', [target.getAttribute('aria-describedby'), ...notes.map((line) => line.id)].filter(Boolean).join(' '))
                         cell.append(...notes)
                     }
 
-                    boxes.append(cell)
+                    if (place >= 0) {
+                        placed.set(place, cell)
+                    } else if (slot !== null) {
+                        slot.append(cell)
+                    } else {
+                        boxes.append(cell)
+                    }
                 })
 
+                // A row ends at its last box of Filament's abilities: the places after it that hold none of its boxes are left out, so no line of the row stands empty, and its other boxes follow.
+                // An empty place before it stays, so the boxes after it keep their places when the row lacks an ability or a search hides a box. A row with no place has its boxes beside its name.
+                const slots = [...element.querySelectorAll('[data-place]')]
+
+                while (slots.length && slots.at(-1).querySelector(':scope > :not([data-sizer])') === null) {
+                    slots.pop().remove()
+                }
+
+                // A cell for each column of the group, before the last cell: the row's box of that ability, or an empty cell where it has none or a search hides it, so the columns stay as the group has them.
+                if (cells !== null) {
+                    cells.lastElementChild.before(...group.columns.map((place) => placed.get(place) ?? clone('gap')))
+                }
+
                 // A row with one box to tick needs no checkbox of its own, and keeps the empty place.
-                if (!isCustom && !this.isDisabled && boxes.querySelectorAll('input[data-key]').length > 1) {
-                    const check = clone('bulk')
-                    const name = check.querySelector('[data-select]')
+                const check = element.querySelector('[data-check]')
+
+                if (check !== null && !this.isDisabled && element.querySelectorAll('input[data-key]').length > 1) {
+                    const bulk = clone('bulk')
+                    const name = bulk.querySelector('[data-select]')
 
                     // Named "Select all" and the row's label, so ten checkboxes do not all read alike.
                     name.id = `${id}-bulk`
-                    check.querySelector('input').setAttribute('aria-labelledby', `${name.id} ${id}`)
-                    element.querySelector('[data-check]').append(check)
+                    bulk.querySelector('input').setAttribute('aria-labelledby', `${name.id} ${id}`)
+                    check.append(bulk)
                 }
 
-                rows.append(element)
+                // A row drawn as one box goes into the strip, where the page has one, else after the group's other rows; a row with cells into the table; any other into the group's rows.
+                const into = isCustom || isSingle ? (singles ?? after) : (table ?? rows)
+                // Where the page has no strip, the rows that go after the others stand among the group's rows too.
+                const place = into === after ? rows : into
+
+                // The rows of one source stand together: those that go after the others go in before the next source's rows begin.
+                if (row.package !== source) {
+                    rows.append(after)
+                    source = row.package
+                }
+
+                // A package is named once over its rows: beside the group's heading where the group names it, else in a heading before the first of them in each place.
+                // Into the place, not where the row goes: a row that waits to go after the others has its heading among the group's rows at once, over the source's other rows too.
+                if (group.package === undefined && row.package !== undefined && last.get(place) !== row.package) {
+                    place.append(headingOf(row.package, place === table))
+                }
+
+                last.set(place, row.package)
+                into.append(element)
             })
+
+            rows.append(after)
+
+            // A table no row went into, and a strip nothing went into, are left out.
+            if (table !== null && table.tBodies.length === 0) {
+                rows.querySelector('[data-table]').remove()
+            }
+
+            if (singles !== null && singles.childElementCount === 0) {
+                singles.remove()
+            }
+
+            // The rows are not in the page yet, so x-ignore is not above them: each tooltip in them starts here, with every line and badge already in place.
+            rows.querySelectorAll('[data-fin-protector-tip]').forEach((host) => window.Alpine.initTree(host))
 
             container.replaceChildren(rows)
             this.syncRows(container)
+        },
+
+        // Fills one box, wherever the page has it stand: the checkbox or the view page's icon, its label, its key, whether it is ticked, and for a box nobody can tick its reason, as a line in the box's own place. Returns what the box's notes describe.
+        fill(element, box, rowId, boxIndex) {
+            const input = element.querySelector('input')
+            const text = element.querySelector('[data-text]')
+            // The view page draws an icon in place of the checkbox: the notes describe the icon with its label.
+            const described = input ?? text.parentElement
+            const isHeld = isOffered(box) ? isTicked(box[0]) : held.has(box[0])
+
+            text.textContent = tree.labels[box[1]]
+
+            if (input === null) {
+                element.querySelector('[data-held]').hidden = !isHeld
+                element.querySelector('[data-not-held]').hidden = isHeld
+            } else {
+                input.disabled = this.isDisabled || !isOffered(box)
+                input.checked = isHeld
+
+                if (isOffered(box)) {
+                    input.dataset.key = box[0]
+                }
+            }
+
+            if (!isOffered(box)) {
+                const reason = this.$refs.reason.content.firstElementChild.cloneNode(true)
+
+                reason.id = `${rowId}-${boxIndex}-reason`
+                reason.textContent = this.reason(box)
+                described.setAttribute('aria-describedby', reason.id)
+                element.append(reason)
+            }
+
+            return described
         },
 
         // One listener on the root for every box, and for every row's checkbox.

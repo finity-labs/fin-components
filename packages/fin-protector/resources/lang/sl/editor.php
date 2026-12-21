@@ -28,9 +28,7 @@ return [
         'case' => 'Ni mogoče označiti: ključ se od „:detail“ razlikuje samo po velikih in malih črkah.',
     ],
     'count' => 'Označeno: :selected od :total',
-    'count_shown' => 'Označeno: :selected od :total, prikazano: :shown',
     'count_held' => 'Dodeljeno: :selected od :total',
-    'count_held_shown' => 'Dodeljeno: :selected od :total, prikazano: :shown',
     'marks' => [
         'none' => [
             'label' => 'Brez razreda policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Deljeno',
         'all' => 'Deljeno: :panels',
         'some' => '{1} Deljeno: :panels (:abilities)|[2,*] Deljeno: :panels (:abilities)',
         'same' => 'Isto dovoljenje kot :names',

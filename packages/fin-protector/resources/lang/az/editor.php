@@ -28,9 +28,7 @@ return [
         'case' => 'Seçilə bilməz: açar ":detail" açarından yalnız böyük və kiçik hərflərlə fərqlənir.',
     ],
     'count' => ':total arasından :selected seçilib',
-    'count_shown' => ':total arasından :selected seçilib, :shown göstərilir',
     'count_held' => ':total arasından :selected verilib',
-    'count_held_shown' => ':total arasından :selected verilib, :shown göstərilir',
     'marks' => [
         'none' => [
             'label' => 'Siyasət yoxdur',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Paylaşılan',
         'all' => ':panels ilə paylaşılır',
         'some' => '{1} :abilities, :panels ilə paylaşılır|[2,*] :abilities, :panels ilə paylaşılır',
         'same' => ':names ilə eyni icazə',

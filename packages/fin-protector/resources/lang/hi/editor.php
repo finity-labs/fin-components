@@ -28,9 +28,7 @@ return [
         'case' => 'चयन योग्य नहीं: कुंजी ":detail" से केवल बड़े और छोटे अक्षरों में अलग है।',
     ],
     'count' => ':total में से :selected चयनित',
-    'count_shown' => ':total में से :selected चयनित, :shown प्रदर्शित',
     'count_held' => ':total में से :selected प्रदत्त',
-    'count_held_shown' => ':total में से :selected प्रदत्त, :shown प्रदर्शित',
     'marks' => [
         'none' => [
             'label' => 'कोई पॉलिसी नहीं',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'साझा',
         'all' => ':panels के साथ साझा',
         'some' => '{1} :abilities, :panels के साथ साझा है|[2,*] :abilities, :panels के साथ साझा हैं',
         'same' => 'यही अनुमति :names में भी है',

@@ -28,9 +28,7 @@ return [
         'case' => 'Not selectable: the key differs from ":detail" only in upper and lower case.',
     ],
     'count' => ':selected of :total selected',
-    'count_shown' => ':selected of :total selected, :shown shown',
     'count_held' => ':selected of :total held',
-    'count_held_shown' => ':selected of :total held, :shown shown',
     'marks' => [
         'none' => [
             'label' => 'No policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Shared',
         'all' => 'Shared with the :panels',
         'some' => '{1} :abilities is shared with the :panels|[2,*] :abilities are shared with the :panels',
         'same' => 'The same permission as :names',

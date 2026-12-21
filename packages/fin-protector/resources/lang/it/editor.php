@@ -28,9 +28,7 @@ return [
         'case' => 'Non selezionabile: la chiave differisce da «:detail» solo per maiuscole e minuscole.',
     ],
     'count' => 'Selezionati: :selected su :total',
-    'count_shown' => 'Selezionati: :selected su :total, visibili: :shown',
     'count_held' => 'Assegnati: :selected su :total',
-    'count_held_shown' => 'Assegnati: :selected su :total, visibili: :shown',
     'marks' => [
         'none' => [
             'label' => 'Nessuna policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Condiviso',
         'all' => 'Condiviso con: :panels',
         'some' => '{1} :abilities è condiviso con: :panels|[2,*] :abilities sono condivisi con: :panels',
         'same' => 'Lo stesso permesso di :names',

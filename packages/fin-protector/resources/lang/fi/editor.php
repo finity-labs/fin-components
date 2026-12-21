@@ -28,9 +28,7 @@ return [
         'case' => 'Ei valittavissa: avain eroaa avaimesta ”:detail” vain isojen ja pienten kirjainten osalta.',
     ],
     'count' => 'Valittu :selected / :total',
-    'count_shown' => 'Valittu :selected / :total, näkyvissä :shown',
     'count_held' => 'Myönnetty :selected / :total',
-    'count_held_shown' => 'Myönnetty :selected / :total, näkyvissä :shown',
     'marks' => [
         'none' => [
             'label' => 'Ei policya',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Jaettu',
         'all' => 'Jaettu: :panels',
         'some' => '{1} Jaettu (:panels): :abilities|[2,*] Jaettu (:panels): :abilities',
         'same' => 'Sama käyttöoikeus kuin :names',

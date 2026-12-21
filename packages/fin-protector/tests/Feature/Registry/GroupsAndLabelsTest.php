@@ -70,22 +70,22 @@ it('puts a widget that two resources show in the group of the first one', functi
         ->and($stats->group)->toBe('Blog');
 });
 
-it('puts a package\'s widget that only its resource shows in that resource\'s group, and on the panel\'s list under Dashboard with the package\'s name', function (): void {
+it('puts a package\'s widget that only its resource shows in that resource\'s group, and on the panel\'s list under Dashboard, as the app\'s own', function (): void {
     Filament::getPanel('staff')->resources([EntryResource::class]);
 
-    expect(finProtectorEntry(EntryCount::class, 'staff')->group)->toBe('Help (audit)');
+    expect(finProtectorEntry(EntryCount::class, 'staff')->group)->toBe('Help');
 
     Filament::getPanel('staff')->widgets([EntryCount::class]);
     FinProtector::forget();
 
-    expect(finProtectorEntry(EntryCount::class, 'staff')->group)->toBe('Dashboard (audit)');
+    expect(finProtectorEntry(EntryCount::class, 'staff')->group)->toBe('Dashboard');
 });
 
-it('labels a custom permission by its label, or by its key as words', function (): void {
+it('labels a custom permission by its label, or by its key as words in sentence case', function (): void {
     config()->set('fin-protector.custom', ['impersonate-users' => [], 'reports.export.all' => ['group' => 'Reporting', 'description' => 'Everything']]);
 
-    expect(FinProtector::find('impersonate-users')->label)->toBe('Impersonate Users')
-        ->and(FinProtector::find('reports.export.all')->label)->toBe('Reports Export All')
+    expect(FinProtector::find('impersonate-users')->label)->toBe('Impersonate users')
+        ->and(FinProtector::find('reports.export.all')->label)->toBe('Reports export all')
         ->and(FinProtector::find('reports.export.all')->group)->toBe('Reporting')
         ->and(FinProtector::find('reports.export.all')->description)->toBe('Everything')
         ->and(FinProtector::find('acme.purge')->label)->toBe('Purge the media library')
@@ -143,7 +143,7 @@ it('records a class that throws when asked where it sits or what it is called, a
     $entry = finProtectorEntry(BrokenTexts::class, 'staff');
 
     expect($entry->group)->toBeNull()
-        ->and($entry->label)->toBe('Broken Texts')
+        ->and($entry->label)->toBe('Broken texts')
         ->and($entry->description)->toBe('validation')
         ->and($entry->keys)->toBe(['view' => 'fixtures.keys.broken-texts.view'])
         ->and(finProtectorRegistryFindings(BrokenTexts::class))->toBe([

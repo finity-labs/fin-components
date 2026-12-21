@@ -28,9 +28,7 @@ return [
         'case' => 'Nem jelölhető ki: a kulcs csak a kis- és nagybetűkben tér el ettől: „:detail”.',
     ],
     'count' => ':total közül :selected kijelölve',
-    'count_shown' => ':total közül :selected kijelölve, :shown látható',
     'count_held' => ':total közül :selected hozzárendelve',
-    'count_held_shown' => ':total közül :selected hozzárendelve, :shown látható',
     'marks' => [
         'none' => [
             'label' => 'Nincs policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Megosztott',
         'all' => 'Megosztva: :panels',
         'some' => '{1} :abilities megosztva: :panels|[2,*] :abilities megosztva: :panels',
         'same' => 'Ugyanaz a jogosultság, mint :names',

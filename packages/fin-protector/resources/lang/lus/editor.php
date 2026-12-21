@@ -28,9 +28,7 @@ return [
         'case' => 'Thlan theih a ni lo: key hi ":detail" nen hawrawp lian leh hawrawp te-ah chauh a inang lo.',
     ],
     'count' => ':total zinga :selected thlan',
-    'count_shown' => ':total zinga :selected thlan, :shown lang',
     'count_held' => ':total zinga :selected neih',
-    'count_held_shown' => ':total zinga :selected neih, :shown lang',
     'marks' => [
         'none' => [
             'label' => 'Policy a awm lo',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Hman tlan',
         'all' => ':panels nen hman tlan a ni',
         'some' => '{1} :abilities hi :panels nen hman tlan a ni|[2,*] :abilities hi :panels nen hman tlan a ni',
         'same' => 'Phalna hi :names nen a inang',

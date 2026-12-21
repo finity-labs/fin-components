@@ -28,9 +28,7 @@ return [
         'case' => 'নির্বাচন করা যাবে না: কী-টি ":detail" থেকে শুধু বড় ও ছোট হাতের অক্ষরে আলাদা।',
     ],
     'count' => ':total-এর মধ্যে :selectedটি নির্বাচিত',
-    'count_shown' => ':total-এর মধ্যে :selectedটি নির্বাচিত, :shownটি দেখানো হচ্ছে',
     'count_held' => ':total-এর মধ্যে :selectedটি প্রদত্ত',
-    'count_held_shown' => ':total-এর মধ্যে :selectedটি প্রদত্ত, :shownটি দেখানো হচ্ছে',
     'marks' => [
         'none' => [
             'label' => 'নীতি নেই',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'ভাগ করা',
         'all' => ':panelsের সাথে ভাগ করা',
         'some' => '{1} :abilities, :panelsের সাথে ভাগ করা|[2,*] :abilities, :panelsের সাথে ভাগ করা',
         'same' => 'এই একই অনুমতি :names-এও আছে',

@@ -28,9 +28,7 @@ return [
         'case' => 'ရွေး၍မရပါ: ကီးသည် ":detail" နှင့် စာလုံးအကြီးအသေးသာ ကွာခြားသည်။',
     ],
     'count' => ':total ခုအနက် :selected ခု ရွေးထားသည်',
-    'count_shown' => ':total ခုအနက် :selected ခု ရွေးထားသည်၊ :shown ခု ပြသထားသည်',
     'count_held' => ':total ခုအနက် :selected ခု ပေးထားသည်',
-    'count_held_shown' => ':total ခုအနက် :selected ခု ပေးထားသည်၊ :shown ခု ပြသထားသည်',
     'marks' => [
         'none' => [
             'label' => 'မူဝါဒ မရှိပါ',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'မျှဝေထားသည်',
         'all' => ':panels နှင့် မျှဝေထားသည်',
         'some' => '{1} :panels နှင့် မျှဝေထားသည်: :abilities|[2,*] :panels နှင့် မျှဝေထားသည်: :abilities',
         'same' => ':names နှင့် တူညီသော ခွင့်ပြုချက်',

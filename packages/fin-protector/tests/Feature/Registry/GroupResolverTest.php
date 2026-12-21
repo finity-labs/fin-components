@@ -69,13 +69,13 @@ it('puts a widget under Filament\'s word for the dashboard, unless a group is de
     expect(finProtectorGroupOf(PostStats::class, 'admin'))->toBe('Numbers');
 });
 
-it('appends the package\'s name to the group of a class the app does not own', function (): void {
+it('puts a class the app does not own in its navigation group as the app\'s own, with no package\'s name in it', function (): void {
     Filament::getPanel('staff')->resources([EntryResource::class, UserResource::class])->pages([Timeline::class])->widgets([EntryCount::class]);
     config()->set('fin-protector.overrides', [Timeline::class => [], UserResource::class => ['group' => 'People']]);
 
-    expect(finProtectorGroupOf(EntryResource::class, 'staff'))->toBe('Help (audit)')
-        ->and(finProtectorGroupOf(Timeline::class, 'staff'))->toBe('audit')
-        ->and(finProtectorGroupOf(EntryCount::class, 'staff'))->toBe('Dashboard (audit)')
+    expect(finProtectorGroupOf(EntryResource::class, 'staff'))->toBe('Help')
+        ->and(finProtectorGroupOf(Timeline::class, 'staff'))->toBeNull()
+        ->and(finProtectorGroupOf(EntryCount::class, 'staff'))->toBe('Dashboard')
         ->and(finProtectorGroupOf(UserResource::class, 'staff'))->toBe('People')
         ->and(finProtectorGroupOf(MediaResource::class, 'admin'))->toBeNull();
 });

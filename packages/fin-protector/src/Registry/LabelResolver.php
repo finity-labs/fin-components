@@ -61,6 +61,17 @@ final class LabelResolver implements ResolvesLabels
             return Text::translate($entity->abilityLabels[$ability]);
         }
 
+        return $this->standardAbilityLabel($ability);
+    }
+
+    /**
+     * The word for an ability that no entry labels itself, which heads the
+     * ability's column in the editor: the config's map, else Filament's
+     * line in the reader's language, else the English word. An ability
+     * Filament does not have reads as its name in words.
+     */
+    public function standardAbilityLabel(string $ability): string
+    {
         // Only an entry under a string key is read. PHP keeps a key made only of digits as a number, and problems() reports that entry.
         $labels = config('fin-protector.ability_labels');
         $configured = is_array($labels) ? (array_filter($labels, is_string(...), ARRAY_FILTER_USE_KEY)[$ability] ?? null) : null;

@@ -11,6 +11,7 @@ use Filament\Contracts\Plugin;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Filament\Support\Concerns\EvaluatesClosures;
+use FinityLabs\FinProtector\Enums\TreeLayout;
 use FinityLabs\FinProtector\Policies\RolePolicy;
 use FinityLabs\FinProtector\Resources\Roles\RoleResource;
 use Illuminate\Contracts\Support\Htmlable;
@@ -47,6 +48,10 @@ class FinProtectorPlugin implements Plugin
 
     /** @var class-string|null */
     protected ?string $roleResource = null;
+
+    protected TreeLayout|string|Closure|null $editorLayout = null;
+
+    protected bool|Closure|null $compactEditor = null;
 
     /**
      * The plugin that is putting its resource on a panel right now. Filament
@@ -305,5 +310,54 @@ class FinProtectorPlugin implements Plugin
     public function getSlug(): ?string
     {
         return $this->slug;
+    }
+
+    /**
+     * How the role editor draws its tree on this panel: a layout, or its
+     * value as a string. Left unset, or set to a value nobody knows, the
+     * config's editor.layout decides.
+     */
+    public function editorLayout(TreeLayout|string|Closure|null $layout): static
+    {
+        $this->editorLayout = $layout;
+
+        return $this;
+    }
+
+    /**
+     * The layout set on this panel, or null where none is set or the value
+     * names no layout.
+     */
+    public function getEditorLayout(): ?TreeLayout
+    {
+        $layout = $this->evaluate($this->editorLayout);
+
+        if ($layout instanceof TreeLayout) {
+            return $layout;
+        }
+
+        return is_string($layout) ? TreeLayout::tryFrom($layout) : null;
+    }
+
+    /**
+     * Whether the role editor uses the tighter spacing on this panel. It
+     * changes the spacing only. Left unset, the config's editor.compact
+     * decides.
+     */
+    public function compactEditor(bool|Closure $condition = true): static
+    {
+        $this->compactEditor = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Whether this panel's editor is compact, or null where nothing is set.
+     */
+    public function isCompactEditor(): ?bool
+    {
+        $compact = $this->evaluate($this->compactEditor);
+
+        return $compact === null ? null : (bool) $compact;
     }
 }

@@ -28,9 +28,7 @@ return [
         'case' => 'Nedá sa označiť: kľúč sa od „:detail“ líši iba veľkosťou písmen.',
     ],
     'count' => 'Označené :selected z :total',
-    'count_shown' => 'Označené :selected z :total, zobrazené :shown',
     'count_held' => 'Pridelené :selected z :total',
-    'count_held_shown' => 'Pridelené :selected z :total, zobrazené :shown',
     'marks' => [
         'none' => [
             'label' => 'Bez policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Zdieľané',
         'all' => 'Zdieľané: :panels',
         'some' => '{1} Zdieľané: :panels (:abilities)|[2,*] Zdieľané: :panels (:abilities)',
         'same' => 'Rovnaké oprávnenie ako :names',

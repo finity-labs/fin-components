@@ -63,18 +63,18 @@ it('returns every entry of the test panels through the facade: sub-folders, page
         'resource | admin | ThingResource | - | - | Things | none | thing.viewAny thing.view thing.create thing.update thing.delete thing.deleteAny',
         'page | admin | GeneralSettings | - | Settings | General Settings | - | general-settings.view general-settings.save',
         'page | admin | Reports | - | Reporting | Reports | - | reports.view',
-        'widget | admin | RevenueChart | - | Dashboard | Revenue Chart | - | revenue-chart.view',
+        'widget | admin | RevenueChart | - | Dashboard | Revenue chart | - | revenue-chart.view',
         'widget | admin | PostStats | - | Blog | Post statistics | - | post-stats.view',
         'resource | staff | PostResource | - | Blog | Posts | custom | post.viewAny post.view post.create post.update post.delete post.restore post.restoreAny post.forceDelete post.forceDeleteAny post.publish',
         'resource | staff | PostReviewResource | - | - | Posts | custom | post.viewAny post.view post.approve',
         'resource | staff | OrderItemResource | - | Shop | Order Items | none | shop.order-item.viewAny shop.order-item.view shop.order-item.create shop.order-item.update shop.order-item.delete shop.order-item.deleteAny',
-        'resource | staff | EntryResource | audit | Help (audit) | Entries | custom | audit.entry.viewAny audit.entry.view audit.entry.create audit.entry.update audit.entry.delete audit.entry.deleteAny',
-        'resource | staff | UserResource | audit | audit | Users | none | fixtures.user.viewAny fixtures.user.view fixtures.user.create fixtures.user.update fixtures.user.delete fixtures.user.deleteAny',
+        'resource | staff | EntryResource | audit | Help | Entries | custom | audit.entry.viewAny audit.entry.view audit.entry.create audit.entry.update audit.entry.delete audit.entry.deleteAny',
+        'resource | staff | UserResource | audit | - | Users | none | fixtures.user.viewAny fixtures.user.view fixtures.user.create fixtures.user.update fixtures.user.delete fixtures.user.deleteAny',
         'resource | staff | OrderResource | - | - | Orders | policy | order.viewAny order.view order.create order.update order.delete order.deleteAny',
         'page | staff | SalesReport | - | - | Sales Report | - | reports.sales-report.view',
-        'page | staff | Timeline | audit | audit | Timeline | - | audit.timeline.view',
+        'page | staff | Timeline | audit | - | Timeline | - | audit.timeline.view',
         'widget | staff | PostStats | - | Blog | Post statistics | - | post-stats.view',
-        'widget | staff | EntryCount | audit | Help (audit) | Entries | - | audit.entry-count.view',
+        'widget | staff | EntryCount | audit | Help | Entries | - | audit.entry-count.view',
     ]);
 });
 
@@ -110,12 +110,12 @@ it('returns the same table with the host\'s settings applied on top', function (
         'resource | staff | PostResource | - | Blog | Posts | custom | viewAny:post view:post create:post update:post delete:post restore:post restoreAny:post forceDelete:post forceDeleteAny:post publish:post',
         'resource | staff | PostReviewResource | - | - | Posts | custom | viewAny:post view:post approve:post',
         'resource | staff | OrderItemResource | - | Shop | Order Items | none | viewAny:shop.order_item view:shop.order_item create:shop.order_item update:shop.order_item delete:shop.order_item refund:shop.order_item',
-        'resource | staff | EntryResource | audit | Help (audit) | Entries | custom | viewAny:audit-entry view:audit-entry create:audit-entry update:audit-entry delete:audit-entry deleteAny:audit-entry',
+        'resource | staff | EntryResource | audit | Help | Entries | custom | viewAny:audit-entry view:audit-entry create:audit-entry update:audit-entry delete:audit-entry deleteAny:audit-entry',
         'resource | staff | OrderResource | - | - | Orders | custom | viewAny:order view:order create:order update:order delete:order deleteAny:order',
         'page | staff | SalesReport | - | - | Sales Report | - | view:reports.sales_report',
         'page | staff | Timeline | audit | Reporting | Audit timeline | - | view-audit-log',
         'widget | staff | PostStats | - | Blog | Post statistics | - | view:post_stats',
-        'widget | staff | EntryCount | audit | Help (audit) | Entries | - | view:audit.entry_count',
+        'widget | staff | EntryCount | audit | Help | Entries | - | view:audit.entry_count',
     ])
         ->and(FinProtector::find('refund:shop.order_item')->label)->toBe('Refund a line')
         ->and(FinProtector::find('acme.export'))->toBeNull()

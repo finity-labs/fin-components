@@ -28,9 +28,7 @@ return [
         'case' => '選択できません：キーは「:detail」と大文字・小文字だけが異なります。',
     ],
     'count' => ':total件中:selected件選択済み',
-    'count_shown' => ':total件中:selected件選択済み、:shown件表示中',
     'count_held' => ':total件中:selected件付与済み',
-    'count_held_shown' => ':total件中:selected件付与済み、:shown件表示中',
     'marks' => [
         'none' => [
             'label' => 'ポリシーなし',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => '共有',
         'all' => ':panelsと共有されています',
         'some' => '{1} :abilitiesは:panelsと共有されています|[2,*] :abilitiesは:panelsと共有されています',
         'same' => ':namesと同じ権限',

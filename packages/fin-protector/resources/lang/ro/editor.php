@@ -28,9 +28,7 @@ return [
         'case' => 'Nu se poate selecta: cheia diferă de „:detail” doar prin litere mari și mici.',
     ],
     'count' => ':selected din :total selectate',
-    'count_shown' => ':selected din :total selectate, afișate: :shown',
     'count_held' => ':selected din :total atribuite',
-    'count_held_shown' => ':selected din :total atribuite, afișate: :shown',
     'marks' => [
         'none' => [
             'label' => 'Fără politică',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Partajat',
         'all' => 'Partajat cu :panels',
         'some' => '{1} Partajat cu :panels: :abilities|[2,*] Partajat cu :panels: :abilities',
         'same' => 'Aceeași permisiune ca :names',

@@ -3,6 +3,8 @@
     $isDisabled = $isDisabled();
     $openUpTo = $getOpenGroupsUpTo();
     $openTab = $getOpenTab();
+    $layout = $getTreeLayout();
+    $compact = $isCompactTree();
 @endphp
 
 <x-dynamic-component :component="$getFieldWrapperView()" :field="$field">
@@ -18,6 +20,8 @@
         'isReadOnly' => false,
         'openUpTo' => $openUpTo,
         'openTab' => $openTab,
-        'key' => $getLivewireKey().'.'.substr(md5(json_encode([$tree, $isDisabled, $openUpTo])), 0, 16),
+        'layout' => $layout,
+        'compact' => $compact,
+        'key' => $getLivewireKey().'.'.substr(md5(json_encode([$tree, $isDisabled, $openUpTo, $layout->value, $compact])), 0, 16),
     ])
 </x-dynamic-component>

@@ -28,9 +28,7 @@ return [
         'case' => 'Nelze vybrat: klíč se od „:detail“ liší jen velikostí písmen.',
     ],
     'count' => 'Vybráno :selected z :total',
-    'count_shown' => 'Vybráno :selected z :total, zobrazeno :shown',
     'count_held' => 'Přiděleno :selected z :total',
-    'count_held_shown' => 'Přiděleno :selected z :total, zobrazeno :shown',
     'marks' => [
         'none' => [
             'label' => 'Bez policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Sdíleno',
         'all' => 'Sdíleno: :panels',
         'some' => '{1} Sdíleno: :panels (:abilities)|[2,*] Sdíleno: :panels (:abilities)',
         'same' => 'Stejné oprávnění jako :names',

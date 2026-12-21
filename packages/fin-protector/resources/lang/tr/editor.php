@@ -28,9 +28,7 @@ return [
         'case' => 'Seçilemez: anahtarın ":detail" anahtarından tek farkı büyük ve küçük harfler.',
     ],
     'count' => ':total içinden :selected seçili',
-    'count_shown' => ':total içinden :selected seçili, :shown gösteriliyor',
     'count_held' => ':total içinden :selected atanmış',
-    'count_held_shown' => ':total içinden :selected atanmış, :shown gösteriliyor',
     'marks' => [
         'none' => [
             'label' => 'Politika yok',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Paylaşılan',
         'all' => ':panels ile paylaşılıyor',
         'some' => '{1} :abilities, :panels ile paylaşılıyor|[2,*] :abilities, :panels ile paylaşılıyor',
         'same' => ':names ile aynı yetki',

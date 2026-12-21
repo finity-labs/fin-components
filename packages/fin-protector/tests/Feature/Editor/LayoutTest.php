@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use Acme\Audit\Resources\Entries\EntryResource;
 use Filament\Facades\Filament;
+use FinityLabs\FinProtector\Enums\TreeLayout;
 use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Forms\Components\PermissionsField;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\Pages\EditRoleForm;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\RoleFormResource;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
+use Illuminate\Support\Facades\View;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 
@@ -88,6 +90,8 @@ it('draws a tab bar, named by the field, only when the tree has more than one se
         'isReadOnly' => false,
         'openUpTo' => 500,
         'openTab' => 0,
+        'layout' => TreeLayout::Matrix,
+        'compact' => false,
         'key' => 'one',
     ])->render();
 
@@ -96,6 +100,32 @@ it('draws a tab bar, named by the field, only when the tree has more than one se
     expect($one)->not->toContain('data-fin-protector-tab')
         ->and($heading[1] ?? '')->toContain('font-semibold')
         ->and($heading[1] ?? '')->not->toContain('fi-sr-only');
+});
+
+it('keeps every tab in its place: none is hidden, one a search or a filter leaves no match is dimmed, and its badge keeps the width of its section\'s count of keys', function (): void {
+    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/partials/permission-tree.blade.php');
+    $script = (string) file_get_contents(dirname(__DIR__, 3).'/resources/js/components/permissions-field.js');
+
+    // What the package hands Filament's tab item, read where it is written: how Filament prints it is Filament's.
+    preg_match('/<x-filament::tabs\.item\b(.*?)>/s', $view, $item);
+    preg_match('/<x-slot name="badge">(.*?)<\/x-slot>/s', $view, $badge);
+    preg_match('/<p[^>]*data-fin-protector-empty[^>]*>(.*?)<\/p>/s', $view, $status);
+    preg_match('/\n        isOpenTabEmpty\(\) \{(.*?)\n        \},/s', $script, $method);
+
+    expect(substr_count($view, '<x-filament::tabs.item'))->toBe(1)
+        ->and($item[1] ?? '')->toContain('alpine-active="tab === sectionIndex"')
+        ->and($item[1] ?? '')->not->toContain('x-show')
+        // Filament's item binds its own class: the dimming is a style of its own.
+        ->and($item[1] ?? '')->not->toContain('x-bind:class')
+        ->and($item[1] ?? '')->toContain('x-bind:style="isShown(scopes.sections[sectionIndex]) ? \'\' : \'opacity: 0.45\'"')
+        // The count it reads and its widest, its section's count of keys, stand in one cell.
+        ->and($badge[1] ?? '')->toMatch('/<span class="inline-grid tabular-nums">\s*<span x-text="badge\(sectionIndex\)" class="col-start-1 row-start-1" data-fin-protector-badge><\/span>\s*<span x-text="scopes\.sections\[sectionIndex\]\.keys\.length" class="invisible col-start-1 row-start-1" aria-hidden="true"><\/span>\s*<\/span>/')
+        // A section stays on its tab: a click on a dimmed tab opens it.
+        ->and($view)->toContain('<section class="grid gap-y-2" x-show="tab === sectionIndex" data-fin-protector-section>')
+        // The status line speaks for the open tab, and not only for the whole tree.
+        ->and($status[1] ?? '')->toContain('<span x-show="isOpenTabEmpty()" x-cloak>')
+        ->and($method[1] ?? '')->toContain('this.isSearching()')
+        ->and($method[1] ?? '')->toContain('this.scopes.sections[this.tab]');
 });
 
 it('offers in the type filter the types the tree has and in the package filter its packages, the app first, each in the package\'s words', function (): void {
@@ -120,18 +150,41 @@ it('offers in the type filter the types the tree has and in the package filter i
         ]);
 });
 
-it('names each filter in the package\'s words and reads Filament\'s own word for all while nothing in it is ticked', function (): void {
-    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+it('names each filter in the package\'s words and reads Filament\'s own word for all while nothing in it is ticked, else a gray badge with how many are, in one width', function (): void {
+    $view = (string) file_get_contents(dirname(__DIR__, 3).'/resources/views/partials/permission-tree.blade.php');
+    $script = (string) file_get_contents(dirname(__DIR__, 3).'/resources/js/components/permissions-field.js');
+    $page = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()]);
+    $html = $page->html();
+    $tree = $page->instance()->form->getFlatFields()['permissions']->getTree();
+
+    // What the package hands Filament, read where it is written: how Filament prints a badge is Filament's.
+    preg_match('/<x-slot name="trigger">(.*?)<\/x-slot>/s', $view, $trigger);
 
     expect(__('filament-tables::table.filters.multi_select.placeholder'))->toBe('All')
         ->and(__('fin-protector::editor.filters.type'))->toBe('Type')
         ->and(__('fin-protector::editor.filters.package'))->toBe('Package')
         ->and(substr_count($html, 'data-fin-protector-filter="types"'))->toBe(1)
         ->and(substr_count($html, 'data-fin-protector-filter="packages"'))->toBe(1)
-        ->and(substr_count($html, ", types) ?? 'All'\">All</span>"))->toBe(1)
-        ->and(substr_count($html, ", packages) ?? 'All'\">All</span>"))->toBe(1)
         ->and($html)->toMatch('/>\s*Type\s*</')
-        ->and($html)->toMatch('/>\s*Package\s*</');
+        ->and($html)->toMatch('/>\s*Package\s*</')
+        // "All", the badge with the count, and the badge at the count of the choices, all three in one cell, the last one never seen.
+        ->and($trigger[1] ?? '')->toMatch('/<span class="fi-select-input-value-label inline-grid" data-fin-protector-filter-value>\s*'
+            .'<span x-bind:class="\{ invisible: ticked\(\{\{ \$filter \}\}\) > 0 \}" class="col-start-1 row-start-1">\{\{ \$all \}\}<\/span>\s*'
+            .'<span x-bind:class="\{ invisible: ticked\(\{\{ \$filter \}\}\) === 0 \}" class="invisible col-start-1 row-start-1">\s*<x-filament::badge size="sm" color="gray"><span x-text="ticked\(\{\{ \$filter \}\}\)" class="tabular-nums"><\/span><\/x-filament::badge>\s*<\/span>\s*'
+            .'<span class="invisible col-start-1 row-start-1" aria-hidden="true" data-fin-protector-filter-sizer>\s*<x-filament::badge size="sm" color="gray"><span class="tabular-nums">\{\{ count\(\$options\) \}\}<\/span><\/x-filament::badge>\s*<\/span>\s*'
+            .'<\/span>/')
+        // Stacked forms keep their place: none is taken out of the layout.
+        ->and($trigger[1] ?? '')->not->toContain('x-show')
+        // On the page, each filter's own: Filament's word for all, and the count of what it offers.
+        ->and(substr_count($html, '<span x-bind:class="{ invisible: ticked(types) > 0 }" class="col-start-1 row-start-1">All</span>'))->toBe(1)
+        ->and(substr_count($html, '<span x-bind:class="{ invisible: ticked(packages) > 0 }" class="col-start-1 row-start-1">All</span>'))->toBe(1)
+        ->and(substr_count($html, 'x-text="ticked(types)"'))->toBe(1)
+        ->and(substr_count($html, 'x-text="ticked(packages)"'))->toBe(1)
+        ->and(preg_match_all('/data-fin-protector-filter-sizer>.*?<span class="tabular-nums">(\d+)<\/span>/s', $html, $sizers))->toBe(2)
+        ->and(array_map(intval(...), $sizers[1]))->toBe([count($tree['types']), count($tree['packages'])])
+        // The ticked names are only in the dropdown.
+        ->and($script)->not->toContain('chosen(')
+        ->and($script)->toMatch('/\n        ticked\(values\) \{\n            return values\.length\n        \},/');
 });
 
 it('binds both filters to the script alone, so a tick in one sends nothing, and keeps them where the field is disabled', function (): void {
@@ -159,11 +212,15 @@ it('keeps the width of every link whose text changes: both texts stand in its on
         ->and(substr_count($html, '<span class="col-start-1 row-start-1" '))->toBe(4);
 });
 
-it('keeps the width of every count: what it reads and its two widest forms stand in one cell, those two invisible and not read, with figures of one width', function (): void {
+it('keeps the width of every count and reads its figures left to right in every language: the figures are not read aloud, a sentence is in their place, and one invisible sizer stands at the widest figures', function (): void {
     $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
 
     preg_match_all(
-        "/<span class=\"([^\"]*)\" data-fin-protector-count-width>\\s*<span x-text=\"count\\(([^\"]*)\\)\" class=\"col-start-1 row-start-1\" data-fin-protector-count=\"(\\w+)\"><\\/span>\\s*<span x-text=\"widest\\('plain'\\)\" class=\"invisible col-start-1 row-start-1\" aria-hidden=\"true\"><\\/span>\\s*<span x-text=\"widest\\('shown'\\)\" class=\"invisible col-start-1 row-start-1\" aria-hidden=\"true\"><\\/span>\\s*<\\/span>/",
+        '/<span class="([^"]*)" data-fin-protector-count-width>\s*'
+        .'<span x-text="count\(([^"]*)\)" class="col-start-1 row-start-1" dir="ltr" aria-hidden="true" data-fin-protector-count="(\w+)"><\/span>\s*'
+        .'<span x-text="widest\(\)" class="invisible col-start-1 row-start-1" dir="ltr" aria-hidden="true"><\/span>\s*'
+        .'<span x-text="sentence\(([^"]*)\)" class="fi-sr-only"><\/span>\s*'
+        .'<\/span>/',
         $html,
         $cells,
         PREG_SET_ORDER,
@@ -171,8 +228,13 @@ it('keeps the width of every count: what it reads and its two widest forms stand
 
     // The role's count, a section's and a group's, each written once: Alpine repeats the last two per tab and per group.
     expect(substr_count($html, 'data-fin-protector-count='))->toBe(3)
+        ->and(substr_count($html, 'data-fin-protector-count-width'))->toBe(3)
         ->and(array_column($cells, 3))->toBe(['all', 'section', 'group'])
         ->and(array_column($cells, 2))->toBe(['scopes.all', 'scopes.sections[sectionIndex]', 'scopes.groups[group.id]'])
+        // The sentence speaks for the same scope as the figures beside it.
+        ->and(array_column($cells, 4))->toBe(array_column($cells, 2))
+        // One sizer to a cell, at one form.
+        ->and(substr_count($html, 'widest('))->toBe(3)
         ->and(array_map(fn (string $classes): array => array_values(array_intersect(explode(' ', $classes), ['inline-grid', 'tabular-nums'])), array_column($cells, 1)))->toBe(array_fill(0, 3, ['inline-grid', 'tabular-nums']));
 });
 
@@ -186,16 +248,309 @@ it('keeps the page\'s scrollbar in its place while the tree is in the page, so a
         ->and(substr_count($view, 'scrollbar-gutter'))->toBe(1);
 });
 
-it('gives a row a checkbox of its own in front of its name, named by Filament\'s "Select all" and the row\'s name', function (): void {
+it('gives a row a checkbox of its own in front of its name, named by Filament\'s "Select all" and the row\'s name, in every layout', function (TreeLayout $layout): void {
+    config(['fin-protector.editor.layout' => $layout->value]);
+
+    $partials = dirname(__DIR__, 3).'/resources/views/partials';
+    $file = $partials.'/layouts/'.$layout->value.'.blade.php';
+    $own = is_file($file) ? (string) file_get_contents($file) : '';
     $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
 
     preg_match('/<template x-ref="bulk">(.*?)<\/template>/s', $html, $bulk);
-    preg_match('/<template x-ref="row">(.*?)<\/template>/s', $html, $row);
+    preg_match_all('/<template x-ref="row">(.*?)<\/template>/s', $html, $rows);
 
-    expect($bulk[1] ?? '')->toContain('data-fin-protector-bulk="row"')
+    $row = $rows[1][0] ?? '';
+
+    // The checkbox is one template every layout shares; the place in front of the name is the layout's row's.
+    expect(substr_count((string) file_get_contents($partials.'/permission-tree.blade.php'), '<template x-ref="bulk">'))->toBe(1)
+        ->and(substr_count($own, '<template x-ref="bulk">'))->toBe(0)
+        ->and(substr_count($own, 'data-check'))->toBe(1)
+        ->and($bulk[1] ?? '')->toContain('data-fin-protector-bulk="row"')
         ->and($bulk[1] ?? '')->toContain('type="checkbox"')
         ->and($bulk[1] ?? '')->toContain('<span class="fi-sr-only" data-select>Select all</span>')
         ->and($bulk[1] ?? '')->not->toContain('Deselect all')
-        ->and($row[1] ?? '')->toContain('data-check')
-        ->and(strpos($row[1] ?? '', 'data-check'))->toBeLessThan((int) strpos($row[1] ?? '', 'data-label'));
+        // One row template, the configured layout's.
+        ->and($rows[1])->toHaveCount(1)
+        ->and($row)->toContain('data-check')
+        ->and(strpos($row, 'data-check'))->toBeLessThan((int) strpos($row, 'data-label'));
+})->with(TreeLayout::cases());
+
+it('keeps each layout\'s row templates in a partial of its own, which the tree\'s partial includes when that layout is set, and no other', function (TreeLayout $layout): void {
+    config(['fin-protector.editor.layout' => $layout->value]);
+
+    $partials = dirname(__DIR__, 3).'/resources/views/partials';
+    $tree = (string) file_get_contents($partials.'/permission-tree.blade.php');
+    $file = $partials.'/layouts/'.$layout->value.'.blade.php';
+    $own = is_file($file) ? (string) file_get_contents($file) : '';
+    $drawn = new ArrayObject;
+
+    View::composer('fin-protector::partials.layouts.*', function (Illuminate\View\View $view) use ($drawn): void {
+        $drawn[] = $view->name();
+    });
+
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+
+    preg_match('/<template x-ref="row">(.*?)<\/template>/s', $html, $row);
+    preg_match('/<template x-ref="box">(.*?)<\/template>/s', $html, $box);
+
+    $row = $row[1] ?? '';
+
+    expect(is_file($file))->toBeTrue($file)
+        // Only the configured layout's partial is drawn.
+        ->and(array_values(array_unique($drawn->getArrayCopy())))->toBe(['fin-protector::partials.layouts.'.$layout->value])
+        ->and($tree)->toContain("@include('fin-protector::partials.layouts.'.\$layout->value, [")
+        // The tree's partial holds the templates every layout shares, and none of a layout's own.
+        ->and($tree)->not->toContain('<template x-ref="rows">')
+        ->and($tree)->not->toContain('<template x-ref="row">')
+        ->and($tree)->not->toContain('<template x-ref="box">')
+        ->and(substr_count($own, '<template x-ref="row">'))->toBe(1)
+        ->and(substr_count($own, '<template x-ref="rows">'))->toBe(1)
+        ->and(substr_count($own, '<template x-ref="box">'))->toBe(1)
+        ->and(substr_count($own, '<template x-ref="custom">'))->toBe(1)
+        // The hooks the script and the browser checks find a row by, in every layout.
+        ->and($row)->toContain('data-fin-protector-row', 'role="group"', 'data-label', 'data-notes', 'data-boxes', 'data-check')
+        ->and(strpos($row, 'data-check'))->toBeLessThan((int) strpos($row, 'data-label'))
+        // A box's checkbox stands in its label, so its label names it.
+        ->and($box[1] ?? '')->toMatch('/<label\b[^>]*>.*?type="checkbox".*?<span[^>]*data-text><\/span>\s*<\/label>/s');
+})->with(TreeLayout::cases());
+
+it('draws each group of the list as one grid that scrolls sideways out of Alpine\'s reach: a fixed column for the names and one for the boxes', function (): void {
+    config(['fin-protector.editor.layout' => 'list']);
+
+    preg_match('/^\s*<div class="([^"]*)" x-ignore><\/div>\s*$/', finProtectorTemplate(Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html(), 'rows'), $grid);
+
+    expect($grid)->not->toBe([])
+        ->and(finProtectorClassWords($grid[1] ?? ''))->toContain('grid', 'grid-cols-[11rem_minmax(0,1fr)]', 'items-start', 'overflow-x-auto');
 });
+
+it('draws a row of the list as a group of its own on its group\'s columns: its checkbox and name in the first, and beside them its boxes on one line that wraps only where the next box does not fit, then a line for the lines under the row', function (): void {
+    config(['fin-protector.editor.layout' => 'list']);
+
+    $edit = finProtectorTemplate(Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html(), 'row');
+    $view = finProtectorTemplate(finProtectorDrawnTree($this->role, TreeLayout::List, false, true), 'row');
+
+    foreach (['edit' => $edit, 'view' => $view] as $page => $row) {
+        preg_match('/^\s*<div role="group" class="([^"]*)" data-fin-protector-row>\s*<div class="[^"]*">(.*?)<\/div>\s*<div class="([^"]*)">\s*<div class="([^"]*)" data-places data-boxes><\/div>\s*<div class="[^"]*" data-under><\/div>\s*<\/div>\s*<\/div>\s*$/s', $row, $parts);
+
+        $name = $parts[2] ?? '';
+
+        expect($parts)->not->toBe([], $page)
+            // A row spans its group's grid and stands on the grid's own columns, so the names stand in one column and every row's boxes have the same width to fill.
+            ->and(finProtectorClassWords($parts[1] ?? ''))->toContain('col-span-full', 'grid', 'grid-cols-subgrid')
+            ->and($name)->toContain('data-label', 'data-notes')
+            ->and(strpos($name, 'data-label'))->toBeLessThan((int) strpos($name, 'data-notes'))
+            ->and(finProtectorClassWords($parts[3] ?? ''))->toContain('grid', 'min-w-0')
+            // One line for the places and the other boxes after them, each as wide as it is, wrapping where the next one does not fit.
+            ->and(finProtectorClassWords($parts[4] ?? ''))->toContain('flex', 'flex-wrap', 'items-start')
+            // No fixed line of places: the script puts in the group's places.
+            ->and($row)->not->toContain('data-line')
+            ->and($row)->not->toContain('data-place=');
+    }
+
+    // The row's checkbox stands before its name on the edit page, and the view page has none.
+    expect(strpos($edit, 'data-check'))->toBeLessThan((int) strpos($edit, 'data-label'))
+        ->and($view)->not->toContain('data-check');
+});
+
+it('keeps in the list a place, in whose one cell a row\'s box stands over an invisible box for each label the group gives that ability, and nothing in that invisible box a screen reader, the keyboard or the script finds', function (): void {
+    config(['fin-protector.editor.layout' => 'list']);
+
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+    $view = finProtectorDrawnTree($this->role, TreeLayout::List, false, true);
+
+    preg_match('/^\s*<div class="([^"]*)" data-place><\/div>\s*$/', finProtectorTemplate($html, 'place'), $place);
+
+    expect($place)->not->toBe([])
+        ->and(finProtectorClassWords($place[1] ?? ''))->toContain('grid');
+
+    foreach (['edit' => $html, 'view' => $view] as $page => $drawn) {
+        $sizer = finProtectorTemplate($drawn, 'sizer');
+
+        preg_match('/^\s*<div class="([^"]*)">/', finProtectorTemplate($drawn, 'box'), $box);
+        preg_match('/^\s*<span class="([^"]*)" aria-hidden="true" data-sizer>(.*)<span><\/span>\s*<\/span>\s*$/s', $sizer, $parts);
+
+        expect($parts)->not->toBe([], $page)
+            // The row's box and the invisible ones stand in the place's one cell, so the place is as wide as the widest.
+            ->and(finProtectorClassWords($box[1] ?? ''))->toContain('col-start-1', 'row-start-1')
+            ->and(finProtectorClassWords($parts[1] ?? ''))->toContain('invisible', 'col-start-1', 'row-start-1', 'flex', 'items-center', 'gap-x-2', 'text-sm')
+            // Nothing that a check of the boxes, the script or the keyboard finds: no checkbox, no label, no text of a box, no held mark.
+            ->and($sizer)->not->toContain('<input')
+            ->and($sizer)->not->toContain('<label')
+            ->and($sizer)->not->toContain('data-text')
+            ->and($sizer)->not->toContain('data-held')
+            ->and($sizer)->not->toContain('data-not-held');
+    }
+
+    // The room of Filament's checkbox (size-4) on the edit page, and Filament's icon on the view page, as the box has them.
+    expect(finProtectorTemplate($html, 'sizer'))->toMatch('/data-sizer>\s*<span class="size-4 shrink-0"><\/span>\s*<span><\/span>/')
+        ->and(finProtectorTemplate($view, 'sizer'))->toMatch('/data-sizer>\s*<span class="fi-in-icon w-auto">\s*<svg\b.*?<\/svg>\s*<\/span>\s*<span><\/span>/s')
+        ->and(finProtectorTemplate($html, 'box'))->toMatch('/<label class="flex items-center gap-x-2 text-sm /');
+});
+
+it('keeps in the list a template of its own for a custom permission, spanning the grid, and none for a row of one box: pages and widgets are rows', function (): void {
+    config(['fin-protector.editor.layout' => 'list']);
+
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+
+    preg_match('/^\s*<div class="([^"]*)" data-fin-protector-row><\/div>\s*$/', finProtectorTemplate($html, 'custom'), $custom);
+
+    expect($custom)->not->toBe([])
+        ->and(finProtectorClassWords($custom[1] ?? ''))->toContain('col-span-full', 'flex', 'flex-wrap')
+        ->and($html)->not->toContain('<template x-ref="single">')
+        ->and($html)->not->toContain('data-singles');
+});
+
+it('draws each group of the cards as a grid of cards out of Alpine\'s reach, as many a line as fit at 19rem each', function (): void {
+    config(['fin-protector.editor.layout' => 'cards']);
+
+    preg_match('/^\s*<div class="([^"]*)" x-ignore><\/div>\s*$/', finProtectorTemplate(Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html(), 'rows'), $grid);
+
+    expect($grid)->not->toBe([])
+        ->and(finProtectorClassWords($grid[1] ?? ''))->toContain('grid', 'grid-cols-[repeat(auto-fill,minmax(19rem,1fr))]', 'items-start');
+});
+
+it('draws a row of the cards as a card in the look of Filament\'s section: its checkbox, name, badges and notes in its head, its boxes two a line under it, then the lines under the row', function (): void {
+    config(['fin-protector.editor.layout' => 'cards']);
+
+    $edit = finProtectorTemplate(Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html(), 'row');
+    $view = finProtectorTemplate(finProtectorDrawnTree($this->role, TreeLayout::Cards, false, true), 'row');
+
+    foreach (['edit' => $edit, 'view' => $view] as $page => $row) {
+        preg_match('/^\s*<div role="group" class="([^"]*)" data-fin-protector-row>\s*<div class="([^"]*)">(.*?)<\/div>\s*<div class="([^"]*)" data-boxes><\/div>\s*<div class="[^"]*" data-under><\/div>\s*<\/div>\s*$/s', $row, $parts);
+
+        $head = $parts[3] ?? '';
+
+        expect($parts)->not->toBe([], $page)
+            ->and(finProtectorClassWords($parts[1] ?? ''))->toContain('rounded-xl', 'bg-white', 'shadow-sm', 'ring-1', 'ring-gray-950/5', 'dark:bg-gray-900', 'dark:ring-white/10')
+            ->and(finProtectorClassWords($parts[2] ?? ''))->toContain('flex', 'border-b')
+            ->and($head)->toContain('data-label', 'data-notes')
+            ->and(strpos($head, 'data-label'))->toBeLessThan((int) strpos($head, 'data-notes'))
+            // Two boxes a line, each column as wide as its widest label, narrower where the card is.
+            ->and(finProtectorClassWords($parts[4] ?? ''))->toContain('grid', 'grid-cols-[repeat(2,minmax(0,max-content))]');
+    }
+
+    expect($edit)->toContain('data-check')
+        ->and(strpos($edit, 'data-check'))->toBeLessThan((int) strpos($edit, 'data-label'))
+        ->and($view)->not->toContain('data-check');
+});
+
+it('draws a page or a widget of one box, and a custom permission, as a small card, the box in front of the name, on the edit page and with the icons on the view page', function (): void {
+    config(['fin-protector.editor.layout' => 'cards']);
+
+    $html = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+    $edit = finProtectorTemplate($html, 'single');
+    $view = finProtectorTemplate(finProtectorDrawnTree($this->role, TreeLayout::Cards, false, true), 'single');
+    $card = ['rounded-xl', 'bg-white', 'shadow-sm', 'ring-1', 'ring-gray-950/5', 'dark:bg-gray-900', 'dark:ring-white/10'];
+
+    preg_match('/^\s*<div role="group" class="([^"]*)" data-fin-protector-row>/', $edit, $single);
+    preg_match('/<span\b[^>]*data-boxes>(.*?)<\/span>\s*<div\b[^>]*data-label>/s', $edit, $box);
+    preg_match('/^\s*<div class="([^"]*)" data-fin-protector-row><\/div>\s*$/', finProtectorTemplate($html, 'custom'), $custom);
+
+    expect($single)->not->toBe([])
+        ->and(finProtectorClassWords($single[1] ?? ''))->toContain(...$card)
+        ->and($edit)->toContain('data-notes')
+        ->and($edit)->not->toContain('data-check')
+        // The box comes first, its label read aloud only, then the name.
+        ->and($box[1] ?? '')->toMatch('/^\s*<label\b[^>]*>.*?type="checkbox".*?<span class="fi-sr-only" data-text><\/span>\s*<\/label>\s*$/s')
+        ->and($view)->not->toContain('type="checkbox"')
+        ->and($view)->toContain('data-held hidden', 'data-not-held hidden', '<span class="fi-sr-only" data-text></span>')
+        ->and(strpos($view, 'data-boxes'))->toBeLessThan((int) strpos($view, 'data-label'))
+        ->and($custom)->not->toBe([])
+        ->and(finProtectorClassWords($custom[1] ?? ''))->toContain(...$card);
+});
+
+it('gives each resource row every place of its group where the page has places, made once for the group with an invisible box for each label its rows give that ability, puts a box of Filament\'s twelve in its place and the row\'s other boxes after the places, leaves out the empty places after the row\'s last box, puts the lines under a row in its line under the boxes, and puts a row of one box after the other rows of its source in the group where it has no strip', function (): void {
+    $script = (string) file_get_contents(dirname(__DIR__, 3).'/resources/js/components/permissions-field.js');
+
+    preg_match('/\n        draw\(container, group, isOpen\) \{(.*?)\n        \},\n/s', $script, $draw);
+
+    $draw = $draw[1] ?? '';
+
+    expect($draw)->toContain(
+        // The group's places, once per draw of the group, where the page has a template for them: one per column of the group, in its order.
+        'const places = templates.place === undefined ? [] : group.columns.map((place) => {',
+        "const slot = clone('place')",
+        // An invisible box for each label the group's rows give that ability, whether a search shows the row or not, so a place keeps its width.
+        'new Set(group.rows.flatMap((row) => row.boxes.filter((box, boxIndex) => row.places?.[boxIndex] === place).map((box) => box[1])))',
+        "const sizer = clone('sizer')",
+        'sizer.lastElementChild.textContent = tree.labels[label]',
+        // Copied into a resource row whose template has room for them, before its boxes go in.
+        "const placesOfRow = element.querySelector('[data-places]')",
+        'if (placesOfRow !== null && row.places !== undefined) {',
+        'placesOfRow.append(...places.map((slot) => slot.cloneNode(true)))',
+        // A box's place is read from the row the tree sends: a place the row has no slot for, or none, is no slot, and the box goes after the places.
+        'const slot = element.querySelector(`[data-place="${row.places?.[boxIndex] ?? -1}"]`)',
+        'slot.append(cell)',
+        'boxes.append(cell)',
+        // The places after the row's last box that hold none of its boxes are left out.
+        "const slots = [...element.querySelectorAll('[data-place]')]",
+        "while (slots.length && slots.at(-1).querySelector(':scope > :not([data-sizer])') === null) {",
+        'slots.pop().remove()',
+        'below.append(...under)',
+        'below.remove()',
+        'const after = document.createDocumentFragment()',
+        'const into = isCustom || isSingle ? (singles ?? after) : (table ?? rows)',
+        'rows.append(after)',
+    )
+        // A place carries the number of its ability, as a whole line, so a box finds its own place and no other.
+        ->and($draw)->toMatch('/^ *slot\.dataset\.place = place$/m')
+        // A row's places are in it before its boxes go in, and the empty ones at its end are left out after the last box went in.
+        ->and(strpos($draw, 'placesOfRow.append('))->toBeLessThan((int) strpos($draw, 'row.boxes.forEach((box, boxIndex) => {'))
+        ->and(strpos($draw, 'slots.pop().remove()'))->toBeGreaterThan((int) strpos($draw, 'slot.append(cell)'))
+        // No fixed lines of places.
+        ->and($draw)->not->toContain('[data-line]')
+        // The rows of one box go in when the next source's rows begin, and the last of them after every row: before the tooltips start.
+        ->and(substr_count($draw, 'rows.append(after)'))->toBe(2)
+        ->and(strrpos($draw, 'rows.append(after)'))->toBeLessThan((int) strpos($draw, "rows.querySelectorAll('[data-fin-protector-tip]')"))
+        ->and(strpos($draw, 'into.append(element)'))->toBeLessThan((int) strrpos($draw, 'rows.append(after)'));
+});
+
+it('writes Filament\'s spacing where compact is off and the tighter one where it is on, in the list and on the cards, each set whole in the layout\'s view, and nothing but the spacing differs', function (string $layout, array $parts): void {
+    $file = dirname(__DIR__, 3).'/resources/views/partials/layouts/'.$layout.'.blade.php';
+    $view = is_file($file) ? (string) file_get_contents($file) : '';
+
+    config(['fin-protector.editor.layout' => $layout]);
+
+    $off = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+
+    config(['fin-protector.editor.compact' => true]);
+
+    $on = Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html();
+
+    foreach ($parts as $part => [$template, $pattern, $filament, $compact]) {
+        $classesOf = fn (string $html): string => preg_match($pattern, finProtectorTemplate($html, $template), $class) === 1 ? $class[1] : '';
+        $offClasses = finProtectorClassWords($classesOf($off));
+        $onClasses = finProtectorClassWords($classesOf($on));
+        $differ = [...array_diff($offClasses, $onClasses), ...array_diff($onClasses, $offClasses)];
+
+        expect($offClasses)->not->toBe([], $part)
+            ->and($offClasses)->toContain(...finProtectorClassWords($filament))
+            ->and($onClasses)->toContain(...finProtectorClassWords($compact))
+            ->and(array_intersect($offClasses, array_diff(finProtectorClassWords($compact), finProtectorClassWords($filament))))->toBe([], $part)
+            ->and(array_intersect($onClasses, array_diff(finProtectorClassWords($filament), finProtectorClassWords($compact))))->toBe([], $part)
+            // Both sets written whole, as one string each, so the host's theme finds every class.
+            ->and($view)->toContain("\$compact ? '".$compact."' : '".$filament."'");
+
+        // Spacing only: no text size, color, border or width differs.
+        foreach ($differ as $class) {
+            expect($class)->toMatch('/^(?:[pm][xytrblse]?|gap(?:-[xy])?)-/', $part.': '.$class);
+        }
+    }
+})->with([
+    'the list' => ['list', [
+        'a group\'s rows' => ['rows', '/<div class="([^"]*)" x-ignore>/', 'p-6', 'px-3 py-3'],
+        'the gaps between the rows' => ['rows', '/<div class="([^"]*)" x-ignore>/', 'gap-x-4 gap-y-8', 'gap-x-4 gap-y-4'],
+        'the lines of a row' => ['row', '/<div class="([^"]*)">\s*<div class="[^"]*" data-places data-boxes>/', 'gap-4', 'gap-y-1'],
+        'the line of a row\'s boxes' => ['row', '/<div class="([^"]*)" data-places data-boxes>/', 'gap-4', 'gap-x-4 gap-y-1'],
+    ]],
+    'the cards' => ['cards', [
+        'a group\'s rows' => ['rows', '/<div class="([^"]*)" x-ignore>/', 'p-6', 'px-3 py-3'],
+        'the gaps between the cards' => ['rows', '/<div class="([^"]*)" x-ignore>/', 'gap-6', 'gap-4'],
+        'a card\'s head' => ['row', '/<div class="([^"]*)">\s*<span class="[^"]*" data-check>/', 'px-6 py-4', 'px-4 py-3'],
+        'a card\'s boxes' => ['row', '/<div class="([^"]*)" data-boxes>/', 'p-6', 'px-4 py-3'],
+        'the gaps between a card\'s boxes' => ['row', '/<div class="([^"]*)" data-boxes>/', 'gap-4', 'gap-x-6 gap-y-1.5'],
+        'the lines under a card\'s row' => ['row', '/<div class="([^"]*)" data-under>/', 'px-6 pb-6', 'px-4 pb-3'],
+        'a small card of one box' => ['single', '/^\s*<div role="group" class="([^"]*)" data-fin-protector-row>/', 'px-6 py-4', 'px-4 py-3'],
+        'a small card of a custom permission' => ['custom', '/^\s*<div class="([^"]*)" data-fin-protector-row>/', 'px-6 py-4', 'px-4 py-3'],
+    ]],
+]);

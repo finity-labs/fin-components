@@ -28,9 +28,7 @@ return [
         'case' => 'მონიშვნა შეუძლებელია: გასაღები განსხვავდება გასაღებისგან „:detail“ მხოლოდ დიდი და პატარა ასოებით.',
     ],
     'count' => 'მონიშნულია :selected, სულ :total',
-    'count_shown' => 'მონიშნულია :selected, სულ :total, ჩანს :shown',
     'count_held' => 'მინიჭებულია :selected, სულ :total',
-    'count_held_shown' => 'მინიჭებულია :selected, სულ :total, ჩანს :shown',
     'marks' => [
         'none' => [
             'label' => 'პოლიტიკა არ არის',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'გაზიარებული',
         'all' => 'გაზიარებულია: :panels',
         'some' => '{1} მოქმედება :abilities გაზიარებულია: :panels|[2,*] მოქმედებები :abilities გაზიარებულია: :panels',
         'same' => 'იგივე ნებართვა, რაც :names',

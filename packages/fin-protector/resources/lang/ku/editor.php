@@ -28,9 +28,7 @@ return [
         'case' => 'ناتوانرێت دیاری بکرێت: کلیلەکە تەنها لە پیتی گەورە و بچووکدا لە «:detail» جیاوازە.',
     ],
     'count' => ':selected لە :total دیاریکراوە',
-    'count_shown' => ':selected لە :total دیاریکراوە، :shown نیشان دراوە',
     'count_held' => ':selected لە :total پێدراوە',
-    'count_held_shown' => ':selected لە :total پێدراوە، :shown نیشان دراوە',
     'marks' => [
         'none' => [
             'label' => 'بێ سیاسەت',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'هاوبەش',
         'all' => 'هاوبەشە لەگەڵ :panels',
         'some' => '{1} :abilities لەگەڵ :panels هاوبەشە|[2,*] :abilities لەگەڵ :panels هاوبەشن',
         'same' => 'هەمان مۆڵەتە وەک :names',

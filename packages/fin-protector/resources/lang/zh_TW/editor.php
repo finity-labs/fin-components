@@ -28,9 +28,7 @@ return [
         'case' => '無法勾選：鍵名與「:detail」僅有大小寫不同。',
     ],
     'count' => '已選取 :selected 項，共 :total 項',
-    'count_shown' => '已選取 :selected 項，共 :total 項，顯示 :shown 項',
     'count_held' => '已授予 :selected 項，共 :total 項',
-    'count_held_shown' => '已授予 :selected 項，共 :total 項，顯示 :shown 項',
     'marks' => [
         'none' => [
             'label' => '無策略',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => '共用',
         'all' => '已與 :panels 共用',
         'some' => '{1} :abilities 已與 :panels 共用|[2,*] :abilities 已與 :panels 共用',
         'same' => '與 :names 為同一個權限',

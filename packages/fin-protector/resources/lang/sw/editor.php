@@ -28,9 +28,7 @@ return [
         'case' => 'Haiwezi kuchaguliwa: ufunguo unatofautiana na ":detail" kwa herufi kubwa na ndogo pekee.',
     ],
     'count' => 'Zilizochaguliwa: :selected kati ya :total',
-    'count_shown' => 'Zilizochaguliwa: :selected kati ya :total, zinazoonyeshwa: :shown',
     'count_held' => 'Zilizotolewa: :selected kati ya :total',
-    'count_held_shown' => 'Zilizotolewa: :selected kati ya :total, zinazoonyeshwa: :shown',
     'marks' => [
         'none' => [
             'label' => 'Hakuna sera',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Inashirikiwa',
         'all' => 'Inashirikiwa na :panels',
         'some' => '{1} Inashirikiwa na :panels: :abilities|[2,*] Zinashirikiwa na :panels: :abilities',
         'same' => 'Ruhusa sawa na :names',

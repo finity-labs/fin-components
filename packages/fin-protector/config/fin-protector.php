@@ -136,4 +136,26 @@ return [
         'groups' => null,    // FinityLabs\FinProtector\Contracts\ResolvesGroups
         'labels' => null,    // FinityLabs\FinProtector\Contracts\ResolvesLabels
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Editor
+    |--------------------------------------------------------------------------
+    |
+    | How the role editor draws the permissions. layout is matrix, a table
+    | per group with a column for each of Filament's abilities; list, each
+    | row with its boxes after its name, as many a line as fit, Filament's
+    | abilities in fixed places; or cards, a card per resource with its
+    | boxes two a line. A value it does not know draws the matrix. compact
+    | true gives the tighter spacing, and changes the spacing only. Left at
+    | false, the editor takes Filament's own.
+    |
+    | On a panel that carries the plugin, its editorLayout() and
+    | compactEditor() win over these two.
+    |
+    */
+    'editor' => [
+        'layout' => 'matrix',
+        'compact' => false,
+    ],
 ];

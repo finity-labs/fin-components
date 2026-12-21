@@ -12,10 +12,10 @@ function finProtectorShippedConfig(): array
     return require dirname(__DIR__, 2).'/config/fin-protector.php';
 }
 
-it('ships the eight keys this version reads, with the six basic abilities as the default', function (): void {
+it('ships the nine keys this version reads, with the six basic abilities as the default and the editor drawing the matrix with Filament\'s spacing', function (): void {
     $shipped = finProtectorShippedConfig();
 
-    expect(array_keys($shipped))->toBe(['default_abilities', 'exclude', 'exclude_panels', 'custom', 'overrides', 'keys', 'ability_labels', 'resolvers'])
+    expect(array_keys($shipped))->toBe(['default_abilities', 'exclude', 'exclude_panels', 'custom', 'overrides', 'keys', 'ability_labels', 'resolvers', 'editor'])
         ->and($shipped['default_abilities'])->toBe(['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'])
         ->and($shipped['exclude'])->toBe([])
         ->and($shipped['exclude_panels'])->toBe([])
@@ -23,22 +23,23 @@ it('ships the eight keys this version reads, with the six basic abilities as the
         ->and($shipped['overrides'])->toBe([])
         ->and($shipped['keys'])->toBe(['format' => '{folders}.{model}.{ability}', 'case' => 'kebab', 'ability_case' => null])
         ->and($shipped['ability_labels'])->toBe([])
-        ->and($shipped['resolvers'])->toBe(['discovery' => null, 'keys' => null, 'groups' => null, 'labels' => null]);
+        ->and($shipped['resolvers'])->toBe(['discovery' => null, 'keys' => null, 'groups' => null, 'labels' => null])
+        ->and($shipped['editor'])->toBe(['layout' => 'matrix', 'compact' => false]);
 });
 
 it('merges the shipped file under its own key', function (): void {
     expect(config('fin-protector'))->toBe(finProtectorShippedConfig());
 });
 
-it('holds strings, nulls and arrays only, so a cached config can carry it', function (): void {
+it('holds strings, booleans, nulls and arrays only, so a cached config can carry it', function (): void {
     $shipped = finProtectorShippedConfig();
     $leaves = 0;
 
     array_walk_recursive($shipped, function (mixed $value) use (&$leaves): void {
         $leaves++;
 
-        expect($value === null || is_string($value))->toBeTrue();
+        expect($value === null || is_string($value) || is_bool($value))->toBeTrue();
     });
 
-    expect($leaves)->toBe(13);
+    expect($leaves)->toBe(15);
 });

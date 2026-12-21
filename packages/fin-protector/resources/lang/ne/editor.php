@@ -28,9 +28,7 @@ return [
         'case' => 'चयन गर्न मिल्दैन: कुञ्जी ":detail" भन्दा ठूला र साना अक्षरमा मात्र फरक छ।',
     ],
     'count' => ':total मध्ये :selected चयन गरिएका',
-    'count_shown' => ':total मध्ये :selected चयन गरिएका, :shown देखाइएका',
     'count_held' => ':total मध्ये :selected प्रदान गरिएका',
-    'count_held_shown' => ':total मध्ये :selected प्रदान गरिएका, :shown देखाइएका',
     'marks' => [
         'none' => [
             'label' => 'नीति छैन',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'साझा',
         'all' => ':panelsसँग साझा',
         'some' => '{1} :abilities, :panelsसँग साझा छ|[2,*] :abilities, :panelsसँग साझा छन्',
         'same' => 'यही अनुमति :namesमा पनि छ',

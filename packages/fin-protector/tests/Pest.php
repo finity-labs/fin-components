@@ -5,10 +5,12 @@ use FinityLabs\FinProtector\Data\DiscoveryResult;
 use FinityLabs\FinProtector\Data\Entity;
 use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Enums\TreeLayout;
 use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Registry\PanelDiscovery;
 use FinityLabs\FinProtector\Tests\AccessTestCase;
 use FinityLabs\FinProtector\Tests\EditorTestCase;
+use FinityLabs\FinProtector\Tests\Fixtures\Editor\Pages\EditRoleForm;
 use FinityLabs\FinProtector\Tests\OneGuardTestCase;
 use FinityLabs\FinProtector\Tests\OptionsTestCase;
 use FinityLabs\FinProtector\Tests\RolesTestCase;
@@ -16,6 +18,8 @@ use FinityLabs\FinProtector\Tests\SelectTestCase;
 use FinityLabs\FinProtector\Tests\TeamsTestCase;
 use FinityLabs\FinProtector\Tests\TenancyTestCase;
 use FinityLabs\FinProtector\Tests\TestCase;
+use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 
 uses(TestCase::class)->in('Unit', 'Feature/*.php', 'Feature/Registry');
 uses(EditorTestCase::class)->in('Feature/Editor', 'Feature/Roles/*.php');
@@ -111,4 +115,63 @@ function finProtectorRegistryFindings(string $subject): array
     }
 
     return $rows;
+}
+
+/**
+ * The tree's wire:key in a page.
+ */
+function finProtectorTreeKey(string $html): string
+{
+    preg_match('/<div[^>]*data-fin-protector-tree[^>]*>/s', $html, $tag);
+    preg_match('/wire:key="([^"]+)"/', $tag[0] ?? '', $key);
+
+    return $key[1] ?? '';
+}
+
+/**
+ * What one of the page's templates holds, by its name, or an empty string
+ * where the page has no such template. Without the comments Livewire marks
+ * a Blade condition with.
+ */
+function finProtectorTemplate(string $html, string $name): string
+{
+    preg_match('/<template x-ref="'.preg_quote($name, '/').'">(.*?)<\/template>/s', $html, $template);
+
+    return (string) preg_replace('/<!--.*?-->/s', '', $template[1] ?? '');
+}
+
+/**
+ * The tree's partial drawn by itself over the edit page's tree, as the field
+ * or the entry hands it over.
+ */
+function finProtectorDrawnTree(Role $role, TreeLayout $layout, bool $compact, bool $isReadOnly): string
+{
+    $field = Livewire::test(EditRoleForm::class, ['record' => $role->getKey()])->instance()->form->getFlatFields()['permissions'];
+
+    return view('fin-protector::partials.permission-tree', [
+        'tree' => $field->getTree(),
+        'collisions' => [],
+        'findings' => [],
+        'isShowingDeclarationMistakes' => false,
+        'unlisted' => [],
+        'fieldLabel' => 'Permissions',
+        'state' => '[]',
+        'isDisabled' => $isReadOnly,
+        'isReadOnly' => $isReadOnly,
+        'openUpTo' => 500,
+        'openTab' => 0,
+        'layout' => $layout,
+        'compact' => $compact,
+        'key' => 'drawn',
+    ])->render();
+}
+
+/**
+ * The words of one class attribute.
+ *
+ * @return list<string>
+ */
+function finProtectorClassWords(string $classes): array
+{
+    return preg_split('/\s+/', trim($classes), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 }

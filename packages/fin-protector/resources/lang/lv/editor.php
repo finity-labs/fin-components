@@ -28,9 +28,7 @@ return [
         'case' => 'Nevar atzīmēt: atslēga no „:detail” atšķiras tikai ar lielajiem un mazajiem burtiem.',
     ],
     'count' => 'Atlasītas: :selected no :total',
-    'count_shown' => 'Atlasītas: :selected no :total, redzamas: :shown',
     'count_held' => 'Piešķirtas: :selected no :total',
-    'count_held_shown' => 'Piešķirtas: :selected no :total, redzamas: :shown',
     'marks' => [
         'none' => [
             'label' => 'Nav politikas',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Kopīgots',
         'all' => 'Kopīgots: :panels',
         'some' => '{1} Kopīgots: :panels (:abilities)|[2,*] Kopīgots: :panels (:abilities)',
         'same' => 'Tā pati atļauja, kas :names',

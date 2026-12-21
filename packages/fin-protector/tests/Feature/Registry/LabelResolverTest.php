@@ -65,10 +65,10 @@ it('labels a resource by its plural model label, a page by its navigation label 
         ->and(finProtectorLabelOf(PostResource::class, 'admin'))->toBe('Posts')
         ->and(finProtectorLabelOf(SalesReport::class, 'staff'))->toBe('Sales Report')
         ->and(finProtectorLabelOf(GeneralSettings::class, 'admin'))->toBe('General Settings')
-        ->and(finProtectorLabelOf(RevenueChart::class, 'admin'))->toBe('Revenue Chart')
+        ->and(finProtectorLabelOf(RevenueChart::class, 'admin'))->toBe('Revenue chart')
         ->and(finProtectorLabelOf(PostStats::class, 'admin'))->toBe('Post statistics')
         ->and(finProtectorLabelOf(UnusualResource::class, 'staff'))->toBe('Things')
-        ->and(finProtectorLabelOf(MissingModel::class, 'staff'))->toBe('Missing Model');
+        ->and(finProtectorLabelOf(MissingModel::class, 'staff'))->toBe('Missing model');
 });
 
 it('labels a page by the text its navigation label returns', function (): void {
@@ -196,8 +196,8 @@ it('reads the map of ability labels as empty when the host file does not have on
 it('labels a custom permission by its label, or by its key as words', function (): void {
     $labels = app(LabelResolver::class);
 
-    expect($labels->customLabel(new CustomPermission(key: 'impersonate-users')))->toBe('Impersonate Users')
-        ->and($labels->customLabel(new CustomPermission(key: 'reports.export.all')))->toBe('Reports Export All')
+    expect($labels->customLabel(new CustomPermission(key: 'impersonate-users')))->toBe('Impersonate users')
+        ->and($labels->customLabel(new CustomPermission(key: 'reports.export.all')))->toBe('Reports export all')
         ->and($labels->customLabel(new CustomPermission(key: 'acme.purge', label: 'Purge the media library')))->toBe('Purge the media library');
 });
 

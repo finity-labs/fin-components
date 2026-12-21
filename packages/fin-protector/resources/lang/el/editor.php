@@ -28,9 +28,7 @@ return [
         'case' => 'Δεν μπορεί να επιλεγεί: το κλειδί διαφέρει από το «:detail» μόνο σε κεφαλαία και πεζά.',
     ],
     'count' => 'Επιλεγμένα: :selected από :total',
-    'count_shown' => 'Επιλεγμένα: :selected από :total, εμφανίζονται: :shown',
     'count_held' => 'Ανατεθειμένα: :selected από :total',
-    'count_held_shown' => 'Ανατεθειμένα: :selected από :total, εμφανίζονται: :shown',
     'marks' => [
         'none' => [
             'label' => 'Χωρίς πολιτική',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Κοινόχρηστο',
         'all' => 'Μοιράζεται με: :panels',
         'some' => '{1} Η ενέργεια :abilities μοιράζεται με: :panels|[2,*] Οι ενέργειες :abilities μοιράζονται με: :panels',
         'same' => 'Το ίδιο δικαίωμα με: :names',

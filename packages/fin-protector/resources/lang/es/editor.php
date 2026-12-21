@@ -28,9 +28,7 @@ return [
         'case' => 'No seleccionable: la clave solo se diferencia de «:detail» en mayúsculas y minúsculas.',
     ],
     'count' => ':selected de :total seleccionados',
-    'count_shown' => ':selected de :total seleccionados, visibles: :shown',
     'count_held' => ':selected de :total asignados',
-    'count_held_shown' => ':selected de :total asignados, visibles: :shown',
     'marks' => [
         'none' => [
             'label' => 'Sin política',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Compartido',
         'all' => 'Compartido con: :panels',
         'some' => '{1} :abilities se comparte con: :panels|[2,*] :abilities se comparten con: :panels',
         'same' => 'El mismo permiso que :names',

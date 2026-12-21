@@ -17,14 +17,16 @@ it('reduces what Filament hands back for a label to plain text', function (mixed
     'an array' => [['Posts'], null],
 ]);
 
-it('turns a name into words', function (string $name, string $words): void {
+it('turns a name into words in sentence case', function (string $name, string $words): void {
     expect(Text::headline($name))->toBe($words);
 })->with([
-    ['RevenueChart', 'Revenue Chart'],
-    ['markAsPaid', 'Mark As Paid'],
-    ['impersonate-users', 'Impersonate Users'],
-    ['acme.purge', 'Acme Purge'],
-    ['Reports:export-all.v2', 'Reports Export All V2'],
+    ['RevenueChart', 'Revenue chart'],
+    ['markAsPaid', 'Mark as paid'],
+    ['impersonate-users', 'Impersonate users'],
+    ['acme.purge', 'Acme purge'],
+    ['Reports:export-all.v2', 'Reports export all v2'],
+    // Capitals in a row are split into letters, as Filament splits them in its own model labels.
+    ['APIKeyWidget', 'A p i key widget'],
 ]);
 
 it('translates a text, and keeps it as written when the translator does not hand back a string', function (): void {

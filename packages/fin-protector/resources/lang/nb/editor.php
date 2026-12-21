@@ -28,9 +28,7 @@ return [
         'case' => 'Kan ikke velges: Nøkkelen skiller seg fra «:detail» bare i store og små bokstaver.',
     ],
     'count' => ':selected av :total valgt',
-    'count_shown' => ':selected av :total valgt, :shown vist',
     'count_held' => ':selected av :total tildelt',
-    'count_held_shown' => ':selected av :total tildelt, :shown vist',
     'marks' => [
         'none' => [
             'label' => 'Ingen policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Delt',
         'all' => 'Delt med :panels',
         'some' => '{1} :abilities er delt med :panels|[2,*] :abilities er delt med :panels',
         'same' => 'Samme tillatelse som :names',

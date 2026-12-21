@@ -28,9 +28,7 @@ return [
         'case' => 'មិនអាចជ្រើសរើសបាន៖ គន្លឹះខុសពី ":detail" តែត្រង់អក្សរធំ និងអក្សរតូចប៉ុណ្ណោះ។',
     ],
     'count' => 'បានជ្រើសរើស :selected ក្នុងចំណោម :total',
-    'count_shown' => 'បានជ្រើសរើស :selected ក្នុងចំណោម :total, បង្ហាញ :shown',
     'count_held' => 'បានផ្ដល់ :selected ក្នុងចំណោម :total',
-    'count_held_shown' => 'បានផ្ដល់ :selected ក្នុងចំណោម :total, បង្ហាញ :shown',
     'marks' => [
         'none' => [
             'label' => 'គ្មានគោលការណ៍',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'ប្រើរួម',
         'all' => 'ប្រើរួមជាមួយ :panels',
         'some' => '{1} ប្រើរួមជាមួយ :panels៖ :abilities|[2,*] ប្រើរួមជាមួយ :panels៖ :abilities',
         'same' => 'សិទ្ធិដូចគ្នានឹង :names',

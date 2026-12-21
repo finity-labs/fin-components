@@ -28,9 +28,7 @@ return [
         'case' => 'غير قابل للتحديد: لا يختلف المفتاح عن «:detail» إلا في حالة الأحرف الكبيرة والصغيرة.',
     ],
     'count' => 'تم تحديد :selected من :total',
-    'count_shown' => 'تم تحديد :selected من :total، والظاهر منها :shown',
     'count_held' => 'تم منح :selected من :total',
-    'count_held_shown' => 'تم منح :selected من :total، والظاهر منها :shown',
     'marks' => [
         'none' => [
             'label' => 'بلا سياسة',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'مشتركة',
         'all' => 'مشتركة مع :panels',
         'some' => '{1} مشتركة مع :panels: :abilities|[2,*] مشتركة مع :panels: :abilities',
         'same' => 'الصلاحية نفسها التي في :names',

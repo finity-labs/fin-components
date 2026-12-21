@@ -28,9 +28,7 @@ return [
         'case' => 'Не може да се избере: клучот се разликува од „:detail“ само по големи и мали букви.',
     ],
     'count' => 'Избрани: :selected од :total',
-    'count_shown' => 'Избрани: :selected од :total, прикажани: :shown',
     'count_held' => 'Доделени: :selected од :total',
-    'count_held_shown' => 'Доделени: :selected од :total, прикажани: :shown',
     'marks' => [
         'none' => [
             'label' => 'Нема политика',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Споделено',
         'all' => 'Се користи и во: :panels',
         'some' => '{1} :abilities се користи и во: :panels|[2,*] :abilities се користат и во: :panels',
         'same' => 'Истата дозвола како :names',

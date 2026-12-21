@@ -28,9 +28,7 @@ return [
         'case' => 'Kan inte markeras: nyckeln skiljer sig från ”:detail” bara i versaler och gemener.',
     ],
     'count' => ':selected av :total valda',
-    'count_shown' => ':selected av :total valda, :shown visas',
     'count_held' => ':selected av :total tilldelade',
-    'count_held_shown' => ':selected av :total tilldelade, :shown visas',
     'marks' => [
         'none' => [
             'label' => 'Ingen policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Delad',
         'all' => 'Delas med :panels',
         'some' => '{1} :abilities delas med :panels|[2,*] :abilities delas med :panels',
         'same' => 'Samma behörighet som :names',

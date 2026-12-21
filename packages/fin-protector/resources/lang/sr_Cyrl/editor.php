@@ -28,9 +28,7 @@ return [
         'case' => 'Није могуће означити: кључ се од „:detail“ разликује само по великим и малим словима.',
     ],
     'count' => 'Означено: :selected од :total',
-    'count_shown' => 'Означено: :selected од :total, приказано: :shown',
     'count_held' => 'Додељено: :selected од :total',
-    'count_held_shown' => 'Додељено: :selected од :total, приказано: :shown',
     'marks' => [
         'none' => [
             'label' => 'Без policy класе',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Дељено',
         'all' => 'Дељено са: :panels',
         'some' => '{1} Дељено са: :panels (:abilities)|[2,*] Дељено са: :panels (:abilities)',
         'same' => 'Иста дозвола као :names',

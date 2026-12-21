@@ -34,10 +34,19 @@ use Illuminate\Support\Str;
  * answer was empty: [null, place of its label, reason, null].
  *
  * A section names its panel, and General none. A row names the package its
- * class or its plugin comes from, and nothing when it is the app's own. The
- * tree lists the types and the packages its rows have, for the filters:
- * the types in one order, the app first as an empty name, then the
- * packages as the reader's language sorts them.
+ * class or its plugin comes from, and nothing when it is the app's own. In
+ * a group the app's rows come first, then each package's together, each by
+ * label. A group with a heading whose every row comes from one package
+ * names that package. The tree lists the types and the packages its rows
+ * have, for the filters: the types in one order, the app first as an empty
+ * name, then the packages as the reader's language sorts them.
+ *
+ * Where a box goes is said here, not guessed from its label in the browser.
+ * A resource row has places: for each of its boxes, the place of its
+ * ability among Filament's twelve, or -1 for any other ability. A group has
+ * columns: the places its resource rows have, each once, in Filament's
+ * order. The tree has heads: for each of the twelve, the place among the
+ * labels of the word its column is headed by.
  */
 final class PermissionTree
 {
@@ -47,6 +56,7 @@ final class PermissionTree
     public function __construct(
         private readonly PermissionRegistry $registry,
         private readonly PackageLocator $packages,
+        private readonly LabelResolver $labelResolver,
     ) {}
 
     /**
@@ -96,6 +106,7 @@ final class PermissionTree
             'details' => $withDetail ? $tree['details'] : [],
             'types' => $tree['types'],
             'packages' => $tree['packages'],
+            'heads' => $tree['heads'],
         ];
     }
 
@@ -108,7 +119,7 @@ final class PermissionTree
      * both are one reading, or have none of either, and then there is
      * nothing to draw.
      *
-     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>, types: list<string>, packages: list<string>}
+     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>, types: list<string>, packages: list<string>, heads: list<int>}
      */
     private function build(string $guard): array
     {
@@ -122,7 +133,7 @@ final class PermissionTree
     }
 
     /**
-     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>, types: list<string>, packages: list<string>}
+     * @return array{keys: list<string>, disabled: array<int|string, array{0: string, 1: string|int|null}>, labels: list<string>, sections: list<array<string, mixed>>, plain: list<array<string, mixed>>, boxes: int, details: list<list<string>>, types: list<string>, packages: list<string>, heads: list<int>}
      */
     private function read(string $guard): array
     {
@@ -136,6 +147,10 @@ final class PermissionTree
 
         $collator = new Collator(app('translator')->getLocale());
         $byLabel = fn (array $a, array $b): int => $collator->compare($a['label'], $b['label']) ?: strcmp($a['label'], $b['label']);
+        // A group's rows: the app's own first, then each package's together, the packages as the Package filter lists them, and by label inside each.
+        $byPackage = fn (array $a, array $b): int => (($a['package'] ?? null) !== null) <=> (($b['package'] ?? null) !== null)
+            ?: ($collator->compare($a['package'] ?? '', $b['package'] ?? '') ?: strcmp($a['package'] ?? '', $b['package'] ?? ''))
+            ?: $byLabel($a, $b);
         $order = array_flip(array_keys(LabelResolver::ABILITIES));
 
         /** @var array<string, array{ungrouped: list<array<string, mixed>>, groups: array<string, list<array<string, mixed>>>}> $panels */
@@ -250,9 +265,11 @@ final class PermissionTree
                     continue;
                 }
 
-                usort($group['rows'], $byLabel);
+                usort($group['rows'], $byPackage);
                 $rows = [];
                 $size = 0;
+                /** @var array<int, true> $columns */
+                $columns = [];
                 $labelled = array_count_values(array_map(fn (array $row): string => $row['label'], array_filter($group['rows'], fn (array $row): bool => isset($row['class']))));
 
                 foreach ($group['rows'] as $row) {
@@ -276,6 +293,17 @@ final class PermissionTree
 
                     $line = ['label' => $row['label'], 'type' => $row['type'], 'boxes' => $cells];
                     $types[$row['type']] = true;
+
+                    // Only a resource row sits in the columns. A page, a widget or a custom permission has boxes of no ability of Filament's.
+                    if ($row['type'] === 'resource') {
+                        $line['places'] = $row['places'];
+
+                        foreach ($row['places'] as $place) {
+                            if ($place >= 0) {
+                                $columns[$place] = true;
+                            }
+                        }
+                    }
                     $packages[$row['package'] ?? ''] = true;
 
                     // The app's own row names no package, so the tree carries no name for it.
@@ -310,7 +338,16 @@ final class PermissionTree
                 }
 
                 $boxes += $size;
-                $out['groups'][] = ['id' => 's'.$sectionIndex.'g'.$groupIndex, 'label' => $group['label'], 'size' => $size, 'rows' => $rows];
+                ksort($columns);
+                $drawn = ['id' => 's'.$sectionIndex.'g'.$groupIndex, 'label' => $group['label'], 'size' => $size, 'columns' => array_keys($columns), 'rows' => $rows];
+                $sources = array_unique(array_map(fn (array $line): string => $line['package'] ?? '', $rows));
+
+                // A group with a heading whose every row comes from one package names it there, once. Its rows then need not.
+                if ($group['label'] !== null && count($sources) === 1 && $sources[0] !== '') {
+                    $drawn['package'] = $sources[0];
+                }
+
+                $out['groups'][] = $drawn;
             }
 
             $sections[] = $out;
@@ -335,6 +372,14 @@ final class PermissionTree
 
         unset($section, $group, $row, $cell);
 
+        // The word over each of Filament's twelve columns travels among the labels, once, as a box's label does.
+        $heads = [];
+
+        foreach (array_keys(LabelResolver::ABILITIES) as $ability) {
+            $word = $this->labelResolver->standardAbilityLabel($ability);
+            $heads[] = $labels[$word] ??= count($labels);
+        }
+
         $labels = array_map(strval(...), array_keys($labels));
         $sections = $this->shared($sections, $labels);
 
@@ -344,7 +389,7 @@ final class PermissionTree
         $packages = [...(isset($packages['']) ? [''] : []), ...$named];
         $types = array_values(array_filter(['resource', 'page', 'widget', 'custom'], fn (string $type): bool => isset($types[$type])));
 
-        return ['keys' => $keys, 'disabled' => $this->drawn($sections), 'labels' => $labels, 'sections' => $sections, 'plain' => $this->withoutDetail($sections), 'boxes' => $boxes, 'details' => $details, 'types' => $types, 'packages' => $packages];
+        return ['keys' => $keys, 'disabled' => $this->drawn($sections), 'labels' => $labels, 'sections' => $sections, 'plain' => $this->withoutDetail($sections), 'boxes' => $boxes, 'details' => $details, 'types' => $types, 'packages' => $packages, 'heads' => $heads];
     }
 
     /**
@@ -393,7 +438,7 @@ final class PermissionTree
     /**
      * @param  array<string, int>  $order
      *
-     * @return array{label: string, type: string, package: string|null, boxes: list<array{key: string|null, label: string, refused: array{0: string, 1: string|null}|null}>}
+     * @return array{label: string, type: string, package: string|null, boxes: list<array{key: string|null, label: string, refused: array{0: string, 1: string|null}|null}>, places: list<int>}
      */
     private function row(EntityEntry $entry, array $order): array
     {
@@ -415,6 +460,8 @@ final class PermissionTree
             'boxes' => array_map(fn (string $ability): array => isset($entry->keys[$ability])
                 ? ['key' => $entry->keys[$ability], 'label' => $entry->abilityLabels[$ability], 'refused' => null]
                 : ['key' => null, 'label' => $entry->refused[$ability]['label'], 'refused' => [$entry->refused[$ability]['reason'], $entry->refused[$ability]['key']]], $abilities),
+            // For each box, the place of its ability among Filament's twelve, or -1 for an ability Filament does not have.
+            'places' => array_map(fn (string $ability): int => $order[$ability] ?? -1, $abilities),
         ];
     }
 

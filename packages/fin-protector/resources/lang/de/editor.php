@@ -28,9 +28,7 @@ return [
         'case' => 'Nicht auswählbar: Der Schlüssel unterscheidet sich von „:detail“ nur in der Groß- und Kleinschreibung.',
     ],
     'count' => ':selected von :total ausgewählt',
-    'count_shown' => ':selected von :total ausgewählt, :shown angezeigt',
     'count_held' => ':selected von :total zugewiesen',
-    'count_held_shown' => ':selected von :total zugewiesen, :shown angezeigt',
     'marks' => [
         'none' => [
             'label' => 'Keine Policy',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Geteilt',
         'all' => 'Geteilt mit :panels',
         'some' => '{1} :abilities ist mit :panels geteilt|[2,*] :abilities sind mit :panels geteilt',
         'same' => 'Dieselbe Berechtigung wie :names',

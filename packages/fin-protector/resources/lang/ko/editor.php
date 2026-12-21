@@ -28,9 +28,7 @@ return [
         'case' => '선택할 수 없음: 키가 ":detail" 키와 대소문자만 다릅니다.',
     ],
     'count' => ':total개 중 :selected개 선택됨',
-    'count_shown' => ':total개 중 :selected개 선택됨, :shown개 표시됨',
     'count_held' => ':total개 중 :selected개 부여됨',
-    'count_held_shown' => ':total개 중 :selected개 부여됨, :shown개 표시됨',
     'marks' => [
         'none' => [
             'label' => '정책 없음',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => '공유됨',
         'all' => ':panels과 공유됨',
         'some' => '{1} :panels과 공유됨: :abilities|[2,*] :panels과 공유됨: :abilities',
         'same' => ':names 항목과 같은 권한',

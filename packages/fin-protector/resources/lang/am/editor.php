@@ -28,9 +28,7 @@ return [
         'case' => 'መምረጥ አይቻልም፦ ቁልፉ ከ":detail" የሚለየው በትልቅና በትንሽ ፊደል ብቻ ነው።',
     ],
     'count' => 'ከ:total ውስጥ :selected የተመረጡ',
-    'count_shown' => 'ከ:total ውስጥ :selected የተመረጡ፣ :shown የሚታዩ',
     'count_held' => 'ከ:total ውስጥ :selected የተሰጡ',
-    'count_held_shown' => 'ከ:total ውስጥ :selected የተሰጡ፣ :shown የሚታዩ',
     'marks' => [
         'none' => [
             'label' => 'ፖሊሲ የለም',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'የተጋራ',
         'all' => 'ከ:panels ጋር የተጋራ',
         'some' => '{1} ከ:panels ጋር የተጋራ፦ :abilities|[2,*] ከ:panels ጋር የተጋሩ፦ :abilities',
         'same' => 'ከ:names ጋር አንድ አይነት ፈቃድ',

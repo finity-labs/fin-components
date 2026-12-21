@@ -9,6 +9,8 @@ use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Data\Finding;
 use FinityLabs\FinProtector\Editor\CollisionLines;
 use FinityLabs\FinProtector\Editor\PermissionTree;
+use FinityLabs\FinProtector\Enums\TreeLayout;
+use FinityLabs\FinProtector\FinProtectorPlugin;
 use FinityLabs\FinProtector\Forms\Components\PermissionsField;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +18,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * What the role's permission tree is drawn from, for the field that edits
  * it and for the entry that shows it: the guard, the names the role holds,
- * the tree, the tab it opens on, and the notices around it.
+ * the tree, the tab it opens on, its layout and spacing, and the notices
+ * around it.
  */
 trait DrawsPermissionTree
 {
@@ -138,6 +141,29 @@ trait DrawsPermissionTree
         $tab = $panel === null ? false : array_search($panel, array_column($this->getTree()['sections'], 'panel'), true);
 
         return is_int($tab) ? $tab : 0;
+    }
+
+    /**
+     * How the tree is drawn: the layout the plugin of the panel the screen
+     * is in sets, else the config's, else the matrix. A value nobody knows
+     * counts as unset.
+     */
+    public function getTreeLayout(): TreeLayout
+    {
+        $configured = config('fin-protector.editor.layout');
+
+        return FinProtectorPlugin::on()?->getEditorLayout()
+            ?? (is_string($configured) ? TreeLayout::tryFrom($configured) : null)
+            ?? TreeLayout::Matrix;
+    }
+
+    /**
+     * Whether the tree uses the tighter spacing: as the plugin of the panel
+     * the screen is in says, else as the config's value reads, else not.
+     */
+    public function isCompactTree(): bool
+    {
+        return FinProtectorPlugin::on()?->isCompactEditor() ?? (bool) config('fin-protector.editor.compact');
     }
 
     /**

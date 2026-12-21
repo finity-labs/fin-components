@@ -28,9 +28,7 @@ return [
         'case' => 'Tidak boleh dipilih: kunci ini berbeza daripada ":detail" hanya pada huruf besar dan kecil.',
     ],
     'count' => ':selected daripada :total dipilih',
-    'count_shown' => ':selected daripada :total dipilih, :shown dipaparkan',
     'count_held' => ':selected daripada :total diberikan',
-    'count_held_shown' => ':selected daripada :total diberikan, :shown dipaparkan',
     'marks' => [
         'none' => [
             'label' => 'Tiada polisi',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Dikongsi',
         'all' => 'Dikongsi dengan :panels',
         'some' => '{1} :abilities dikongsi dengan :panels|[2,*] :abilities dikongsi dengan :panels',
         'same' => 'Kebenaran yang sama dengan :names',

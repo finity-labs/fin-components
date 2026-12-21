@@ -28,9 +28,7 @@ return [
         'case' => 'Negalima pažymėti: raktas nuo „:detail“ skiriasi tik didžiosiomis ir mažosiomis raidėmis.',
     ],
     'count' => 'Pažymėta: :selected iš :total',
-    'count_shown' => 'Pažymėta: :selected iš :total, rodoma: :shown',
     'count_held' => 'Suteikta: :selected iš :total',
-    'count_held_shown' => 'Suteikta: :selected iš :total, rodoma: :shown',
     'marks' => [
         'none' => [
             'label' => 'Nėra politikos',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Bendrinama',
         'all' => 'Bendrinama: :panels',
         'some' => '{1} Bendrinama: :panels (:abilities)|[2,*] Bendrinama: :panels (:abilities)',
         'same' => 'Tas pats leidimas kaip :names',

@@ -28,9 +28,7 @@ return [
         'case' => 'Сонгох боломжгүй: түлхүүр нь «:detail» түлхүүрээс зөвхөн том, жижиг үсгээрээ ялгаатай.',
     ],
     'count' => 'Сонгосон: :selected, нийт: :total',
-    'count_shown' => 'Сонгосон: :selected, нийт: :total, харагдаж буй: :shown',
     'count_held' => 'Олгогдсон: :selected, нийт: :total',
-    'count_held_shown' => 'Олгогдсон: :selected, нийт: :total, харагдаж буй: :shown',
     'marks' => [
         'none' => [
             'label' => 'Policy байхгүй',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Хуваалцсан',
         'all' => 'Хуваалцсан: :panels',
         'some' => '{1} Хуваалцсан: :panels. Үйлдэл: :abilities|[2,*] Хуваалцсан: :panels. Үйлдлүүд: :abilities',
         'same' => 'Дараахтай ижил зөвшөөрөл: :names',

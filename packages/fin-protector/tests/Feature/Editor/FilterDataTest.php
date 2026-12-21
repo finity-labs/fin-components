@@ -3,13 +3,17 @@
 declare(strict_types=1);
 
 use Acme\Audit\AuditPlugin;
+use Acme\Audit\Pages\Reports\ActivityReport;
 use Acme\Audit\Pages\Timeline;
 use Acme\Audit\Resources\Entries\EntryResource;
 use Filament\Facades\Filament;
+use Filament\Pages\Dashboard;
 use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Data\Permission;
 use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Facades\FinProtector;
+use FinityLabs\FinProtector\Tests\Fixtures\Editor\RoleFormResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\PostResource;
 
 /**
  * The rows of one section of a tree, as "group / label / type" => the row.
@@ -51,10 +55,68 @@ it('names the package a row\'s class comes from, and no package for the app\'s o
 
     $rows = finProtectorSectionRows(app(PermissionTree::class)->for('web'), 'staff');
 
-    expect($rows['Help (audit) / Entries / resource']['package'] ?? null)->toBe('audit')
-        ->and($rows['audit / Timeline / page']['package'] ?? null)->toBe('audit')
+    // A package's class sits in its navigation group, as the app's own: Entries in Help, and Timeline, which has none, among the rows with no group.
+    expect($rows['Help / Entries / resource']['package'] ?? null)->toBe('audit')
+        ->and($rows['- / Timeline / page']['package'] ?? null)->toBe('audit')
         ->and($rows['- / Posts / resource'])->not->toHaveKey('package')
         ->and($rows['Blog / Post statistics / widget'])->not->toHaveKey('package');
+});
+
+it('puts a group\'s rows of the app first, then each package\'s together, the packages in the Package filter\'s order, each by label', function (): void {
+    Filament::getPanel('staff')->resources([EntryResource::class])->pages([Timeline::class, ActivityReport::class]);
+    // Filament's own dashboard page, listed by the host, is a class of the package filament.
+    config()->set('fin-protector.overrides', [Timeline::class => [], ActivityReport::class => [], Dashboard::class => []]);
+    FinProtector::forget();
+
+    $tree = app(PermissionTree::class)->for('web');
+    $ungrouped = array_values(array_filter(array_merge(...array_column(array_filter($tree['sections'], fn (array $section): bool => $section['panel'] === 'staff'), 'groups')), fn (array $group): bool => $group['label'] === null))[0] ?? ['rows' => []];
+
+    // By label alone "Activity Report" and "Dashboard" would stand before the app's "Orders".
+    expect(array_map(fn (array $row): string => $row['label'].' '.($row['package'] ?? '(app)'), $ungrouped['rows']))->toBe(['Orders (app)', 'Posts (app)', 'Activity Report audit', 'Timeline audit', 'Dashboard filament'])
+        ->and($tree['packages'])->toBe(['', 'audit', 'filament']);
+});
+
+it('names the package of a group with a heading whose every row comes from it, and none where the app\'s rows or another package\'s stand beside them, or where no heading is', function (): void {
+    $groupsOf = function (string $panel): array {
+        $groups = [];
+
+        foreach (app(PermissionTree::class)->for('web')['sections'] as $section) {
+            foreach ($section['panel'] === $panel ? $section['groups'] : [] as $group) {
+                $groups[$group['label'] ?? '-'] = $group;
+            }
+        }
+
+        return $groups;
+    };
+
+    Filament::getPanel('staff')->resources([EntryResource::class])->pages([Timeline::class]);
+    config()->set('fin-protector.overrides', [Timeline::class => []]);
+    FinProtector::forget();
+
+    // Help holds the package's resource and its widget alone. The rows with no group hold the app's and the package's.
+    expect($groupsOf('staff')['Help']['package'] ?? null)->toBe('audit')
+        ->and($groupsOf('staff')['Blog'])->not->toHaveKey('package')
+        ->and($groupsOf('staff')['-'])->not->toHaveKey('package');
+
+    // Filament's page put into Help: two packages there now.
+    config()->set('fin-protector.overrides', [Timeline::class => [], Dashboard::class => ['group' => 'Help']]);
+    FinProtector::forget();
+
+    expect($groupsOf('staff')['Help'])->not->toHaveKey('package');
+
+    // The app's resource put into Help: the app's and a package's.
+    config()->set('fin-protector.overrides', [Timeline::class => [], PostResource::class => ['group' => 'Help']]);
+    FinProtector::forget();
+
+    expect($groupsOf('staff')['Help'])->not->toHaveKey('package');
+
+    // On the roles panel, with its Roles row put into a group, the package's page stands alone among the rows with no group: no heading names it there.
+    Filament::getPanel('roles')->pages([Timeline::class]);
+    config()->set('fin-protector.overrides', [Timeline::class => [], RoleFormResource::class => ['group' => 'Access']]);
+    FinProtector::forget();
+
+    expect(array_map(fn (array $row): string => $row['label'].' '.($row['package'] ?? '(app)'), $groupsOf('roles')['-']['rows']))->toBe(['Timeline audit'])
+        ->and($groupsOf('roles')['-'])->not->toHaveKey('package');
 });
 
 it('puts a plugin\'s custom permission under the plugin\'s package, and the app\'s plugin and the config under the app', function (): void {

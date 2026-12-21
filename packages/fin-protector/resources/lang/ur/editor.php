@@ -28,9 +28,7 @@ return [
         'case' => 'منتخب نہیں کیا جا سکتا: کلید ":detail" سے صرف بڑے اور چھوٹے حروف میں مختلف ہے۔',
     ],
     'count' => ':total میں سے :selected منتخب',
-    'count_shown' => ':total میں سے :selected منتخب، نظر آنے والے: :shown',
     'count_held' => ':total میں سے :selected تفویض شدہ',
-    'count_held_shown' => ':total میں سے :selected تفویض شدہ، نظر آنے والے: :shown',
     'marks' => [
         'none' => [
             'label' => 'کوئی پالیسی نہیں',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'مشترک',
         'all' => ':panels کے ساتھ مشترک',
         'some' => '{1} :panels کے ساتھ مشترک: :abilities|[2,*] :panels کے ساتھ مشترک: :abilities',
         'same' => 'وہی اجازت جو :names کی ہے',

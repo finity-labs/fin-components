@@ -2,17 +2,13 @@
     The permission tree, for the role form's field and for the role's view page. What it is handed:
     $tree, $collisions, $findings, $isShowingDeclarationMistakes, $unlisted, $fieldLabel, $state (the
     script's state, as a JavaScript expression), $isDisabled, $isReadOnly (the view page: an icon in
-    place of each box, and no box to tick), $openUpTo, $openTab and $key.
+    place of each box, and no box to tick), $openUpTo, $openTab, $layout (a TreeLayout: whose partial
+    draws the rows), $compact (the tighter spacing in place of Filament's) and $key.
 --}}
 @php
-    use Filament\Infolists\View\Components\IconEntryComponent\IconComponent;
-    use Filament\Infolists\View\InfolistsIconAlias;
     use Filament\Support\Facades\FilamentAsset;
     use Filament\Support\Icons\Heroicon;
-    use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
     use Filament\Tables\View\TablesIconAlias;
-
-    use function Filament\Support\generate_icon_html;
 
     $selectAll = __('filament-forms::components.checkbox_list.actions.select_all.label');
     $deselectAll = __('filament-forms::components.checkbox_list.actions.deselect_all.label');
@@ -106,9 +102,9 @@
         wire:ignore
         wire:key="{{ $key }}"
         data-fin-protector-tree
-        class="grid gap-y-4"
+        class="grid {{ $compact ? 'gap-y-4' : 'gap-y-6' }}"
     >
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div class="flex flex-wrap items-center {{ $compact ? 'gap-x-4 gap-y-2' : 'gap-4' }}" data-fin-protector-toolbar>
             {{-- Filament's table search field, copied from its view as that view asks, and bound to the script: it filters what already travelled and sends nothing. --}}
             <div x-id="['input']" class="grow" data-fin-protector-search>
                 <label x-bind:for="$id('input')" class="fi-sr-only">{{ __('filament-tables::table.fields.search.label') }}</label>
@@ -136,7 +132,16 @@
                                 <div class="fi-select-input-ctn">
                                     <button type="button" class="fi-select-input-btn" aria-haspopup="true">
                                         <span class="fi-select-input-value-ctn">
-                                            <span class="fi-select-input-value-label" x-text="chosen(@js($options), {{ $filter }}) ?? @js($all)">{{ $all }}</span>
+                                            {{-- "All" while nothing in it is ticked, else a gray badge with how many are. Both stand in one cell with an invisible badge at the count of its choices, so the button keeps one width. The names ticked are in the dropdown only. --}}
+                                            <span class="fi-select-input-value-label inline-grid" data-fin-protector-filter-value>
+                                                <span x-bind:class="{ invisible: ticked({{ $filter }}) > 0 }" class="col-start-1 row-start-1">{{ $all }}</span>
+                                                <span x-bind:class="{ invisible: ticked({{ $filter }}) === 0 }" class="invisible col-start-1 row-start-1">
+                                                    <x-filament::badge size="sm" color="gray"><span x-text="ticked({{ $filter }})" class="tabular-nums"></span></x-filament::badge>
+                                                </span>
+                                                <span class="invisible col-start-1 row-start-1" aria-hidden="true" data-fin-protector-filter-sizer>
+                                                    <x-filament::badge size="sm" color="gray"><span class="tabular-nums">{{ count($options) }}</span></x-filament::badge>
+                                                </span>
+                                            </span>
                                         </span>
                                     </button>
                                 </div>
@@ -155,11 +160,11 @@
                 </x-filament::dropdown>
             @endforeach
 
-            {{-- A count keeps one width: what it reads and its two widest forms stand in one cell, those two invisible and not read, with figures of one width. So a tick, a search, a filter or another tab moves nothing beside it. --}}
+            {{-- A count reads figures, left to right in every language, and keeps one width: the widest figures stand invisible in its cell, with figures of one width, so a tick or another tab moves nothing beside it. A screen reader reads the sentence in place of the figures. --}}
             <span class="inline-grid text-sm text-gray-500 tabular-nums dark:text-gray-400" data-fin-protector-count-width>
-                <span x-text="count(scopes.all)" class="col-start-1 row-start-1" data-fin-protector-count="all"></span>
-                <span x-text="widest('plain')" class="invisible col-start-1 row-start-1" aria-hidden="true"></span>
-                <span x-text="widest('shown')" class="invisible col-start-1 row-start-1" aria-hidden="true"></span>
+                <span x-text="count(scopes.all)" class="col-start-1 row-start-1" dir="ltr" aria-hidden="true" data-fin-protector-count="all"></span>
+                <span x-text="widest()" class="invisible col-start-1 row-start-1" dir="ltr" aria-hidden="true"></span>
+                <span x-text="sentence(scopes.all)" class="fi-sr-only"></span>
             </span>
 
             {{-- Read only as the second half of the role link's name: "Select all Permissions". --}}
@@ -186,25 +191,29 @@
         </div>
 
         <p class="text-sm text-gray-500 dark:text-gray-400" role="status" aria-live="polite" aria-atomic="true" data-fin-protector-empty>
-            <span x-show="isSearching() && scopes.all.shown().length === 0 && ! anyShown()" x-cloak>{{ __('filament-forms::components.select.no_search_results_message') }}</span>
+            <span x-show="isOpenTabEmpty()" x-cloak>{{ __('filament-forms::components.select.no_search_results_message') }}</span>
         </p>
 
-        {{-- A tab per panel and one for General, with no bar when there is one. Switched here, with no request. --}}
+        {{-- A tab per panel and one for General, with no bar when there is one. Switched here, with no request. No tab is hidden, so none moves: one a search or a filter leaves nothing reads 0 and is dimmed, and a click still opens it. --}}
         @if ($hasTabs)
             <x-filament::tabs :label="$fieldLabel" data-fin-protector-tabs>
                 <template x-for="(section, sectionIndex) in sections" :key="section.label">
                     <x-filament::tabs.item
                         alpine-active="tab === sectionIndex"
-                        x-show="isShown(scopes.sections[sectionIndex])"
                         x-on:click="tab = sectionIndex"
                         x-bind:aria-current="tab === sectionIndex ? 'true' : 'false'"
+                        x-bind:style="isShown(scopes.sections[sectionIndex]) ? '' : 'opacity: 0.45'"
                         data-fin-protector-tab
                     >
                         <span x-text="section.label"></span>
 
+                        {{-- The badge keeps the width of the most it can read, its section's count of keys, so the centred bar does not move. --}}
                         <x-slot name="badge">
                             <x-filament::badge size="sm">
-                                <span x-text="badge(sectionIndex)" data-fin-protector-badge></span>
+                                <span class="inline-grid tabular-nums">
+                                    <span x-text="badge(sectionIndex)" class="col-start-1 row-start-1" data-fin-protector-badge></span>
+                                    <span x-text="scopes.sections[sectionIndex].keys.length" class="invisible col-start-1 row-start-1" aria-hidden="true"></span>
+                                </span>
                             </x-filament::badge>
                         </x-slot>
                     </x-filament::tabs.item>
@@ -213,15 +222,15 @@
         @endif
 
         <template x-for="(section, sectionIndex) in sections" :key="section.label">
-            <section class="grid gap-y-2" x-show="tab === sectionIndex && isShown(scopes.sections[sectionIndex])" data-fin-protector-section>
+            <section class="grid gap-y-2" x-show="tab === sectionIndex" data-fin-protector-section>
                 <div class="flex flex-wrap items-center gap-x-4">
                     {{-- With tabs the tab names the panel, so the heading is there only for what is read aloud. --}}
                     <h3 class="{{ $hasTabs ? 'fi-sr-only' : 'grow text-base font-semibold text-gray-950 dark:text-white' }}" x-text="section.label" x-bind:id="$id('fin-protector-group') + '-section-' + sectionIndex"></h3>
 
                     <span class="inline-grid text-sm text-gray-500 tabular-nums dark:text-gray-400" data-fin-protector-count-width>
-                        <span x-text="count(scopes.sections[sectionIndex])" class="col-start-1 row-start-1" data-fin-protector-count="section"></span>
-                        <span x-text="widest('plain')" class="invisible col-start-1 row-start-1" aria-hidden="true"></span>
-                        <span x-text="widest('shown')" class="invisible col-start-1 row-start-1" aria-hidden="true"></span>
+                        <span x-text="count(scopes.sections[sectionIndex])" class="col-start-1 row-start-1" dir="ltr" aria-hidden="true" data-fin-protector-count="section"></span>
+                        <span x-text="widest()" class="invisible col-start-1 row-start-1" dir="ltr" aria-hidden="true"></span>
+                        <span x-text="sentence(scopes.sections[sectionIndex])" class="fi-sr-only"></span>
                     </span>
 
                     <template x-if="! isDisabled">
@@ -268,13 +277,16 @@
                                             <x-filament::icon icon="heroicon-m-chevron-down" class="size-5 text-gray-400 dark:text-gray-500" />
                                         </span>
                                         <span x-text="group.label" x-bind:id="$id('fin-protector-group') + '-label-' + group.id"></span>
+                                        <template x-if="group.package">
+                                            <x-filament::badge size="sm" color="gray" icon="heroicon-m-cube"><span x-text="group.package"></span></x-filament::badge>
+                                        </template>
                                     </button>
                                 </h4>
 
                                 <span class="inline-grid text-sm text-gray-500 tabular-nums dark:text-gray-400" data-fin-protector-count-width>
-                                    <span x-text="count(scopes.groups[group.id])" class="col-start-1 row-start-1" data-fin-protector-count="group"></span>
-                                    <span x-text="widest('plain')" class="invisible col-start-1 row-start-1" aria-hidden="true"></span>
-                                    <span x-text="widest('shown')" class="invisible col-start-1 row-start-1" aria-hidden="true"></span>
+                                    <span x-text="count(scopes.groups[group.id])" class="col-start-1 row-start-1" dir="ltr" aria-hidden="true" data-fin-protector-count="group"></span>
+                                    <span x-text="widest()" class="invisible col-start-1 row-start-1" dir="ltr" aria-hidden="true"></span>
+                                    <span x-text="sentence(scopes.groups[group.id])" class="fi-sr-only"></span>
                                 </span>
 
                                 <template x-if="! isDisabled">
@@ -308,28 +320,11 @@
             </section>
         </template>
 
-        {{-- What the script clones. Every class name is here, so the host's theme finds it. --}}
-        <template x-ref="rows">
-            <div class="grid gap-y-3 px-3 py-3" x-ignore></div>
-        </template>
-
-        <template x-ref="row">
-            <div role="group" class="grid gap-x-4 gap-y-1 sm:grid-cols-[14rem_1fr]" data-fin-protector-row>
-                <div class="flex items-start gap-x-2">
-                    {{-- The row's own checkbox goes here. A row with one box to tick keeps the empty place, so the names stand in one column. --}}
-                    @unless ($isReadOnly)
-                        <span class="flex h-5 w-4 shrink-0 items-center" data-check></span>
-                    @endunless
-                    <div class="flex items-start gap-x-2 text-sm font-medium text-gray-950 dark:text-white" data-label><span></span></div>
-                </div>
-                <div class="flex flex-wrap gap-x-4 gap-y-1" data-boxes></div>
-                <div class="grid gap-y-1 sm:col-start-2" data-notes></div>
-            </div>
-        </template>
-
-        <template x-ref="custom">
-            <div class="flex flex-wrap gap-x-4 gap-y-1" data-fin-protector-row></div>
-        </template>
+        {{-- What the script clones. Every class name is here or in the layout's partial, so the host's theme finds it. The layout's partial holds the templates of a row: where its boxes stand is what differs between the layouts. --}}
+        @include('fin-protector::partials.layouts.'.$layout->value, [
+            'isReadOnly' => $isReadOnly,
+            'compact' => $compact,
+        ])
 
         {{-- The lines under a row. One template per kind, so each kind keeps its own classes. --}}
         <template x-ref="description">
@@ -340,19 +335,32 @@
             <p class="font-mono text-xs text-gray-500 dark:text-gray-400" data-fin-protector-note="class"></p>
         </template>
 
+        {{-- What a row shares: Filament's gray badge with an icon and the word, which the keyboard reaches, its lines in Filament's tooltip and read aloud. The script puts one line in per shared sentence, then starts the tooltip, which reads them as it starts. --}}
         <template x-ref="shared">
-            <p class="text-xs text-gray-500 dark:text-gray-400" data-fin-protector-note="shared"></p>
+            <span
+                tabindex="0"
+                class="inline-flex w-fit rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                x-tooltip="{ content: $el.querySelector('[data-lines]').innerHTML, theme: $store.theme, allowHTML: true }"
+                data-fin-protector-tip
+                data-fin-protector-note="shared"
+            >
+                <x-filament::badge size="sm" color="gray" icon="heroicon-m-square-2-stack">{{ __('fin-protector::editor.shared.label') }}</x-filament::badge>
+                <span class="fi-sr-only" data-lines></span>
+            </span>
         </template>
+
+        <template x-ref="shared-line"><span class="block"></span></template>
 
         <template x-ref="detail">
             <p class="font-mono text-xs text-gray-500 dark:text-gray-400" data-fin-protector-note="detail"></p>
         </template>
 
+        {{-- A mark: its badge, which the keyboard reaches, with its sentence in Filament's tooltip and read aloud. --}}
         @foreach (['none', 'none-strict', 'custom'] as $mark)
             <template x-ref="mark-{{ $mark }}">
                 <p class="flex flex-wrap items-center gap-x-2 text-xs text-gray-500 dark:text-gray-400" data-fin-protector-note="mark" data-fin-protector-mark="{{ $mark }}">
-                    <x-filament::badge size="sm" :color="$mark === 'custom' ? 'info' : 'warning'">{{ __('fin-protector::editor.marks.'.$mark.'.label') }}</x-filament::badge>
-                    <span>{{ __('fin-protector::editor.marks.'.$mark.'.text') }}</span>
+                    <x-filament::badge size="sm" :color="$mark === 'custom' ? 'info' : 'warning'" :tooltip="__('fin-protector::editor.marks.'.$mark.'.text')" tabindex="0" class="outline-none focus-visible:ring-2 focus-visible:ring-primary-500" data-fin-protector-tip>{{ __('fin-protector::editor.marks.'.$mark.'.label') }}</x-filament::badge>
+                    <span class="fi-sr-only">{{ __('fin-protector::editor.marks.'.$mark.'.text') }}</span>
                 </p>
             </template>
         @endforeach
@@ -365,34 +373,10 @@
             </span>
         </template>
 
-        {{-- What a count reads: how many are selected in the editor, how many the role holds on its view page. --}}
+        {{-- What a count reads: the figures, the same in every language, and the sentence a screen reader reads in their place, how many are selected in the editor or how many the role holds on its view page. --}}
         <template x-ref="counts">
-            <span data-count="plain">{{ __($isReadOnly ? 'fin-protector::editor.count_held' : 'fin-protector::editor.count') }}</span>
-            <span data-count="shown">{{ __($isReadOnly ? 'fin-protector::editor.count_held_shown' : 'fin-protector::editor.count_shown') }}</span>
-        </template>
-
-        <template x-ref="box">
-            <div class="grid">
-                @if ($isReadOnly)
-                    {{-- Filament's icons of a yes-or-no entry, in its icon entry's own class, each with the word it reads aloud. The cross is gray: a role that holds a few of 300 permissions would be a page of red. --}}
-                    <span class="flex items-center gap-x-2 text-sm text-gray-700 dark:text-gray-200">
-                        <span class="fi-in-icon w-auto" data-held hidden>
-                            {{ generate_icon_html(Heroicon::OutlinedCheckCircle, alias: InfolistsIconAlias::COMPONENTS_ICON_ENTRY_TRUE, attributes: (new FilamentComponentAttributeBag)->color(IconComponent::class, 'success')) }}
-                            <span class="fi-sr-only">{{ __('filament-infolists::components.entries.icon.true') }}</span>
-                        </span>
-                        <span class="fi-in-icon w-auto" data-not-held hidden>
-                            {{ generate_icon_html(Heroicon::OutlinedXCircle, alias: InfolistsIconAlias::COMPONENTS_ICON_ENTRY_FALSE, attributes: (new FilamentComponentAttributeBag)->color(IconComponent::class, 'gray')) }}
-                            <span class="fi-sr-only">{{ __('filament-infolists::components.entries.icon.false') }}</span>
-                        </span>
-                        <span data-text></span>
-                    </span>
-                @else
-                    <label class="flex items-center gap-x-2 text-sm text-gray-700 dark:text-gray-200">
-                        <x-filament::input.checkbox />
-                        <span data-text></span>
-                    </label>
-                @endif
-            </div>
+            <span data-count="figures">:selected / :total</span>
+            <span data-count="sentence">{{ __($isReadOnly ? 'fin-protector::editor.count_held' : 'fin-protector::editor.count') }}</span>
         </template>
 
         <template x-ref="page">
@@ -401,6 +385,14 @@
 
         <template x-ref="widget">
             <span data-fin-protector-type="widget"><x-filament::badge size="sm" color="gray">{{ __('fin-protector::editor.types.widget') }}</x-filament::badge></span>
+        </template>
+
+        {{-- A package's heading, over its rows in a group that holds the rows of more than one source: its short Composer name, which the script writes in. It spans a line of the grid or the strip it stands in. --}}
+        <template x-ref="package-head">
+            <h5 class="col-span-full flex basis-full items-center gap-x-1.5 text-sm font-medium text-gray-950 dark:text-white" data-fin-protector-package>
+                <x-filament::icon icon="heroicon-m-cube" class="size-4 text-gray-400 dark:text-gray-500" />
+                <span data-package></span>
+            </h5>
         </template>
 
         <template x-ref="reason">

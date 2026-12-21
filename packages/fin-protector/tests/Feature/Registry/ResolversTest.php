@@ -349,11 +349,11 @@ it('gives an ability its name as words when the host\'s label resolver throws fo
 
     $orders = finProtectorEntry(OrderResource::class, 'staff');
 
-    expect($orders->abilityLabels['markPaid'])->toBe('Mark Paid')
+    expect($orders->abilityLabels['markPaid'])->toBe('Mark paid')
         ->and($orders->abilityLabels['refund'])->toBe('Refund the order')
         ->and($orders->abilityLabels['viewAny'])->toBe('List')
         ->and($orders->keys['markPaid'])->toBe('order.markPaid')
-        ->and(FinProtector::find('order.markPaid')->label)->toBe('Mark Paid')
+        ->and(FinProtector::find('order.markPaid')->label)->toBe('Mark paid')
         ->and(finProtectorRegistryFindings(OrderResource::class))->toBe([
             [FindingType::ClassFailed, ['method' => 'abilityLabel', 'message' => 'ability label failed'], 'staff'],
         ]);
@@ -378,7 +378,7 @@ it('labels a custom permission by its key as words when the host\'s label resolv
     config()->set('fin-protector.resolvers', ['labels' => FailingLabels::class]);
     config()->set('fin-protector.custom', ['impersonate-users' => ['label' => 'fails'], 'reports.export' => ['label' => 'Export reports']]);
 
-    expect(FinProtector::find('impersonate-users')->label)->toBe('Impersonate Users')
+    expect(FinProtector::find('impersonate-users')->label)->toBe('Impersonate users')
         ->and(FinProtector::find('reports.export')->label)->toBe('Export reports')
         ->and(FinProtector::find('acme.purge')->label)->toBe('Purge the media library')
         ->and(finProtectorRegistryFindings('impersonate-users'))->toBe([

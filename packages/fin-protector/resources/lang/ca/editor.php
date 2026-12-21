@@ -28,9 +28,7 @@ return [
         'case' => 'No es pot seleccionar: la clau només es diferencia de «:detail» en majúscules i minúscules.',
     ],
     'count' => 'Seleccionats: :selected de :total',
-    'count_shown' => 'Seleccionats: :selected de :total, visibles: :shown',
     'count_held' => 'Assignats: :selected de :total',
-    'count_held_shown' => 'Assignats: :selected de :total, visibles: :shown',
     'marks' => [
         'none' => [
             'label' => 'Sense política',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Compartit',
         'all' => 'Compartit amb: :panels',
         'some' => '{1} :abilities es comparteix amb: :panels|[2,*] :abilities es comparteixen amb: :panels',
         'same' => 'El mateix permís que :names',

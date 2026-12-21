@@ -28,9 +28,7 @@ return [
         'case' => 'Belgilab bo\'lmaydi: bu kalit ":detail" bilan faqat katta-kichik harflarda farq qiladi.',
     ],
     'count' => 'Belgilangan: :selected / :total',
-    'count_shown' => 'Belgilangan: :selected / :total, ko\'rsatilgan: :shown',
     'count_held' => 'Berilgan: :selected / :total',
-    'count_held_shown' => 'Berilgan: :selected / :total, ko\'rsatilgan: :shown',
     'marks' => [
         'none' => [
             'label' => 'Siyosat yo\'q',
@@ -51,6 +49,7 @@ return [
         ],
     ],
     'shared' => [
+        'label' => 'Umumiy',
         'all' => ':panels bilan umumiy',
         'some' => '{1} :panels bilan umumiy: :abilities|[2,*] :panels bilan umumiy: :abilities',
         'same' => ':names bilan bir xil ruxsat',
