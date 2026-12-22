@@ -1,0 +1,164 @@
+# Coming from Shield
+
+How to move an app from Filament Shield to Protector, keeping its roles, its permission rows and its policies. Protector is an alternative to Shield: use one or the other. Having both installed is not supported.
+
+**The steps below come from our own move of one app.** They were not run end to end on an app with Shield removed. If a step is wrong or missing for your app, please [open an issue](https://github.com/finity-labs/fin-protector/issues).
+
+## What carries over
+
+- **Spatie's rows.** Roles, permissions and who holds them are in spatie/laravel-permission's tables, and Protector reads them as they are. Nothing is renamed or deleted.
+- **The policies Shield generated.** They are plain Laravel classes in `app/Policies` that call `$user->can('ViewAny:Post')`. They keep deciding.
+- **The names.** Protector builds its keys in Shield's default shape with three settings, so the editor offers each permission under the name the app already has.
+
+What does not carry over is what Shield did at run time: its role policy, its page and widget checks, its super admin and `panel_user`, and its commands. Step 6 lists them.
+
+## 1. Install Protector
+
+Spatie's tables are there already. Install the package, add the theme's `@source` line and run `filament:assets`, as [Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md) says. Leave the plugin off the panel until step 4.
+
+## 2. Keys in Shield's shape
+
+Publish the config (`php artisan vendor:publish --tag=fin-protector-config`) and set:
+
+```php
+'keys' => [
+    'format' => '{ability}:{model}',
+    'case' => 'pascal',
+    'ability_case' => 'pascal',
+],
+```
+
+This gives Shield's defaults: the ability, a colon, then the class name of the model, page or widget, with ability and name both in pascal case: `ViewAny:Post`, `Update:Post`, `View:SalesReport`. The Roles screen's own keys become `ViewAny:Role` to `Replicate:Role`.
+
+If your Shield config changes the separator or the case, or keys pages by something other than the class, the three settings may not match it. See [What the settings can't match](https://github.com/finity-labs/fin-protector/blob/main/docs/coming-from-shield.md#what-the-settings-cant-match).
+
+## 3. List what the app has
+
+Shield made permission rows for a fixed list of abilities per resource, and for every page and widget. Protector offers what the code declares. Tell it what exists, so the editor offers exactly the rows the app has:
+
+- **Resources.** Shield's default list is twelve abilities for every resource. Protector's is six, plus the four soft-delete ones for a model that uses `SoftDeletes`. Where every resource has the same set, put that set in `default_abilities`. Where a resource differs, give it `only` and `add` under `overrides`. With `add` alone the editor would also offer abilities that have no row.
+- **Pages and widgets.** Each needs an `overrides` entry, or `#[Permissions]` on the class. An empty entry gives one box, `view`.
+- **Custom permissions.** Under `custom`, with each key written exactly as it is stored. Shield formats its custom keys by default (`view:system_log` becomes `View:SystemLog`); Protector stores yours as written.
+- **What has no rows.** Leave it out with `exclude`. Two resources on one model offer the same keys; `exclude` one of them if you want one row in the editor.
+
+This is the config of the app we moved, trimmed. Its Shield config generated eleven abilities, without `deleteAny`:
+
+```php
+return [
+    'keys' => [
+        'format' => '{ability}:{model}',
+        'case' => 'pascal',
+        'ability_case' => 'pascal',
+    ],
+
+    // The permissions that belong to no class, as stored.
+    'custom' => [
+        'ViewAdminPanel' => ['label' => 'Access Admin Panel'],
+        'ViewManagementPanel' => ['label' => 'Access Management Panel'],
+    ],
+
+    // A resource with no permission rows.
+    'exclude' => [
+        App\Filament\Resources\DemoInvoices\DemoInvoiceResource::class,
+    ],
+
+    'overrides' => [
+        // Resources: "only" keeps the basic abilities that have a row, "add" lists the others.
+        FinityLabs\FinCodex\Resources\ArticleResource::class => [
+            'only' => ['viewAny', 'view', 'create', 'update', 'delete'],
+            'add' => ['restore', 'import', 'convert', 'viewAllPanels'],
+        ],
+        FinityLabs\FinMail\Resources\SentEmailResource\SentEmailResource::class => [
+            'only' => ['viewAny', 'view'],
+            'add' => ['resend'],
+        ],
+
+        // Pages and widgets: the entry is what lists each, with "view".
+        FinityLabs\FinCodex\Pages\HelpCenter::class => [],
+        FinityLabs\FinSentinel\Pages\LogFileList::class => [],
+        // ... one line per page and widget Shield had a row for
+    ],
+];
+```
+
+`config/fin-protector.php` is merged by top-level key: a `keys` block in your file replaces the package's block whole.
+
+## 4. Swap the plugin
+
+In each panel provider, take Shield's plugin off and put Protector's on:
+
+```php
+use FinityLabs\FinProtector\FinProtectorPlugin;
+
+->plugins([
+    // FilamentShieldPlugin::make(),   removed
+    FinProtectorPlugin::make()
+        ->navigationGroup('Settings')
+        ->navigationSort(200),
+])
+```
+
+Move the navigation group and sort you had for Shield's Roles screen to Protector's line ([plugin options](https://github.com/finity-labs/fin-protector/blob/main/docs/roles-screen.md#plugin-options)). Where the app caches Filament's components, run `php artisan filament:cache-components`. An `overrides` entry keyed by Shield's own Roles class now matches nothing, is reported, and can go.
+
+## 5. A policy on the role model
+
+Protector's Roles screen is closed until the role model has a policy. Shield registered `app/Policies/RolePolicy.php` itself (its `register_role_policy` setting). Laravel does not find that class for Spatie's `Role` model by its naming rule, so after Shield is gone nothing registers it. Two ways:
+
+- **Keep it.** Register it yourself, and give it a `replicate` method, which the Replicate action asks for, in the style of the generated ones:
+
+  ```php
+  // AppServiceProvider::boot()
+  Gate::policy(\Spatie\Permission\Models\Role::class, \App\Policies\RolePolicy::class);
+  ```
+
+  ```php
+  public function replicate(AuthUser $authUser, Role $role): bool
+  {
+      return $authUser->can('Replicate:Role');
+  }
+  ```
+
+- **Use Protector's.** Delete the file, and add `->registerRolePolicy()` to the plugin. The policy's six methods check `ViewAny:Role` to `Replicate:Role` under the step 2 settings.
+
+## 6. What Shield did that the app now does
+
+0.1.0 has no counterpart for these. Until a later release has one, the app does each with plain Laravel and Filament:
+
+- **Policies outside Laravel's discovery.** Shield could register a generated policy whose model Laravel's naming rule does not reach, such as a vendor package's model. Register each with `Gate::policy()` in a service provider.
+- **Page and widget checks.** Shield's `HasPageShield` and `HasWidgetShield` traits checked the page's or widget's permission in `canAccess()` and `canView()`. Remove the traits and write the check:
+
+  ```php
+  public static function canAccess(): bool
+  {
+      return auth()->user()?->can('View:SalesReport') ?? false;
+  }
+  ```
+
+  A page or widget of a vendor package that checked through Shield may be open to everyone once Shield is gone. Read how each package checks without it.
+- **Super admin.** Shield's `super_admin` role passed every check through the Gate when its `define_via_gate` was on, or held every permission row when it was off. With the Gate: Spatie's `Gate::before` recipe ([Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#the-first-admin)). Without it: the role keeps the rows it holds, and gets new ones from the Roles screen, where "Select all" covers the whole role.
+- **`panel_user`.** Shield's `HasPanelShield` trait let a user into a panel by the `panel_user` or `super_admin` role. Remove the trait and write the user model's own `canAccessPanel()`.
+- **Commands.** `shield:generate`, `shield:super-admin`, `shield:seeder` and the rest have no counterpart in 0.1.0. Write new policies by hand, checking the keys the editor shows. The editor creates a permission row when a box is ticked and saved, so no row needs generating first.
+
+## 7. Remove Shield
+
+```bash
+composer remove bezhansalleh/filament-shield
+```
+
+Then delete `config/filament-shield.php`, and remove Shield's traits and imports from the user model, pages and widgets. The permission rows and the generated policies stay.
+
+## 8. Check
+
+Open a role on the Roles screen.
+
+- The line under the editor about unlisted permissions should be empty. A name in it is a row Protector does not offer: list its class, an ability, or a custom key in step 3, or leave it, since a save never removes it.
+- A role that held every permission should show every box ticked.
+- With `app.debug` on, the findings box names any config entry that matched nothing and any value the package could not read.
+
+## What the settings can't match
+
+The three settings cover Shield's default shape. They do not produce a dot moved or dropped, `FAQ` kept in capitals, upper snake case, a key that follows the resource class and not its model, or a word other than `view` for a page or a widget. An ability written in capitals or with an acronym (`exportPDF`) is split into a word at every capital. For such keys, give the class exact keys with `keys`, or write a key builder of your own ([resolvers](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md#resolvers)), which replaces the three settings.
+
+## If a step is wrong
+
+These steps are from one app's move, read against Shield 4.3.1's source and not run end to end on an app with Shield removed. If one is wrong or missing for yours, [open an issue](https://github.com/finity-labs/fin-protector/issues) with your Shield config and what the editor showed.

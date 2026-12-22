@@ -20,4 +20,10 @@ interface ResolvesLabels
     public function abilityLabel(Entity $entity, string $ability): string;
 
     public function customLabel(CustomPermission $permission): string;
+
+    /**
+     * The word for one of Filament's twelve abilities, heading its column
+     * in the editor. No entry: the same word for every row.
+     */
+    public function standardAbilityLabel(string $ability): string;
 }

@@ -8,6 +8,7 @@ use Closure;
 use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Data\Finding;
 use FinityLabs\FinProtector\Editor\CollisionLines;
+use FinityLabs\FinProtector\Editor\EditorSettings;
 use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Enums\TreeLayout;
 use FinityLabs\FinProtector\FinProtectorPlugin;
@@ -146,24 +147,20 @@ trait DrawsPermissionTree
     /**
      * How the tree is drawn: the layout the plugin of the panel the screen
      * is in sets, else the config's, else the matrix. A value nobody knows
-     * counts as unset.
+     * counts as unset, and the registry reports it.
      */
     public function getTreeLayout(): TreeLayout
     {
-        $configured = config('fin-protector.editor.layout');
-
-        return FinProtectorPlugin::on()?->getEditorLayout()
-            ?? (is_string($configured) ? TreeLayout::tryFrom($configured) : null)
-            ?? TreeLayout::Matrix;
+        return FinProtectorPlugin::on()?->getEditorLayout() ?? app(EditorSettings::class)->layout();
     }
 
     /**
      * Whether the tree uses the tighter spacing: as the plugin of the panel
-     * the screen is in says, else as the config's value reads, else not.
+     * the screen is in says, else as the config says, for true only.
      */
     public function isCompactTree(): bool
     {
-        return FinProtectorPlugin::on()?->isCompactEditor() ?? (bool) config('fin-protector.editor.compact');
+        return FinProtectorPlugin::on()?->isCompactEditor() ?? app(EditorSettings::class)->isCompact();
     }
 
     /**
@@ -199,7 +196,7 @@ trait DrawsPermissionTree
      */
     public function isShowingDeclarationMistakes(): bool
     {
-        return (bool) config('app.debug');
+        return app()->hasDebugModeEnabled();
     }
 
     /**

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Filament\Facades\Filament;
 use Filament\Infolists\Components\Entry;
+use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Enums\TreeLayout;
+use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\FinProtectorPlugin;
 use FinityLabs\FinProtector\Forms\Components\PermissionsField;
 use FinityLabs\FinProtector\Infolists\Components\PermissionsEntry;
@@ -200,12 +202,15 @@ it('lets the plugin of the panel the screen is in win over the config on that pa
         ->and($field->getTreeLayout())->toBe(TreeLayout::List);
 });
 
-it('draws the matrix, silently, for a layout it does not know', function (mixed $layout): void {
+it('draws the matrix and reports a finding for a layout it does not know', function (mixed $layout): void {
     config(['fin-protector.editor.layout' => $layout]);
 
     $field = finProtectorSettingsField($this->role);
 
-    expect($field->getTreeLayout())->toBe(TreeLayout::Matrix);
+    expect($field->getTreeLayout())->toBe(TreeLayout::Matrix)
+        ->and(finProtectorRegistryFindings('editor.layout'))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'editor.layout', 'expected' => 'matrix, list, cards or a TreeLayout case'], null],
+        ]);
 
     // The page is drawn, with the matrix handed to the tree.
     $seen = finProtectorPartialSettings();
@@ -215,11 +220,42 @@ it('draws the matrix, silently, for a layout it does not know', function (mixed 
 })->with([
     'a word it does not know' => ['grid'],
     'an empty string' => [''],
-    'null' => [null],
     'cards in capitals' => ['CARDS'],
     'a known word in capitals' => ['LIST'],
     'a number' => [1],
     'a list' => [['list']],
+]);
+
+it('draws the matrix and reports nothing for a layout set to null, as a file that leaves it out', function (): void {
+    config(['fin-protector.editor.layout' => null]);
+
+    $field = finProtectorSettingsField($this->role);
+
+    expect($field->getTreeLayout())->toBe(TreeLayout::Matrix)
+        ->and(finProtectorRegistryFindings('editor.layout'))->toBe([])
+        ->and(finProtectorRegistryFindings('editor'))->toBe([]);
+
+    $seen = finProtectorPartialSettings();
+    Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->assertOk();
+
+    expect($seen->getArrayCopy())->toBe([['layout' => TreeLayout::Matrix, 'compact' => false]]);
+});
+
+it('draws the layout the config names as a TreeLayout case, and reports nothing', function (TreeLayout $layout): void {
+    config(['fin-protector.editor.layout' => $layout]);
+
+    $field = finProtectorSettingsField($this->role);
+
+    expect($field->getTreeLayout())->toBe($layout)
+        ->and(finProtectorRegistryFindings('editor.layout'))->toBe([]);
+
+    $seen = finProtectorPartialSettings();
+    Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->assertOk();
+
+    expect($seen->getArrayCopy())->toBe([['layout' => $layout, 'compact' => false]]);
+})->with([
+    'the cards' => [TreeLayout::Cards],
+    'the list' => [TreeLayout::List],
 ]);
 
 it('draws the cards where the config or the plugin of the panel sets them, as a word or as the layout, and names the three layouts in the config\'s comment', function (): void {
@@ -263,23 +299,32 @@ it('draws the cards where the config or the plugin of the panel sets them, as a 
 
 it('draws the matrix with Filament\'s spacing when the config has no editor settings, as a file published before them', function (): void {
     $field = finProtectorSettingsField($this->role);
+    // The registry is read again each time, and reports nothing about the editor.
+    $findings = function (): array {
+        FinProtector::forget();
+
+        return [finProtectorRegistryFindings('editor'), finProtectorRegistryFindings('editor.layout'), finProtectorRegistryFindings('editor.compact')];
+    };
 
     config()->set('fin-protector.editor', null);
 
     expect($field->getTreeLayout())->toBe(TreeLayout::Matrix)
-        ->and($field->isCompactTree())->toBeFalse();
+        ->and($field->isCompactTree())->toBeFalse()
+        ->and($findings())->toBe([[], [], []]);
 
     config()->set('fin-protector.editor', []);
 
     expect($field->getTreeLayout())->toBe(TreeLayout::Matrix)
-        ->and($field->isCompactTree())->toBeFalse();
+        ->and($field->isCompactTree())->toBeFalse()
+        ->and($findings())->toBe([[], [], []]);
 
     config()->set('fin-protector', Arr::except(config('fin-protector'), ['editor']));
 
     expect(config()->has('fin-protector.editor'))->toBeFalse()
         ->and(config()->has('fin-protector.resolvers'))->toBeTrue()
         ->and($field->getTreeLayout())->toBe(TreeLayout::Matrix)
-        ->and($field->isCompactTree())->toBeFalse();
+        ->and($field->isCompactTree())->toBeFalse()
+        ->and($findings())->toBe([[], [], []]);
 
     // A panel whose plugin sets neither reads the same.
     Filament::setCurrentPanel(Filament::getPanel('admin'));
@@ -288,12 +333,15 @@ it('draws the matrix with Filament\'s spacing when the config has no editor sett
         ->and($field->isCompactTree())->toBeFalse();
 });
 
-it('uses the compact spacing only when the value reads as true', function (mixed $value, bool $compact): void {
+it('uses the compact spacing for true only, and reports any other value but null', function (mixed $value, bool $compact, bool $reported): void {
     config(['fin-protector.editor.compact' => $value]);
 
     $field = finProtectorSettingsField($this->role);
 
-    expect($field->isCompactTree())->toBe($compact);
+    expect($field->isCompactTree())->toBe($compact)
+        ->and(finProtectorRegistryFindings('editor.compact'))->toBe($reported ? [
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'editor.compact', 'expected' => 'true or false'], null],
+        ] : []);
 
     // The plugin reads a closure's answer the same way.
     FinProtectorPlugin::on(Filament::getPanel('admin'))->compactEditor(fn (): mixed => $value);
@@ -302,15 +350,96 @@ it('uses the compact spacing only when the value reads as true', function (mixed
 
     expect($field->isCompactTree())->toBe($value === null ? ! $compact : $compact);
 })->with([
-    'true' => [true, true],
-    'one, as an env file gives it' => ['1', true],
-    'the number one' => [1, true],
-    'false' => [false, false],
-    'zero' => [0, false],
-    'zero as text' => ['0', false],
-    'an empty string' => ['', false],
-    'null' => [null, false],
+    'true' => [true, true, false],
+    'false' => [false, false, false],
+    'null' => [null, false, false],
+    'one, as an env file gives it' => ['1', false, true],
+    'the number one' => [1, false, true],
+    'zero' => [0, false, true],
+    'zero as text' => ['0', false, true],
+    'an empty string' => ['', false, true],
+    'false as text' => ['false', false, true],
+    'yes' => ['yes', false, true],
 ]);
+
+it('leaves the spacing to the config when the plugin is handed null', function (): void {
+    $field = finProtectorSettingsField($this->role);
+    $plugin = FinProtectorPlugin::on(Filament::getPanel('admin'));
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    config(['fin-protector.editor.compact' => false]);
+    $plugin->compactEditor(true);
+
+    expect($field->isCompactTree())->toBeTrue();
+
+    expect($plugin->compactEditor(null))->toBe($plugin)
+        ->and($plugin->isCompactEditor())->toBeNull()
+        ->and($field->isCompactTree())->toBeFalse();
+
+    config(['fin-protector.editor.compact' => true]);
+
+    expect($field->isCompactTree())->toBeTrue();
+});
+
+it('reports a layout the plugin is handed that names none, on its panel, and leaves the layout to the config; a closure is not asked', function (): void {
+    config(['fin-protector.editor.layout' => 'list']);
+    $plugin = FinProtectorPlugin::on(Filament::getPanel('admin'));
+    $plugin->editorLayout('grid');
+
+    $field = finProtectorSettingsField($this->role);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    expect($field->getTreeLayout())->toBe(TreeLayout::List)
+        ->and(finProtectorRegistryFindings('grid'))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'plugin', 'plugin' => 'fin-protector', 'field' => 'editorLayout', 'expected' => 'matrix, list, cards or a TreeLayout case'], 'admin'],
+        ])
+        ->and(finProtectorRegistryFindings('editor.layout'))->toBe([]);
+
+    // A closure is asked when the tree is drawn, never when the registry is built.
+    $asked = 0;
+    $plugin->editorLayout(function () use (&$asked): string {
+        $asked++;
+
+        return 'grid';
+    });
+    FinProtector::forget();
+
+    expect(finProtectorRegistryFindings('grid'))->toBe([])
+        ->and($asked)->toBe(0)
+        ->and($field->getTreeLayout())->toBe(TreeLayout::List)
+        ->and($asked)->toBe(1);
+});
+
+it('reports a name under editor that is neither layout nor compact, and reads the two it knows', function (): void {
+    config(['fin-protector.editor' => ['layout' => 'list', 'compact' => true, 'compat' => true]]);
+
+    $field = finProtectorSettingsField($this->role);
+
+    expect($field->getTreeLayout())->toBe(TreeLayout::List)
+        ->and($field->isCompactTree())->toBeTrue()
+        ->and(finProtectorRegistryFindings('editor'))->toBe([
+            [FindingType::UnknownArgument, ['layer' => 'config', 'argument' => 'compat'], null],
+        ])
+        ->and(finProtectorRegistryFindings('editor.layout'))->toBe([])
+        ->and(finProtectorRegistryFindings('editor.compact'))->toBe([]);
+});
+
+it('reports editor settings that are not an array, and draws the matrix with Filament\'s spacing', function (): void {
+    config(['fin-protector.editor' => 'matrix']);
+
+    $field = finProtectorSettingsField($this->role);
+
+    expect($field->getTreeLayout())->toBe(TreeLayout::Matrix)
+        ->and($field->isCompactTree())->toBeFalse()
+        ->and(finProtectorRegistryFindings('editor'))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'editor', 'expected' => 'array'], null],
+        ]);
+
+    $seen = finProtectorPartialSettings();
+    Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->assertOk();
+
+    expect($seen->getArrayCopy())->toBe([['layout' => TreeLayout::Matrix, 'compact' => false]]);
+});
 
 it('resolves the layout and the spacing of the View page\'s entry as those of the field, on each panel', function (): void {
     config(['fin-protector.editor.layout' => 'list', 'fin-protector.editor.compact' => true]);

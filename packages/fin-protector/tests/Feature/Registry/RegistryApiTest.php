@@ -169,5 +169,5 @@ it('leaves the panel of the request and its configuration keys as they were', fu
 it('is one final class, bound for the length of a request', function (): void {
     expect((new ReflectionClass(PermissionRegistry::class))->isFinal())->toBeTrue()
         ->and(array_map(fn (ReflectionMethod $method): string => $method->getName(), (new ReflectionClass(PermissionRegistry::class))->getMethods(ReflectionMethod::IS_PUBLIC)))
-        ->toBe(['__construct', 'keys', 'permissions', 'find', 'entities', 'findings', 'collisions', 'forget']);
+        ->toBe(['__construct', 'keys', 'permissions', 'find', 'entities', 'findings', 'collisions', 'forget', 'standardAbilityLabels']);
 });

@@ -340,11 +340,25 @@ class FinProtectorPlugin implements Plugin
     }
 
     /**
-     * Whether the role editor uses the tighter spacing on this panel. It
-     * changes the spacing only. Left unset, the config's editor.compact
-     * decides.
+     * The value editorLayout() was handed when it is no closure and names
+     * no layout, for the registry to report. Null otherwise. A closure is
+     * not asked here: its answer is read when the tree is drawn.
+     *
+     * @internal
      */
-    public function compactEditor(bool|Closure $condition = true): static
+    public function getUnknownEditorLayout(): ?string
+    {
+        $layout = $this->editorLayout;
+
+        return is_string($layout) && TreeLayout::tryFrom($layout) === null ? $layout : null;
+    }
+
+    /**
+     * Whether the role editor uses the tighter spacing on this panel. It
+     * changes the spacing only. Left unset, or set to null, the config's
+     * editor.compact decides.
+     */
+    public function compactEditor(bool|Closure|null $condition = true): static
     {
         $this->compactEditor = $condition;
 
@@ -353,11 +367,13 @@ class FinProtectorPlugin implements Plugin
 
     /**
      * Whether this panel's editor is compact, or null where nothing is set.
+     * A closure's answer reads as the config's value does: true only is
+     * compact.
      */
     public function isCompactEditor(): ?bool
     {
         $compact = $this->evaluate($this->compactEditor);
 
-        return $compact === null ? null : (bool) $compact;
+        return $compact === null ? null : $compact === true;
     }
 }

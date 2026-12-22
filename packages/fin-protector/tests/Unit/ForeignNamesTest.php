@@ -15,8 +15,9 @@ function finProtectorForeignNames(): array
 }
 
 /**
- * The package's code, manifests and workflows. README.md, CHANGELOG.md and
- * LICENSE are left out on purpose: docs may talk about other packages.
+ * The package's code, manifests and workflows. README.md, CHANGELOG.md,
+ * LICENSE and docs/ are left out on purpose: docs may talk about other
+ * packages.
  *
  * @return list<string>
  */

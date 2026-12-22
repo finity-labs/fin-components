@@ -133,6 +133,13 @@ it('keeps the package\'s own classes closed and their contracts typed', function
         ->and(array_values(class_implements(LabelResolver::class)))->toBe([ResolvesLabels::class]);
 });
 
+it('asks a label resolver for the word over each of Filament\'s columns through its contract', function (): void {
+    $method = (new ReflectionClass(ResolvesLabels::class))->getMethod('standardAbilityLabel');
+
+    expect(array_map(fn (ReflectionParameter $parameter): array => [$parameter->getName(), (string) $parameter->getType()], $method->getParameters()))->toBe([['ability', 'string']])
+        ->and((string) $method->getReturnType())->toBe('string');
+});
+
 it('records a resolver the config names that cannot be used, and goes on with the package\'s own', function (string $name, mixed $class, ?string $message): void {
     config()->set('fin-protector.resolvers', [$name => $class]);
 

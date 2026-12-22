@@ -146,12 +146,15 @@ return [
     | per group with a column for each of Filament's abilities; list, each
     | row with its boxes after its name, as many a line as fit, Filament's
     | abilities in fixed places; or cards, a card per resource with its
-    | boxes two a line. A value it does not know draws the matrix. compact
-    | true gives the tighter spacing, and changes the spacing only. Left at
-    | false, the editor takes Filament's own.
+    | boxes two a line. A TreeLayout case may stand for the word. compact
+    | is true for the tighter spacing, which changes the spacing only, or
+    | false for Filament's own. A value either does not know is reported,
+    | in the editor with debug on, and the matrix or Filament's spacing is
+    | drawn.
     |
     | On a panel that carries the plugin, its editorLayout() and
-    | compactEditor() win over these two.
+    | compactEditor() win over these two. compactEditor(null) leaves the
+    | spacing to this file.
     |
     */
     'editor' => [

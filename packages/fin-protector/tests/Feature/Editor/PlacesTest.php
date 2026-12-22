@@ -3,11 +3,15 @@
 declare(strict_types=1);
 
 use FinityLabs\FinProtector\Editor\PermissionTree;
+use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Registry\LabelResolver;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Resources\Media\MediaResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Post;
 use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesSomePostKeys;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\FailingLabels;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\RenamingDiscovery;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ShoutingLabels;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use Illuminate\Support\Facades\Gate;
 
@@ -178,6 +182,48 @@ it('heads a column with the word the config gives its ability', function (): voi
         ->and(app(LabelResolver::class)->standardAbilityLabel('update'))->toBe('Modify')
         // The box under that column reads the same word.
         ->and($tree['labels'][finProtectorPlacedRow($tree, 'admin', 'Blog', 'Posts')['boxes'][3][1]])->toBe('Modify');
+});
+
+it('heads each of Filament\'s twelve columns with the word of the label resolver the config names', function (): void {
+    config()->set('fin-protector.resolvers.labels', ShoutingLabels::class);
+    FinProtector::forget();
+
+    $tree = app(PermissionTree::class)->for('web');
+    $words = array_map(fn (string $ability): string => mb_strtoupper(app(LabelResolver::class)->standardAbilityLabel($ability)), array_keys(LabelResolver::ABILITIES));
+
+    expect(array_map(fn (int $head): string => $tree['labels'][$head], $tree['heads']))->toBe($words)
+        ->and($tree['labels'][$tree['heads'][3]])->toBe(mb_strtoupper(__(LabelResolver::ABILITIES['update'][0])))
+        ->and($tree['labels'][$tree['heads'][3]])->not->toBe(app(LabelResolver::class)->standardAbilityLabel('update'));
+});
+
+it('heads a column with the package\'s word where the host\'s label resolver throws for it, and records it', function (): void {
+    config()->set('fin-protector.resolvers.labels', FailingLabels::class);
+    FinProtector::forget();
+
+    $tree = app(PermissionTree::class)->for('web');
+    $words = array_map(fn (string $ability): string => app(LabelResolver::class)->standardAbilityLabel($ability), array_keys(LabelResolver::ABILITIES));
+
+    expect(array_map(fn (int $head): string => $tree['labels'][$head], $tree['heads']))->toBe($words)
+        ->and($tree['labels'][$tree['heads'][11]])->toBe(app(LabelResolver::class)->standardAbilityLabel('reorder'))
+        ->and(finProtectorRegistryFindings(FailingLabels::class))->toBe([
+            [FindingType::ClassFailed, ['method' => 'standardAbilityLabel', 'message' => 'standard ability label failed'], null],
+        ]);
+});
+
+it('asks the label resolver for the words over the columns once per build, however many trees are drawn', function (): void {
+    config()->set('fin-protector.resolvers', ['discovery' => RenamingDiscovery::class, 'labels' => FailingLabels::class]);
+    RenamingDiscovery::$runs = 0;
+    FinProtector::forget();
+
+    $heads = fn (array $tree): array => array_map(fn (int $head): string => $tree['labels'][$head], $tree['heads']);
+    $first = $heads(app(PermissionTree::class)->for('web'));
+    $other = $heads(app(PermissionTree::class)->for('backoffice'));
+    $again = $heads(app(PermissionTree::class)->for('web', [], true));
+
+    expect(RenamingDiscovery::$runs)->toBe(1)
+        ->and(finProtectorRegistryFindings(FailingLabels::class))->toHaveCount(1)
+        ->and($other)->toBe($first)
+        ->and($again)->toBe($first);
 });
 
 it('sends the places, the columns and the heads with and without the detail, the same', function (): void {

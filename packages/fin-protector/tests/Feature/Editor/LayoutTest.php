@@ -7,9 +7,12 @@ use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Enums\TreeLayout;
 use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Forms\Components\PermissionsField;
+use FinityLabs\FinProtector\Resources\Roles\Pages\ViewRole;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\Pages\EditRoleForm;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\RoleFormResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Roles\OpenRolePolicy;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -121,7 +124,7 @@ it('keeps every tab in its place: none is hidden, one a search or a filter leave
         // The count it reads and its widest, its section's count of keys, stand in one cell.
         ->and($badge[1] ?? '')->toMatch('/<span class="inline-grid tabular-nums">\s*<span x-text="badge\(sectionIndex\)" class="col-start-1 row-start-1" data-fin-protector-badge><\/span>\s*<span x-text="scopes\.sections\[sectionIndex\]\.keys\.length" class="invisible col-start-1 row-start-1" aria-hidden="true"><\/span>\s*<\/span>/')
         // A section stays on its tab: a click on a dimmed tab opens it.
-        ->and($view)->toContain('<section class="grid gap-y-2" x-show="tab === sectionIndex" data-fin-protector-section>')
+        ->and($view)->toContain('<section class="grid grid-cols-1 gap-y-2" x-show="tab === sectionIndex" data-fin-protector-section>')
         // The status line speaks for the open tab, and not only for the whole tree.
         ->and($status[1] ?? '')->toContain('<span x-show="isOpenTabEmpty()" x-cloak>')
         ->and($method[1] ?? '')->toContain('this.isSearching()')
@@ -247,6 +250,101 @@ it('keeps the page\'s scrollbar in its place while the tree is in the page, so a
     expect(explode(' ', $root[1] ?? ''))->toContain('[html:has(&)]:[scrollbar-gutter:stable]')
         ->and(substr_count($view, 'scrollbar-gutter'))->toBe(1);
 });
+
+it('draws the tree\'s root, the tree and each section as a grid of one column that may shrink below its widest table, in both spacings on the edit and the view page, and lets a class name break in its line', function (): void {
+    $script = (string) file_get_contents(dirname(__DIR__, 3).'/resources/js/components/permissions-field.js');
+
+    // The words of each part that keep it in its column, read from the page as the field or the entry draws it.
+    $words = function (string $html): array {
+        preg_match('/<div class="(fin-protector-permissions\b[^"]*)">/', $html, $root);
+        preg_match('/<div\b[^>]*data-fin-protector-tree[^>]*>/s', $html, $tree);
+        preg_match('/\bclass="([^"]*)"/', $tree[0] ?? '', $treeClass);
+        preg_match_all('/<section class="([^"]*)"[^>]*data-fin-protector-section>/', $html, $sections);
+        preg_match('/<p class="([^"]*)" data-fin-protector-note="class"><\/p>/', finProtectorTemplate($html, 'source'), $source);
+
+        $kept = fn (string $classes, array $wanted): string => implode(' ', array_values(array_intersect($wanted, finProtectorClassWords($classes))));
+
+        return [
+            'root' => $kept($root[1] ?? '', ['grid', 'grid-cols-1']),
+            'tree' => $kept($treeClass[1] ?? '', ['grid', 'grid-cols-1']),
+            'sections' => array_values(array_unique(array_map(fn (string $classes): string => $kept($classes, ['grid', 'grid-cols-1']), $sections[1]))),
+            'class line' => $kept($source[1] ?? '', ['font-mono', 'break-all']),
+        ];
+    };
+
+    $seen = [];
+
+    foreach ([false, true] as $compact) {
+        config(['fin-protector.editor.compact' => $compact]);
+        $seen['edit'.($compact ? ', compact' : '')] = $words(Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html());
+    }
+
+    // The package's own View page, on the panel that carries the plugin.
+    Gate::policy(Role::class, OpenRolePolicy::class);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    foreach ([false, true] as $compact) {
+        config(['fin-protector.editor.compact' => $compact]);
+        $seen['view'.($compact ? ', compact' : '')] = $words(Livewire::test(ViewRole::class, ['record' => $this->role->getKey()])->assertOk()->html());
+    }
+
+    expect($seen)->toBe(array_fill_keys(['edit', 'edit, compact', 'view', 'view, compact'], [
+        'root' => 'grid grid-cols-1',
+        'tree' => 'grid grid-cols-1',
+        'sections' => ['grid grid-cols-1'],
+        'class line' => 'font-mono break-all',
+    ]))
+        // Both are class names, which only the views write.
+        ->and($script)->not->toContain('grid-cols-1')
+        ->and($script)->not->toContain('break-all');
+});
+
+it('keeps one template for the line under a row that says why a box cannot be ticked: the box\'s label in medium weight, then the reason, each in Filament\'s gray with its dark partner and nothing but a space between them, which every layout shares on the edit and the view page', function (TreeLayout $layout): void {
+    config(['fin-protector.editor.layout' => $layout->value]);
+
+    $partials = dirname(__DIR__, 3).'/resources/views/partials';
+    $file = $partials.'/layouts/'.$layout->value.'.blade.php';
+    $own = is_file($file) ? (string) file_get_contents($file) : '';
+
+    $pages = [
+        'edit' => Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html(),
+        'view' => finProtectorDrawnTree($this->role, $layout, false, true),
+    ];
+
+    $script = (string) file_get_contents(dirname(__DIR__, 3).'/resources/js/components/permissions-field.js');
+
+    preg_match('/\n        draw\(container, group, isOpen\) \{(.*?)\n        \},\n/s', $script, $draw);
+
+    $draw = $draw[1] ?? '';
+    $boxes = (int) strpos($draw, 'row.boxes.forEach((box, boxIndex) => {');
+
+    // One template, in the tree's partial, beside the reason a box keeps where its row has no lines under it.
+    expect(substr_count((string) file_get_contents($partials.'/permission-tree.blade.php'), '<template x-ref="reason-line">'))->toBe(1)
+        ->and(substr_count($own, '<template x-ref="reason-line">'))->toBe(0)
+        // The script fills it where the row has lines under it, and puts the row's lines in, and names them as the row's, once its boxes are filled.
+        ->and($script)->toContain("this.\$refs['reason-line']", "querySelector('[data-fin-protector-reason-label]').textContent = tree.labels[box[1]]")
+        ->and($draw)->toContain('this.fill(cell, box, id, boxIndex, under === notes ? null : under)')
+        ->and($boxes)->toBeGreaterThan(0)
+        ->and(strpos($draw, 'below.append(...under)'))->toBeGreaterThan($boxes)
+        ->and(strpos($draw, 'cells.after(lines)'))->toBeGreaterThan($boxes)
+        ->and(strpos($draw, "element.setAttribute('aria-describedby'"))->toBeGreaterThan($boxes)
+        ->and(strpos($draw, 'below.remove()'))->toBeGreaterThan($boxes);
+
+    foreach ($pages as $page => $html) {
+        preg_match('/^\s*<p class="([^"]*)" data-fin-protector-note="reason">\s*<span class="([^"]*)" data-fin-protector-reason-label><\/span>(\s*)<span class="([^"]*)" data-fin-protector-reason><\/span>\s*<\/p>\s*$/', finProtectorTemplate($html, 'reason-line'), $line);
+
+        expect($line)->not->toBe([], $page)
+            ->and(finProtectorClassWords($line[1] ?? ''))->toContain('text-xs')
+            // The box's own label first, in medium weight, as a line under a row reads its gray.
+            ->and(finProtectorClassWords($line[2] ?? ''))->toContain('font-medium', 'text-gray-500', 'dark:text-gray-400')
+            // Then the reason, in the gray and the size the reason beside a box has.
+            ->and(finProtectorClassWords($line[4] ?? ''))->toContain('text-gray-500', 'dark:text-gray-400')
+            // A space between the two and nothing else: a colon or a dash would be text the languages differ on.
+            ->and($line[3] ?? '')->not->toBe('')
+            // The reason beside a box stays for a row with no lines under it.
+            ->and(finProtectorTemplate($html, 'reason'))->toMatch('/^\s*<p class="text-xs text-gray-500 dark:text-gray-400" data-fin-protector-reason><\/p>\s*$/');
+    }
+})->with(TreeLayout::cases());
 
 it('gives a row a checkbox of its own in front of its name, named by Filament\'s "Select all" and the row\'s name, in every layout', function (TreeLayout $layout): void {
     config(['fin-protector.editor.layout' => $layout->value]);
@@ -386,6 +484,38 @@ it('keeps in the list a place, in whose one cell a row\'s box stands over an inv
         ->and(finProtectorTemplate($view, 'sizer'))->toMatch('/data-sizer>\s*<span class="fi-in-icon w-auto">\s*<svg\b.*?<\/svg>\s*<\/span>\s*<span><\/span>/s')
         ->and(finProtectorTemplate($html, 'box'))->toMatch('/<label class="flex items-center gap-x-2 text-sm /');
 });
+
+it('gives an empty place of the list its width and no height, and puts the space between a row\'s lines on its boxes in place of a row gap, pulled back over the first line, in both spacings on the edit and the view page, so a line of only empty places adds nothing', function (bool $compact): void {
+    config(['fin-protector.editor.layout' => 'list', 'fin-protector.editor.compact' => $compact]);
+
+    // The space above a box, and the same pulled back where a row's places and a custom permission's box begin.
+    [$space, $pull] = $compact ? ['mt-1', '-mt-1'] : ['mt-4', '-mt-4'];
+
+    $pages = [
+        'edit' => Livewire::test(EditRoleForm::class, ['record' => $this->role->getKey()])->html(),
+        'view' => finProtectorDrawnTree($this->role, TreeLayout::List, $compact, true),
+    ];
+
+    foreach ($pages as $page => $html) {
+        preg_match('/^\s*<span class="([^"]*)" aria-hidden="true" data-sizer>/', finProtectorTemplate($html, 'sizer'), $sizer);
+        preg_match('/<div class="([^"]*)" data-places data-boxes><\/div>/', finProtectorTemplate($html, 'row'), $places);
+        preg_match('/^\s*<div class="([^"]*)">/', finProtectorTemplate($html, 'box'), $box);
+        preg_match('/^\s*<div class="([^"]*)" data-fin-protector-row><\/div>\s*$/', finProtectorTemplate($html, 'custom'), $custom);
+
+        $line = finProtectorClassWords($places[1] ?? '');
+
+        expect($sizer)->not->toBe([], $page)
+            // An invisible box holds its place's width and gives it no height: a place with no box of the row is a line's width and nothing more.
+            ->and(finProtectorClassWords($sizer[1] ?? ''))->toContain('invisible', 'col-start-1', 'row-start-1', 'h-0')
+            // The places stand side by side with a gap between them, and with none between their lines.
+            ->and($line)->toContain('flex', 'flex-wrap', 'items-start', 'gap-x-4', $pull)
+            ->and(array_values(preg_grep('/^gap-(?:y-)?[\d.]+$/', $line)))->toBe([], $page)
+            // The space between the lines stands above each box, in its place or after the places.
+            ->and(finProtectorClassWords($box[1] ?? ''))->toContain('col-start-1', 'row-start-1', 'grid', $space)
+            // A custom permission's box has the same space above it, pulled back too, so its row keeps its height.
+            ->and(finProtectorClassWords($custom[1] ?? ''))->toContain('col-span-full', $pull);
+    }
+})->with(['Filament\'s spacing' => false, 'compact' => true]);
 
 it('keeps in the list a template of its own for a custom permission, spanning the grid, and none for a row of one box: pages and widgets are rows', function (): void {
     config(['fin-protector.editor.layout' => 'list']);
@@ -531,9 +661,9 @@ it('writes Filament\'s spacing where compact is off and the tighter one where it
             // Both sets written whole, as one string each, so the host's theme finds every class.
             ->and($view)->toContain("\$compact ? '".$compact."' : '".$filament."'");
 
-        // Spacing only: no text size, color, border or width differs.
+        // Spacing only: no text size, color, border or width differs. A margin may be pulled back.
         foreach ($differ as $class) {
-            expect($class)->toMatch('/^(?:[pm][xytrblse]?|gap(?:-[xy])?)-/', $part.': '.$class);
+            expect($class)->toMatch('/^-?(?:[pm][xytrblse]?|gap(?:-[xy])?)-/', $part.': '.$class);
         }
     }
 })->with([
@@ -541,7 +671,10 @@ it('writes Filament\'s spacing where compact is off and the tighter one where it
         'a group\'s rows' => ['rows', '/<div class="([^"]*)" x-ignore>/', 'p-6', 'px-3 py-3'],
         'the gaps between the rows' => ['rows', '/<div class="([^"]*)" x-ignore>/', 'gap-x-4 gap-y-8', 'gap-x-4 gap-y-4'],
         'the lines of a row' => ['row', '/<div class="([^"]*)">\s*<div class="[^"]*" data-places data-boxes>/', 'gap-4', 'gap-y-1'],
-        'the line of a row\'s boxes' => ['row', '/<div class="([^"]*)" data-places data-boxes>/', 'gap-4', 'gap-x-4 gap-y-1'],
+        // The space between a row's lines of boxes stands above each box, and is pulled back over the first line: no row gap, so a line of only empty places adds nothing.
+        'the line of a row\'s boxes' => ['row', '/<div class="([^"]*)" data-places data-boxes>/', '-mt-4', '-mt-1'],
+        'the space above a box' => ['box', '/^\s*<div class="([^"]*)">/', 'mt-4', 'mt-1'],
+        'a custom permission' => ['custom', '/^\s*<div class="([^"]*)" data-fin-protector-row>/', '-mt-4', '-mt-1'],
     ]],
     'the cards' => ['cards', [
         'a group\'s rows' => ['rows', '/<div class="([^"]*)" x-ignore>/', 'p-6', 'px-3 py-3'],

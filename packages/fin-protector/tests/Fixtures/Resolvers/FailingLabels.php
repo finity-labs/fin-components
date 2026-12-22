@@ -13,7 +13,9 @@ use RuntimeException;
 /**
  * A host's label resolver that throws for a text written as "fails", and
  * passes everything else on. A test picks the question by where it writes
- * that word.
+ * that word. The word over a column throws for reorder, whatever the
+ * config says, since a column's word written as "fails" would read the
+ * same from the package.
  */
 final class FailingLabels implements ResolvesLabels
 {
@@ -51,5 +53,14 @@ final class FailingLabels implements ResolvesLabels
         }
 
         return $this->default->customLabel($permission);
+    }
+
+    public function standardAbilityLabel(string $ability): string
+    {
+        if ($ability === 'reorder') {
+            throw new RuntimeException('standard ability label failed');
+        }
+
+        return $this->default->standardAbilityLabel($ability);
     }
 }

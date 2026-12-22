@@ -1,6 +1,6 @@
 {
     "name": "finity-labs/fin-protector",
-    "description": "Roles and permissions for Filament, declared on the resource, with a grouped role editor and plain generated policies",
+    "description": "Roles and permissions for Filament, declared on the resource, with a grouped role editor",
     "keywords": [
         "laravel",
         "filament",

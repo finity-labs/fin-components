@@ -24,7 +24,7 @@
 @endphp
 
 {{-- The page keeps its scrollbar's place while the tree is in it: a tab, a filter or a search that leaves the page shorter than the window would take the scrollbar away and move the whole page, its top bar too, sideways. --}}
-<div class="fin-protector-permissions grid gap-y-4 [html:has(&)]:[scrollbar-gutter:stable]">
+<div class="fin-protector-permissions grid grid-cols-1 gap-y-4 [html:has(&)]:[scrollbar-gutter:stable]">
     {{-- What a collision means for the boxes. The same with debug on or off. --}}
     @if ($collisions !== [])
         <x-filament::section
@@ -102,7 +102,7 @@
         wire:ignore
         wire:key="{{ $key }}"
         data-fin-protector-tree
-        class="grid {{ $compact ? 'gap-y-4' : 'gap-y-6' }}"
+        class="grid grid-cols-1 {{ $compact ? 'gap-y-4' : 'gap-y-6' }}"
     >
         <div class="flex flex-wrap items-center {{ $compact ? 'gap-x-4 gap-y-2' : 'gap-4' }}" data-fin-protector-toolbar>
             {{-- Filament's table search field, copied from its view as that view asks, and bound to the script: it filters what already travelled and sends nothing. --}}
@@ -222,7 +222,7 @@
         @endif
 
         <template x-for="(section, sectionIndex) in sections" :key="section.label">
-            <section class="grid gap-y-2" x-show="tab === sectionIndex" data-fin-protector-section>
+            <section class="grid grid-cols-1 gap-y-2" x-show="tab === sectionIndex" data-fin-protector-section>
                 <div class="flex flex-wrap items-center gap-x-4">
                     {{-- With tabs the tab names the panel, so the heading is there only for what is read aloud. --}}
                     <h3 class="{{ $hasTabs ? 'fi-sr-only' : 'grow text-base font-semibold text-gray-950 dark:text-white' }}" x-text="section.label" x-bind:id="$id('fin-protector-group') + '-section-' + sectionIndex"></h3>
@@ -332,7 +332,7 @@
         </template>
 
         <template x-ref="source">
-            <p class="font-mono text-xs text-gray-500 dark:text-gray-400" data-fin-protector-note="class"></p>
+            <p class="font-mono text-xs break-all text-gray-500 dark:text-gray-400" data-fin-protector-note="class"></p>
         </template>
 
         {{-- What a row shares: Filament's gray badge with an icon and the word, which the keyboard reaches, its lines in Filament's tooltip and read aloud. The script puts one line in per shared sentence, then starts the tooltip, which reads them as it starts. --}}
@@ -395,8 +395,17 @@
             </h5>
         </template>
 
+        {{-- Why a box cannot be ticked, beside the box: for a row with no lines under it, a custom permission or a page or a widget of one box. --}}
         <template x-ref="reason">
             <p class="text-xs text-gray-500 dark:text-gray-400" data-fin-protector-reason></p>
+        </template>
+
+        {{-- Why a box cannot be ticked, as a line under its row where the row has lines under it, so its cell or place keeps only the box: the box's own label, then the reason, with a space between them and nothing else. The script writes both in. --}}
+        <template x-ref="reason-line">
+            <p class="text-xs" data-fin-protector-note="reason">
+                <span class="font-medium text-gray-500 dark:text-gray-400" data-fin-protector-reason-label></span>
+                <span class="text-gray-500 dark:text-gray-400" data-fin-protector-reason></span>
+            </p>
         </template>
 
         <template x-ref="reasons">

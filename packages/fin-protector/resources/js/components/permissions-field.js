@@ -449,7 +449,7 @@ export default function finProtectorPermissionsField({
                 const boxes = element.querySelector('[data-boxes]') ?? element
                 const id = `${container.id}-${rowIndex}`
                 const notes = []
-                // The class of a twin and the policy's detail: in a row of their own under a row with cells, where the page has one, or in the row's own line under its boxes, where it has one; else among the notes.
+                // The class of a twin, the policy's detail and why a box cannot be ticked: in a row of their own under a row with cells, where the page has one, or in the row's own line under its boxes, where it has one; else among the notes.
                 const below = element.querySelector('[data-under]')
                 const under = (cells !== null && templates['detail-row'] !== undefined) || below !== null ? [] : notes
 
@@ -486,8 +486,6 @@ export default function finProtectorPermissionsField({
                     ;(tree.details[row.detail] ?? []).forEach((line, place) => under.push(note('detail', line, `${id}-detail-${place}`)))
                 }
 
-                const described = under === notes ? notes : [...notes, ...under]
-
                 if (!isCustom) {
                     const label = element.querySelector('[data-label]')
 
@@ -499,31 +497,9 @@ export default function finProtectorPermissionsField({
                         label.append(clone(row.type))
                     }
 
-                    if (described.length) {
-                        element.setAttribute('aria-describedby', described.map((line) => line.id).join(' '))
-                    }
-
                     if (notes.length) {
                         element.querySelector('[data-notes]').append(...notes)
                     }
-
-                    // The lines under a row: in its own line under its boxes, or in a row that spans every cell of a row with cells: the name's, one per column and the last.
-                    if (under !== notes && under.length) {
-                        if (below !== null) {
-                            below.append(...under)
-                        } else {
-                            const lines = clone('detail-row')
-
-                            lines.firstElementChild.colSpan = 2 + group.columns.length
-                            lines.firstElementChild.append(...under)
-                            cells.after(lines)
-                        }
-                    }
-                }
-
-                // A line under the boxes that got nothing is left out.
-                if (below !== null && below.childElementCount === 0) {
-                    below.remove()
                 }
 
                 // A resource row gets every place of its group, where its template has room for them, before its boxes go in.
@@ -552,7 +528,7 @@ export default function finProtectorPermissionsField({
                     const place = cells !== null && group.columns.includes(row.places?.[boxIndex]) ? row.places[boxIndex] : -1
                     const slot = element.querySelector(`[data-place="${row.places?.[boxIndex] ?? -1}"]`)
                     const cell = place >= 0 ? clone('cell') : clone('box')
-                    const target = this.fill(cell, box, id, boxIndex)
+                    const target = this.fill(cell, box, id, boxIndex, under === notes ? null : under)
 
                     if (isCustom && notes.length) {
                         target.setAttribute('aria-describedby', [target.getAttribute('aria-describedby'), ...notes.map((line) => line.id)].filter(Boolean).join(' '))
@@ -579,6 +555,33 @@ export default function finProtectorPermissionsField({
                 // A cell for each column of the group, before the last cell: the row's box of that ability, or an empty cell where it has none or a search hides it, so the columns stay as the group has them.
                 if (cells !== null) {
                     cells.lastElementChild.before(...group.columns.map((place) => placed.get(place) ?? clone('gap')))
+                }
+
+                // Once the boxes are filled, so the reasons of the boxes nobody can tick are among the lines under the row: the row is described by its notes and those lines.
+                if (!isCustom) {
+                    const described = under === notes ? notes : [...notes, ...under]
+
+                    if (described.length) {
+                        element.setAttribute('aria-describedby', described.map((line) => line.id).join(' '))
+                    }
+
+                    // The lines under a row: in its own line under its boxes, or in a row that spans every cell of a row with cells: the name's, one per column and the last.
+                    if (under !== notes && under.length) {
+                        if (below !== null) {
+                            below.append(...under)
+                        } else {
+                            const lines = clone('detail-row')
+
+                            lines.firstElementChild.colSpan = 2 + group.columns.length
+                            lines.firstElementChild.append(...under)
+                            cells.after(lines)
+                        }
+                    }
+                }
+
+                // A line under the boxes that got nothing is left out.
+                if (below !== null && below.childElementCount === 0) {
+                    below.remove()
                 }
 
                 // A row with one box to tick needs no checkbox of its own, and keeps the empty place.
@@ -633,8 +636,10 @@ export default function finProtectorPermissionsField({
             this.syncRows(container)
         },
 
-        // Fills one box, wherever the page has it stand: the checkbox or the view page's icon, its label, its key, whether it is ticked, and for a box nobody can tick its reason, as a line in the box's own place. Returns what the box's notes describe.
-        fill(element, box, rowId, boxIndex) {
+        // Fills one box, wherever the page has it stand: the checkbox or the view page's icon, its label, its key, whether it is ticked, and for a box nobody can tick its reason.
+        // The reason goes into the row's lines under it, where the row has them (lines), as the box's own label and then the reason, so the box's cell or place keeps only the box;
+        // else it is a line in the box's own place. The box is described by the reason itself. Returns what the box's notes describe.
+        fill(element, box, rowId, boxIndex, lines = null) {
             const input = element.querySelector('input')
             const text = element.querySelector('[data-text]')
             // The view page draws an icon in place of the checkbox: the notes describe the icon with its label.
@@ -656,12 +661,20 @@ export default function finProtectorPermissionsField({
             }
 
             if (!isOffered(box)) {
-                const reason = this.$refs.reason.content.firstElementChild.cloneNode(true)
+                const line = lines === null ? null : this.$refs['reason-line'].content.firstElementChild.cloneNode(true)
+                const reason = line === null ? this.$refs.reason.content.firstElementChild.cloneNode(true) : line.querySelector('[data-fin-protector-reason]')
 
                 reason.id = `${rowId}-${boxIndex}-reason`
                 reason.textContent = this.reason(box)
                 described.setAttribute('aria-describedby', reason.id)
-                element.append(reason)
+
+                if (line === null) {
+                    element.append(reason)
+                } else {
+                    line.id = `${rowId}-${boxIndex}-reason-line`
+                    line.querySelector('[data-fin-protector-reason-label]').textContent = tree.labels[box[1]]
+                    lines.push(line)
+                }
             }
 
             return described

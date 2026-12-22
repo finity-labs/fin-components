@@ -149,8 +149,8 @@ it('places each box by what the cloned templates hold, from the places, columns 
         "under.push(note('detail', line, `\${id}-detail-\${place}`))",
         'cells.after(lines)',
     )
-        // One helper fills a box, wherever it stands.
-        ->and($script)->toContain("\n        fill(element, box, rowId, boxIndex) {\n")
+        // One helper fills a box, wherever it stands, and hands a refused box's reason to the row's lines where the row has them.
+        ->and($script)->toContain("\n        fill(element, box, rowId, boxIndex, lines = null) {\n")
         ->and(substr_count($draw, 'this.fill('))->toBeGreaterThanOrEqual(2);
 
     foreach (TreeLayout::cases() as $layout) {

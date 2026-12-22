@@ -46,7 +46,8 @@ use Illuminate\Support\Str;
  * ability among Filament's twelve, or -1 for any other ability. A group has
  * columns: the places its resource rows have, each once, in Filament's
  * order. The tree has heads: for each of the twelve, the place among the
- * labels of the word its column is headed by.
+ * labels of the word its column is headed by, from the label resolver the
+ * config names.
  */
 final class PermissionTree
 {
@@ -56,7 +57,6 @@ final class PermissionTree
     public function __construct(
         private readonly PermissionRegistry $registry,
         private readonly PackageLocator $packages,
-        private readonly LabelResolver $labelResolver,
     ) {}
 
     /**
@@ -372,12 +372,12 @@ final class PermissionTree
 
         unset($section, $group, $row, $cell);
 
-        // The word over each of Filament's twelve columns travels among the labels, once, as a box's label does.
+        // The word over each of Filament's twelve columns, from the label resolver the config names, travels among the labels, once, as a box's label does.
         $heads = [];
+        $words = $this->registry->standardAbilityLabels();
 
         foreach (array_keys(LabelResolver::ABILITIES) as $ability) {
-            $word = $this->labelResolver->standardAbilityLabel($ability);
-            $heads[] = $labels[$word] ??= count($labels);
+            $heads[] = $labels[$words[$ability]] ??= count($labels);
         }
 
         $labels = array_map(strval(...), array_keys($labels));

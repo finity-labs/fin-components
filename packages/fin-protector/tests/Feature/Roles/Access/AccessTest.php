@@ -16,6 +16,7 @@ use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\BackedAbility;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\FiveMethodRolePolicy;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\NamedAbility;
+use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\RefusingRoleResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\SixMethodRolePolicy;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\SubRole;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
@@ -178,13 +179,30 @@ it('refuses an enum ability like its text while the role model has no policy, an
         ->and(RoleResource::can(NamedAbility::viewAny))->toBeFalse();
 
     Gate::policy(Role::class, SixMethodRolePolicy::class);
+
+    // Under the teams refusal only the list opens, by whatever form its ability is asked for.
+    expect(RefusingRoleResource::can(BackedAbility::List))->toBeTrue()
+        ->and(RefusingRoleResource::can(NamedAbility::viewAny))->toBeTrue()
+        ->and(RefusingRoleResource::can(BackedAbility::Copy, Role::make()))->toBeFalse()
+        ->and(RefusingRoleResource::can(NamedAbility::replicate, Role::make()))->toBeFalse()
+        ->and(RoleResource::can(BackedAbility::Copy, Role::make()))->toBeTrue();
+});
+
+it('refuses for teams exactly while spatie\'s registrar works per team, not by reading the config again', function (): void {
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->teams = true;
+
+    expect(config('permission.teams'))->toBeFalse()
+        ->and(RoleResource::refusesTeams())->toBeTrue();
+
+    $registrar->teams = false;
     config()->set('permission.teams', true);
 
-    // With teams on only the list opens, by whatever form its ability is asked for.
-    expect(RoleResource::can(BackedAbility::List))->toBeTrue()
-        ->and(RoleResource::can(NamedAbility::viewAny))->toBeTrue()
-        ->and(RoleResource::can(BackedAbility::Copy, Role::make()))->toBeFalse()
-        ->and(RoleResource::can(NamedAbility::replicate, Role::make()))->toBeFalse();
+    expect(RoleResource::refusesTeams())->toBeFalse();
+
+    $registrar->initializeCache();
+
+    expect(RoleResource::refusesTeams())->toBeTrue();
 });
 
 it('stays closed to who holds no key when another resource of the app skips its checks', function (): void {

@@ -93,7 +93,7 @@
     <td></td>
 </template>
 
-{{-- Under a row, in a row of its own: the class of a row that shares its label, and the policy's detail with debug on. The script sets how many cells it spans. --}}
+{{-- Under a row, in a row of its own: the class of a row that shares its label, the policy's detail with debug on, and why a box nobody can tick cannot be, so its cell keeps only the box. The script sets how many cells it spans. --}}
 <template x-ref="detail-row">
     <tr>
         <td class="{{ $compact ? 'pb-2' : 'pb-4' }} pe-3 {{ $isReadOnly ? 'ps-3' : 'ps-9' }}"></td>

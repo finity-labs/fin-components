@@ -6,6 +6,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
 use FinityLabs\FinProtector\Editor\PermissionTree;
+use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Resources\Roles\Pages\EditRole;
 use FinityLabs\FinProtector\Resources\Roles\Pages\ListRoles;
 use FinityLabs\FinProtector\Resources\Roles\Pages\ViewRole;
@@ -161,6 +162,25 @@ it("shows a role's share of what the editor offers on its guard as figures with 
             ->assertSeeHtml('<span class="fi-sr-only">'.e(__('fin-protector::editor.count_held', ['selected' => $held, 'total' => $total])).'</span>')
             ->assertSeeHtml('aria-hidden="true"><span style="width: '.$width.'%"');
     }
+});
+
+it('reads a role on a guard no panel uses as its View page counts it: the general custom keys of the config are offered there', function (): void {
+    config()->set('fin-protector.custom', ['impersonate' => ['label' => 'Impersonate users']]);
+    FinProtector::forget();
+
+    // What the View page of a role on that guard counts.
+    $ghost = app(PermissionTree::class)->offered('ghost');
+    $lost = Role::create(['name' => 'lost', 'guard_name' => 'ghost']);
+    DB::table('role_has_permissions')->insert(['permission_id' => Permission::findOrCreate('impersonate', 'ghost')->getKey(), 'role_id' => $lost->getKey()]);
+
+    expect($ghost)->toBe(['impersonate']);
+
+    Livewire::test(ListRoles::class)
+        ->assertOk()
+        ->assertTableColumnStateSet('permissions_count', 1, $lost)
+        ->assertSeeHtml('dir="ltr" aria-hidden="true">1 / '.count($ghost).'</span>')
+        ->assertSeeHtml('<span class="fi-sr-only">'.e(__('fin-protector::editor.count_held', ['selected' => 1, 'total' => count($ghost)])).'</span>')
+        ->assertSeeHtml('aria-hidden="true"><span style="width: 100%"');
 });
 
 it('counts the share in one query, so the list costs no query per row', function (): void {

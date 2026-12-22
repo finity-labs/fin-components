@@ -102,14 +102,15 @@ class RoleResource extends Resource
 
     /**
      * Whether the screen refuses to work because spatie's teams feature is
-     * on: it does not handle roles per team yet. A host that does extends
-     * the class, answers false here, narrows getEloquentQuery() to the team
-     * and gives a new role its team itself: the create page saves the model,
-     * and spatie sets a role's team only in its own create().
+     * on, as spatie's registrar reads it: it does not handle roles per team
+     * yet. A host that does extends the class, answers false here, narrows
+     * getEloquentQuery() to the team and gives a new role its team itself:
+     * the create page saves the model, and spatie sets a role's team only in
+     * its own create().
      */
     public static function refusesTeams(): bool
     {
-        return (bool) config('permission.teams');
+        return app(PermissionRegistrar::class)->teams;
     }
 
     /**

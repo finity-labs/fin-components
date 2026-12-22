@@ -3,11 +3,16 @@
 declare(strict_types=1);
 
 /**
- * Pins what the manifest promises: the runtime and dev constraints, the
- * branch alias, the three scripts, and that no sibling package or path
- * repository has crept in. Single keys only. The lowest-deps CI job writes
- * config.audit into composer.json before the suite runs, so the config block
- * and the file as a whole are never compared.
+ * Pins what the manifest promises: the description, the runtime and dev
+ * constraints, the branch alias, the three scripts, and that no sibling
+ * package or path repository has crept in. Single keys only. The lowest-deps
+ * CI job writes config.audit into composer.json before the suite runs, so the
+ * config block and the file as a whole are never compared.
+ *
+ * The description is pinned because the README and the mirror's description
+ * on GitHub carry the same words, and a release must not change one without
+ * the others. It says nothing of policies: that half comes back with the
+ * release that ships the policy generator.
  *
  * @return array<string, mixed>
  */
@@ -15,6 +20,11 @@ function finProtectorComposerJson(): array
 {
     return json_decode((string) file_get_contents(dirname(__DIR__, 2).'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 }
+
+it('describes the package as the README and the mirror do', function (): void {
+    expect(finProtectorComposerJson()['description'] ?? null)
+        ->toBe('Roles and permissions for Filament, declared on the resource, with a grouped role editor');
+});
 
 it('pins the runtime constraint for :dataset', function (string $package, string $constraint): void {
     expect(finProtectorComposerJson()['require'][$package] ?? null)->toBe($constraint);

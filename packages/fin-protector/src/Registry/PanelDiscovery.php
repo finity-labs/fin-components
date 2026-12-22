@@ -13,6 +13,7 @@ use FinityLabs\FinProtector\Data\CustomPermission;
 use FinityLabs\FinProtector\Data\DiscoveryResult;
 use FinityLabs\FinProtector\Data\Entity;
 use FinityLabs\FinProtector\Data\Finding;
+use FinityLabs\FinProtector\Editor\EditorSettings;
 use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\FinProtectorPlugin;
@@ -214,6 +215,7 @@ final class PanelDiscovery implements DiscoversPermissions
 
             if ($plugin instanceof FinProtectorPlugin) {
                 $this->reportRoleResource($plugin, (string) $pluginId, $id);
+                $this->reportEditorLayout($plugin, (string) $pluginId, $id);
             }
         }
     }
@@ -229,6 +231,20 @@ final class PanelDiscovery implements DiscoversPermissions
 
         if ($named !== null && ! is_a($named, RoleResource::class, true)) {
             $this->findings[] = new Finding(FindingType::InvalidValue, $named, ['layer' => 'plugin', 'plugin' => $pluginId, 'field' => 'roleResource', 'expected' => 'a class that extends '.RoleResource::class], $panel);
+        }
+    }
+
+    /**
+     * A value handed to the plugin's editorLayout() that names no layout
+     * leaves the layout to the config. That is a mistake in the host's
+     * panel provider too, so it is reported. A closure is not asked.
+     */
+    private function reportEditorLayout(FinProtectorPlugin $plugin, string $pluginId, string $panel): void
+    {
+        $unknown = $plugin->getUnknownEditorLayout();
+
+        if ($unknown !== null) {
+            $this->findings[] = new Finding(FindingType::InvalidValue, $unknown, ['layer' => 'plugin', 'plugin' => $pluginId, 'field' => 'editorLayout', 'expected' => EditorSettings::LAYOUT_EXPECTED], $panel);
         }
     }
 

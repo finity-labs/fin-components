@@ -27,7 +27,7 @@
     <div class="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] items-start {{ $compact ? 'px-3 py-3' : 'p-6' }} {{ $compact ? 'gap-4' : 'gap-6' }}" x-ignore></div>
 </template>
 
-{{-- A resource's card: its head with the row's checkbox, its name, its badges and its notes, then its boxes two a line, then the lines under the row. --}}
+{{-- A resource's card: its head with the row's checkbox, its name, its badges and its notes, then its boxes two a line, then the lines under the row, with the reason of a box nobody can tick among them. --}}
 <template x-ref="row">
     <div role="group" class="rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10" data-fin-protector-row>
         <div class="flex items-start gap-x-2 border-b border-gray-200 dark:border-white/10 {{ $compact ? 'px-4 py-3' : 'px-6 py-4' }}">

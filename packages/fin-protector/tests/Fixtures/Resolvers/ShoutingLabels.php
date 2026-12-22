@@ -11,6 +11,7 @@ use FinityLabs\FinProtector\Registry\LabelResolver;
 
 /**
  * A host's label resolver that changes one answer and passes the rest on.
+ * It shouts the word over each of Filament's columns too.
  */
 final class ShoutingLabels implements ResolvesLabels
 {
@@ -36,5 +37,10 @@ final class ShoutingLabels implements ResolvesLabels
     public function customLabel(CustomPermission $permission): string
     {
         return $this->default->customLabel($permission);
+    }
+
+    public function standardAbilityLabel(string $ability): string
+    {
+        return mb_strtoupper($this->default->standardAbilityLabel($ability));
     }
 }

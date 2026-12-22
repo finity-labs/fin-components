@@ -29,13 +29,15 @@ final class RolesTable
             return ($guards ??= FinProtectorPlugin::roleResourceClass()::getEloquentQuery()->distinct()->count('guard_name')) > 1;
         };
 
-        // The keys the editor offers on each guard of the app's panels, read once per table. The tree builds a guard's once per request.
+        // The keys the editor offers on each guard of the app's panels and on each guard a role is on, read once per table with one
+        // query for the roles' guards. The tree builds a guard's once per request.
         $offered = null;
         $offeredOn = static function () use (&$offered): array {
             if ($offered === null) {
                 $offered = [];
+                $roleGuards = array_map(strval(...), FinProtectorPlugin::roleResourceClass()::getEloquentQuery()->distinct()->pluck('guard_name')->all());
 
-                foreach (RoleForm::guards() as $guard) {
+                foreach (array_unique([...RoleForm::guards(), ...$roleGuards]) as $guard) {
                     $offered[$guard] = app(PermissionTree::class)->offered($guard);
                 }
             }
@@ -68,7 +70,7 @@ final class RolesTable
                     ->counts(['permissions' => static fn (Builder $query): Builder => self::offeredOnly($query, $offeredOn())])
                     ->viewData(static fn (Model $record, mixed $state): array => [
                         'held' => (int) $state,
-                        // Nothing for a guard no panel uses: the editor offers nothing there.
+                        // The keys the editor offers on the role's guard, as its View page counts them: on a guard no panel uses, the config's general custom keys.
                         'total' => count($offeredOn()[(string) $record->getAttribute('guard_name')] ?? []),
                     ])
                     ->sortable(),
@@ -97,8 +99,9 @@ final class RolesTable
 
     /**
      * Narrows a role's permissions to the rows the editor offers: a row on
-     * the role's own guard whose name that guard offers. A guard no panel
-     * uses offers nothing, and with no guard at all nothing is left.
+     * the role's own guard whose name that guard offers. A guard that offers
+     * nothing is left out, and with nothing offered on any guard nothing is
+     * left.
      *
      * @param  array<string, list<string>>  $offered  the offered names by guard
      */

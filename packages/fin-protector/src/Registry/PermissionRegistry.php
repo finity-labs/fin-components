@@ -15,6 +15,7 @@ use FinityLabs\FinProtector\Data\Entity;
 use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Data\Finding;
 use FinityLabs\FinProtector\Data\Permission;
+use FinityLabs\FinProtector\Editor\EditorSettings;
 use FinityLabs\FinProtector\Enums\CollisionType;
 use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\FindingType;
@@ -31,7 +32,7 @@ use Throwable;
  */
 final class PermissionRegistry
 {
-    /** @var array<string, array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>}> by locale */
+    /** @var array<string, array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>, heads: array<string, string>}> by locale */
     private array $built = [];
 
     public function __construct(
@@ -106,7 +107,21 @@ final class PermissionRegistry
     }
 
     /**
-     * @return array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>}
+     * The word over each of Filament's twelve columns, by ability, in
+     * LabelResolver::ABILITIES order, from the label resolver the config
+     * names. For the editor, so it is not on the facade.
+     *
+     * @internal
+     *
+     * @return array<string, string>
+     */
+    public function standardAbilityLabels(): array
+    {
+        return $this->build()['heads'];
+    }
+
+    /**
+     * @return array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>, heads: array<string, string>}
      */
     private function build(): array
     {
@@ -114,7 +129,7 @@ final class PermissionRegistry
     }
 
     /**
-     * @return array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>}
+     * @return array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>, heads: array<string, string>}
      */
     private function read(): array
     {
@@ -154,6 +169,25 @@ final class PermissionRegistry
             foreach ($labels->problems() as [$field, $expected]) {
                 $findings[] = new Finding(FindingType::InvalidValue, $field, ['layer' => 'config', 'field' => $field, 'expected' => $expected]);
             }
+        }
+
+        // The editor's two settings, read as the screen reads them.
+        $editor = $this->container->make(EditorSettings::class);
+
+        foreach ($editor->problems() as [$field, $expected]) {
+            $findings[] = new Finding(FindingType::InvalidValue, $field, ['layer' => 'config', 'field' => $field, 'expected' => $expected]);
+        }
+
+        foreach ($editor->unknown() as $unknown) {
+            $findings[] = new Finding(FindingType::UnknownArgument, 'editor', ['layer' => 'config', 'argument' => $unknown]);
+        }
+
+        // The word over each of Filament's columns, asked once. A throw costs that word, and the package's own is used.
+        $heads = [];
+
+        foreach (array_keys(LabelResolver::ABILITIES) as $ability) {
+            $heads[$ability] = $this->attempt(fn (): string => $labels->standardAbilityLabel($ability), null, 'standardAbilityLabel', $findings, $labels::class)
+                ?? $this->container->make(LabelResolver::class)->standardAbilityLabel($ability);
         }
 
         try {
@@ -411,7 +445,7 @@ final class PermissionRegistry
             );
         }
 
-        return ['entities' => $entities, 'permissions' => $permissions, 'findings' => $findings, 'collisions' => $collisions];
+        return ['entities' => $entities, 'permissions' => $permissions, 'findings' => $findings, 'collisions' => $collisions, 'heads' => $heads];
     }
 
     /**
