@@ -11,6 +11,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use FinityLabs\FinSentinel\Clusters\FinSentinelSettings\Pages\ManageErrorChannelSettings;
 use FinityLabs\FinSentinel\Settings\ErrorChannelSettings;
+use Illuminate\Support\Facades\Validator;
 
 beforeEach(function () {
     app()->forgetInstance('fin-sentinel.ai-available');
@@ -327,6 +328,26 @@ function aiFindTextarea(Schema $schema, string $name): ?Textarea
     return null;
 }
 
+/**
+ * Run one value through every rule the field carries, the way the settings
+ * form does on save, and return the messages that come back.
+ *
+ * Filament puts rules of its own on a Textarea, and since 4.17.5 / 5.12.5 one
+ * of them is a closure that sits ahead of the package's. Taking the first
+ * closure out of getValidationRules() then calls Filament's rule instead of
+ * ours, so nothing here depends on a rule's type or its place in the list.
+ *
+ * @return list<string>
+ */
+function aiValidationErrors(Textarea $field, string $value): array
+{
+    $name = $field->getName();
+
+    return Validator::make([$name => $value], [$name => $field->getValidationRules()])
+        ->errors()
+        ->get($name);
+}
+
 it('places the ai_prompt_template Textarea between ai_model and ai_api_key', function () {
     app()->instance('fin-sentinel.ai-available', true);
     app()->forgetInstance('fin-sentinel.manager');
@@ -365,27 +386,10 @@ it('rejects a prompt template missing the {{error}} placeholder via the custom r
     $field = aiFindTextarea(aiBuildSchema($page), 'ai_prompt_template');
     expect($field)->not->toBeNull();
 
-    $rules = $field->getValidationRules();
-    expect($rules)->toBeArray()->not->toBeEmpty();
+    $errors = aiValidationErrors($field, 'no token here');
 
-    $closureRule = null;
-    foreach ($rules as $rule) {
-        if ($rule instanceof Closure) {
-            $closureRule = $rule;
-            break;
-        }
-    }
-    expect($closureRule)->not->toBeNull();
-
-    $failed = false;
-    $failedMessage = null;
-    $closureRule('ai_prompt_template', 'no token here', function (string $msg) use (&$failed, &$failedMessage): void {
-        $failed = true;
-        $failedMessage = $msg;
-    });
-
-    expect($failed)->toBeTrue();
-    expect($failedMessage)->toContain('{{error}}');
+    expect($errors)->toBe([__('fin-sentinel::fin-sentinel.settings.ai.template_missing_token')]);
+    expect($errors[0])->toContain('{{error}}');
 });
 
 it('accepts a prompt template containing {{error}} via the custom rule', function () {
@@ -396,22 +400,7 @@ it('accepts a prompt template containing {{error}} via the custom rule', functio
     $field = aiFindTextarea(aiBuildSchema($page), 'ai_prompt_template');
     expect($field)->not->toBeNull();
 
-    $rules = $field->getValidationRules();
-    $closureRule = null;
-    foreach ($rules as $rule) {
-        if ($rule instanceof Closure) {
-            $closureRule = $rule;
-            break;
-        }
-    }
-    expect($closureRule)->not->toBeNull();
-
-    $failed = false;
-    $closureRule('ai_prompt_template', 'Analyze this: {{error}}', function () use (&$failed): void {
-        $failed = true;
-    });
-
-    expect($failed)->toBeFalse();
+    expect(aiValidationErrors($field, 'Analyze this: {{error}}'))->toBe([]);
 });
 
 it('marks ai_prompt_template required only when ai_enabled is true', function () {
