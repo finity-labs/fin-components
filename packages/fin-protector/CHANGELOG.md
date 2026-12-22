@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README opens with a hero picture in place of the full-page matrix screenshot, which now sits with the other screenshots, and it carries the Packagist version and downloads badges.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

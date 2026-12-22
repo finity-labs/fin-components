@@ -1,10 +1,12 @@
 # Protector
 
-<img class="filament-hidden" alt="The role editor in the matrix layout: one column per ability and one row per resource, page or widget, in the panel's navigation groups, with a tab per panel" src="https://raw.githubusercontent.com/finity-labs/fin-protector/main/docs/screenshots/matrix-edit.png">
+<img class="filament-hidden" alt="finity-labs-fin-protector" src="https://raw.githubusercontent.com/finity-labs/fin-protector/main/docs/screenshots/finity-labs-fin-protector.png">
 
 [![FILAMENT 5.x](https://img.shields.io/badge/FILAMENT-5.x-EBB304?style=flat-square)](https://filamentphp.com/docs/5.x/panels/installation)
+[![Latest Version on Packagist](https://img.shields.io/packagist/v/finity-labs/fin-protector.svg?style=flat-square)](https://packagist.org/packages/finity-labs/fin-protector)
 [![Tests](https://github.com/finity-labs/fin-protector/actions/workflows/tests.yml/badge.svg)](https://github.com/finity-labs/fin-protector/actions/workflows/tests.yml)
 [![Code Style](https://github.com/finity-labs/fin-protector/actions/workflows/style.yml/badge.svg)](https://github.com/finity-labs/fin-protector/actions/workflows/style.yml)
+[![Total Downloads](https://img.shields.io/packagist/dt/finity-labs/fin-protector.svg?style=flat-square)](https://packagist.org/packages/finity-labs/fin-protector)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](https://github.com/finity-labs/fin-protector/blob/main/LICENSE)
 
 Roles and permissions for Filament, declared on the resource, with a grouped role editor.
@@ -64,7 +66,9 @@ Then set up Spatie's tables and `HasRoles` on the user model, add the plugin to 
 <summary><b>Matrix</b>, the default layout: Edit and View, in Filament's spacing and in the compact one</summary>
 <br>
 
-**Edit, in Filament's spacing.** The picture at the top of this page.
+**Edit, in Filament's spacing.** One column per ability and one row per resource, page or widget, in the panel's navigation groups, with a tab per panel.
+
+<img src="https://raw.githubusercontent.com/finity-labs/fin-protector/main/docs/screenshots/matrix-edit.png" alt="The role editor in the matrix layout: one column per ability and one row per resource, page or widget, in the panel's navigation groups, with a tab per panel" width="880">
 
 **View.** The same role on its read-only View page, with Filament's check and cross icons in place of the boxes.
 
