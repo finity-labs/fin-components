@@ -13,7 +13,7 @@ Roles and permissions for Filament, declared on the resource, with a grouped rol
 
 Protector knows every permission a Filament 5 app has. A resource gets its abilities with nothing declared; a page, a widget or a plugin declares its own, on the class or in the config. The role editor shows them by panel and navigation group, in a matrix, a list or cards, with search, filters and counts, and saves them as spatie/laravel-permission rows. 0.1.0 is three things: the registry that knows those permissions, the role editor, and a Roles screen on each panel that carries the plugin.
 
-Protector is an alternative to Filament Shield; having both installed is not supported. [Coming from Shield](https://github.com/finity-labs/fin-protector/blob/main/docs/coming-from-shield.md) takes an app from one to the other.
+Protector is an alternative to Filament Shield; having both installed is not supported. [Coming from Shield](https://github.com/finity-labs/fin-protector/blob/main/docs/coming-from-shield.md) describes the move from one to the other.
 
 Being listed in the editor enforces nothing in 0.1.0. The editor gives and takes away permissions; whether a user may do something is still decided by the app's own policies and checks, which look up the keys the editor shows.
 
@@ -146,7 +146,7 @@ Tested on:
 - Laravel 12 and 13
 - Filament 5.12.1 and later (Filament 5 only)
 - spatie/laravel-permission 6 (6.12 and later), 7 and 8
-- SQLite and MySQL 8
+- SQLite in CI, and MySQL 8 on a developer's machine before a release
 - Chromium, for the editor in the browser
 
 The package ships in 59 languages. All but English were written without a native speaker's review; corrections are welcome as pull requests.

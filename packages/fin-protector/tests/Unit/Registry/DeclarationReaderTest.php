@@ -211,6 +211,24 @@ it('drops and records an ability made only of blanks as it does an empty one, an
         ->and(finProtectorReaderFindings($configFindings))->toEqualCanonicalizing($all('config'));
 });
 
+it('drops and records a pinned key that is empty or made only of blanks, from the attribute, the method and the config alike, and keeps the other fields', function (string $blank): void {
+    $reader = new DeclarationReader;
+    $one = fn (string $layer): array => [[FindingType::InvalidValue, ['layer' => $layer, 'field' => 'key', 'expected' => 'a key that is not blank']]];
+
+    [$fromAttribute, $attributeFindings] = $reader->fromClass(Declared\BlankKey::class);
+    [$fromMethod, $methodFindings] = $reader->fromClass(Declared\BlankKeyByMethod::class);
+    [$fromConfig, $configFindings] = $reader->fromOverride(ThingResource::class, ['key' => $blank, 'label' => 'Things']);
+
+    foreach ([$fromAttribute, $fromMethod, $fromConfig] as $declaration) {
+        expect($declaration->key)->toBeNull()
+            ->and($declaration->label)->toBe('Things');
+    }
+
+    expect(finProtectorReaderFindings($attributeFindings))->toBe($one('class'))
+        ->and(finProtectorReaderFindings($methodFindings))->toBe($one('class'))
+        ->and(finProtectorReaderFindings($configFindings))->toBe($one('config'));
+})->with(['', ' ', "\t\n"]);
+
 it('reports a blank ability in except, and one with a label, the way it reports an empty one', function (string $blank): void {
     [$declaration, $findings] = (new DeclarationReader)->fromOverride(ThingResource::class, ['add' => [$blank => 'Nothing', 'publish' => 'Publish'], 'except' => [$blank, 'delete']]);
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use FinityLabs\FinProtector\Editor\PermissionTree;
+use FinityLabs\FinProtector\Resources\Roles\Pages\ListRoles;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\OpenRolePolicy;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Pages\HookedCreateRole;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Pages\HookedEditRole;
@@ -119,7 +120,12 @@ it('leaves no transaction open after a save that validation refused', function (
         ->and(Role::query()->pluck('name')->all())->toBe(['editor']);
 });
 
-it('writes nothing on a role model of another connection when the role fails to save', function (): void {
+/**
+ * Puts spatie's tables and its two models on a connection of their own, which
+ * is not the app's default, and makes the role "editor" there.
+ */
+function finProtectorRoleOnSecondConnection(): SecondRole
+{
     config()->set('database.connections.second', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]);
 
     DB::setDefaultConnection('second');
@@ -134,7 +140,11 @@ it('writes nothing on a role model of another connection when the role fails to 
 
     Gate::policy(SecondRole::class, OpenRolePolicy::class);
 
-    $role = SecondRole::create(['name' => 'editor', 'guard_name' => 'web']);
+    return SecondRole::create(['name' => 'editor', 'guard_name' => 'web']);
+}
+
+it('writes nothing on a role model of another connection when the role fails to save', function (): void {
+    $role = finProtectorRoleOnSecondConnection();
     $key = $this->offered[0];
 
     HookedEditRole::$onUpdate = function (): void {
@@ -162,4 +172,38 @@ it('writes nothing on a role model of another connection when the role fails to 
     expect($role->fresh()->name)->toBe('writer')
         ->and($role->fresh()->permissions()->pluck('name')->all())->toBe([$key])
         ->and(DB::connection('second')->transactionLevel())->toBe(0);
+});
+
+it('leaves no copy of a role on another connection when its permissions cannot be copied, and copies it whole when they can', function (): void {
+    $role = finProtectorRoleOnSecondConnection();
+    $key = $this->offered[0];
+    $role->givePermissionTo(SecondPermission::findOrCreate($key, 'web'));
+
+    $fails = true;
+
+    DB::listen(function ($query) use (&$fails): void {
+        if ($fails && str_starts_with($query->sql, 'insert') && str_contains($query->sql, 'role_has_permissions')) {
+            throw new RuntimeException('the copy failed');
+        }
+    });
+
+    try {
+        Livewire::test(ListRoles::class)->callTableAction('replicate', $role, data: ['name' => 'copy']);
+    } catch (RuntimeException $exception) {
+        $thrown = $exception->getMessage();
+    }
+
+    expect($thrown ?? null)->toBe('the copy failed')
+        ->and($role->getConnectionName())->toBe('second')
+        ->and(SecondRole::query()->orderBy('id')->pluck('name')->all())->toBe(['editor'])
+        ->and(DB::connection('second')->transactionLevel())->toBe(0)
+        ->and(DB::connection('testing')->transactionLevel())->toBe(0);
+
+    $fails = false;
+
+    Livewire::test(ListRoles::class)->callTableAction('replicate', $role, data: ['name' => 'copy'])->assertHasNoTableActionErrors();
+
+    expect(SecondRole::query()->where('name', 'copy')->sole()->permissions()->pluck('name')->all())->toBe([$key])
+        ->and(DB::connection('second')->transactionLevel())->toBe(0)
+        ->and(DB::connection('testing')->transactionLevel())->toBe(0);
 });

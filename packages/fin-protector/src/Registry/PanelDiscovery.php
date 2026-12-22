@@ -416,7 +416,7 @@ final class PanelDiscovery implements DiscoversPermissions
                 continue;
             }
 
-            if (! is_string($key) || $key === '' || ! is_array($fields)) {
+            if (! is_string($key) || trim($key) === '' || ! is_array($fields)) {
                 // The entry is named by text only, so a finding never carries an object.
                 $entry = is_string($key) ? $key : (is_string($fields) ? $fields : get_debug_type($fields));
                 $this->findings[] = new Finding(FindingType::PluginFailed, $pluginId, ['reason' => 'entry is not key => fields', 'entry' => $entry], $panel);
@@ -459,7 +459,7 @@ final class PanelDiscovery implements DiscoversPermissions
                 continue;
             }
 
-            if (! is_string($key) || $key === '' || ! is_array($fields)) {
+            if (! is_string($key) || trim($key) === '' || ! is_array($fields)) {
                 $subject = is_string($key) ? $key : (is_string($fields) ? $fields : (string) $key);
                 $this->findings[] = new Finding(FindingType::InvalidValue, $subject, ['layer' => 'config', 'field' => 'custom', 'expected' => 'key => fields']);
 
@@ -582,7 +582,9 @@ final class PanelDiscovery implements DiscoversPermissions
 
     /**
      * One key of the config as the array it has to be. Anything else is
-     * recorded and read as empty.
+     * recorded, and the key is read as if the host's file had left it out:
+     * with the value the package ships, which is the six abilities for
+     * default_abilities and nothing for the others.
      *
      * @return array<array-key, mixed>
      */
@@ -596,7 +598,9 @@ final class PanelDiscovery implements DiscoversPermissions
 
         $this->findings[] = new Finding(FindingType::InvalidValue, $key, ['layer' => 'config', 'field' => $key, 'expected' => 'array']);
 
-        return [];
+        $shipped = (require dirname(__DIR__, 2).'/config/fin-protector.php')[$key] ?? [];
+
+        return is_array($shipped) ? $shipped : [];
     }
 
     /**

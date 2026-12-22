@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A pinned `key` that is empty or made only of blanks is a finding now, and the class's keys are built as if none was pinned. Before, each key came out as the bare name of its ability (`viewAny`, `view`), with nothing reported.
+- A custom permission whose key is made only of blanks, from the config's `custom` list or from a plugin, is a finding now and is left out. Before, it was offered as a permission with no label.
+- A `default_abilities` that is not an array is read as if it were left out, as the docs say, so resources keep the six default abilities. Before, every resource was left with none.
+- Replicate writes the copy and its permissions in one transaction on the role model's connection. Before, with Spatie's tables on a connection other than the app's default, a copy whose permissions could not be copied stayed behind with none.
+
+### Changed
+
+- The docs say what `{folders}` is for a class outside `Models`, `Pages` and `Widgets`, that a key resolver that throws leaves its ability out of the editor, that a collision names a resource's model, and that the MySQL run is a local one. The README no longer says the coming-from-Shield page "takes" an app across: it describes the move.
+
 ## [0.1.1] - 2026-12-22
 
 ### Changed

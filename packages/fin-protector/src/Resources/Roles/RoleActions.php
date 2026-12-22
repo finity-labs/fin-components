@@ -15,8 +15,9 @@ use Throwable;
 
 /**
  * The two actions the list, the view page and the edit page share. Both are
- * Filament's own, and neither has a check of its own: the page asks the
- * resource for delete and for replicate, and the resource's one rule answers.
+ * Filament's own, Replicate with its transaction moved to the role model's
+ * connection, and neither has a check of its own: the page asks the resource
+ * for delete and for replicate, and the resource's one rule answers.
  */
 final class RoleActions
 {
@@ -88,7 +89,7 @@ final class RoleActions
 
     public static function duplicate(): ReplicateAction
     {
-        return ReplicateAction::make()
+        return ReplicateRoleAction::make()
             // The dialog starts empty: the source's own name can never be the copy's.
             ->mutateRecordDataUsing(static fn (): array => ['name' => null])
             // The action hands its record over. A field inside the dialog is not given one.
@@ -97,6 +98,7 @@ final class RoleActions
             ])
             // A row of the list carries its two counts as attributes, and a copy would try to store them.
             ->excludeAttributes(['users_count', 'permissions_count'])
+            // The copy and its permissions are one transaction, on the role model's connection: see the action's class.
             ->databaseTransaction()
             ->after(static function (Model $replica, Model $record): void {
                 app(RolePermissionWriter::class)->copy($record, $replica);

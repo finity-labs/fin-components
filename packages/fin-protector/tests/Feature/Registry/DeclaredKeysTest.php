@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Registry\DeclarationReader;
 use FinityLabs\FinProtector\Tests\Fixtures\Acme\Pages\AuditLog;
 use FinityLabs\FinProtector\Tests\Fixtures\Keys\BadKeys;
@@ -129,6 +130,19 @@ it('carries a key with spaces around it as written', function (): void {
     expect(finProtectorEntity($result, OrderResource::class, 'staff')->keys)->toBe(['view' => ' orders.show '])
         ->and(finProtectorFindings($result, OrderResource::class))->toBe([]);
 });
+
+it('builds the keys of a class whose pinned key is blank as if none was pinned, and never from the ability\'s name alone', function (string $blank): void {
+    config()->set('fin-protector.overrides', [OrderResource::class => ['key' => $blank]]);
+
+    $pinned = finProtectorEntry(OrderResource::class, 'staff');
+
+    config()->set('fin-protector.overrides', []);
+    FinProtector::forget();
+
+    expect($pinned->keys)->toBe(finProtectorEntry(OrderResource::class, 'staff')->keys)
+        ->and($pinned->keys['viewAny'])->not->toBe('viewAny')
+        ->and($pinned->keys['viewAny'])->not->toStartWith(' ');
+})->with(['', '   ']);
 
 it('gives an entity with no keys an empty map', function (): void {
     expect(finProtectorEntity(finProtectorDiscover(), OrderResource::class, 'staff')->keys)->toBe([]);

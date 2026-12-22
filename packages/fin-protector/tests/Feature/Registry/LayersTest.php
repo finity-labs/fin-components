@@ -273,7 +273,7 @@ it('records an entry in exclude that is not a string, and keeps the rest', funct
         ]);
 });
 
-it('records a config key that does not hold an array, and reads it as empty', function (string $key, mixed $value, array $orderAbilities): void {
+it('records a config key that does not hold an array, and reads it as if it were left out', function (string $key, mixed $value, array $orderAbilities): void {
     config()->set('fin-protector.'.$key, $value);
 
     $result = finProtectorDiscover();
@@ -286,7 +286,8 @@ it('records a config key that does not hold an array, and reads it as empty', fu
     'exclude as one class name' => ['exclude', OrderResource::class, ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny']],
     'exclude as null' => ['exclude', null, ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny']],
     'overrides as a string' => ['overrides', 'none', ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny']],
-    'default_abilities as one ability' => ['default_abilities', 'viewAny', []],
+    'default_abilities as one ability' => ['default_abilities', 'viewAny', ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny']],
+    'default_abilities as null' => ['default_abilities', null, ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny']],
 ]);
 
 it('records an overrides entry written without its class as the key, under the class it names', function (): void {

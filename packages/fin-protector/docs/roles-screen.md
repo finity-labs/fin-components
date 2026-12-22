@@ -100,7 +100,7 @@ FinProtectorPlugin::make()->roleResource(\App\Filament\Resources\RoleResource::c
 - The four pages, the table, Replicate, Delete, the role select and the shipped policy use the class set on the panel.
 - `getEloquentQuery()` is the one place to narrow which roles the screen lists and changes. The name's unique rule still looks at the role model's whole table.
 - Your class takes the Roles row's place in the editor, with the same six keys: the keys follow the role model, not the resource class.
-- The Create and Edit pages save in one transaction on the role model's connection. With Spatie's tables on a connection other than the default, what your class writes on the default connection is outside that transaction.
+- The Create and Edit pages, Replicate and Delete each write in one transaction on the role model's connection. With Spatie's tables on a connection other than the default, what your class writes on the default connection is outside that transaction.
 
 ## Teams and tenancy
 

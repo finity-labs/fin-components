@@ -83,7 +83,7 @@ How a key is built.
 
 **`format`** is the template:
 
-- `{folders}`: the folders below `Models` for a resource's model, or below `Pages` or `Widgets` for a page or a widget. For a class the app does not own, the package's Composer name without its vendor comes first.
+- `{folders}`: the folders below `Models` for a resource's model, or below `Pages` or `Widgets` for a page or a widget. A class in no such folder takes the folders below its namespace root: `App\Domain\Billing\Invoice` gives `domain.billing.invoice.viewAny`. For a class the app does not own, the package's Composer name without its vendor comes first.
 - `{model}`: the model's class name, or the page's or widget's.
 - `{ability}`: the ability.
 
@@ -148,7 +148,7 @@ Your own class for one of the four steps, or `null` for the package's own. Your 
 | `groups` | `ResolvesGroups::group(Entity $entity): ?string` | `FinityLabs\FinProtector\Registry\GroupResolver` |
 | `labels` | `ResolvesLabels`, five methods, below | `FinityLabs\FinProtector\Registry\LabelResolver` |
 
-A class that does not exist, does not fit its contract or cannot be made is a `ResolverFailed` finding, and the package's own is used. So is a discovery class that throws. When one of the other three throws, only that answer is lost, and a `ClassFailed` finding names the method: a key that throws leaves its box with no key, so nobody can tick it; a label that throws reads as the class name in words; a group that throws leaves the row with no group; a column head that throws reads as the package's word.
+A class that does not exist, does not fit its contract or cannot be made is a `ResolverFailed` finding, and the package's own is used. So is a discovery class that throws. When one of the other three throws, only that answer is lost, and a `ClassFailed` finding names the method: a key that throws leaves that ability out, so no box is drawn for it (a key that comes back empty draws a box nobody can tick); a label that throws reads as the class name in words; a group that throws leaves the row with no group; a column head that throws reads as the package's word.
 
 **`ResolvesLabels`** has five methods:
 

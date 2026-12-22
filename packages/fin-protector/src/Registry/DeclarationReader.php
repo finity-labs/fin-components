@@ -203,6 +203,13 @@ final class DeclarationReader
                 continue;
             }
 
+            // A pinned key that is empty or made only of blanks would leave each key as the bare name of its ability. The pin is dropped, and the keys are built.
+            if ($name === 'key' && trim($value) === '') {
+                $this->findings[] = new Finding(FindingType::InvalidValue, $class, ['layer' => $layer, 'field' => 'key', 'expected' => 'a key that is not blank']);
+
+                continue;
+            }
+
             $clean[$name] = match ($name) {
                 'add' => $this->abilityLabels($class, $value, $layer),
                 'only', 'except' => $this->abilityNames($class, $name, $value, $layer),

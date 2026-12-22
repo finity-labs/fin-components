@@ -84,11 +84,12 @@ return [
     |--------------------------------------------------------------------------
     |
     | How a key is built. {folders} is the folders below Models (for a page
-    | or widget, below Pages or Widgets), led by the package's name for a
-    | class the app does not own. They are joined with the text that follows
-    | {folders} in the format, or with the text before it when the format
-    | ends with {folders}. {model} is the model, or the page's or widget's
-    | class. {ability} is the ability. A part that comes out empty takes its
+    | or widget, below Pages or Widgets), or below the namespace root for a
+    | class in no such folder, led by the package's name for a class the app
+    | does not own. They are joined with the text that follows {folders} in
+    | the format, or with the text before it when the format ends with
+    | {folders}. {model} is the model, or the page's or widget's class.
+    | {ability} is the ability. A part that comes out empty takes its
     | separator with it.
     |
     | case changes folders and names only: kebab, snake, camel or pascal.

@@ -102,7 +102,7 @@ A `Collision` is one permission claimed by more than one source. Every source ke
 - `CaseOnly`: two keys differ only in case. A database that compares names without case keeps them as one row, so the editor lets nobody tick them.
 - `AbilityName`: a key is also the name of an ability. Spatie answers a Gate check with the permission of the same name, so whoever holds it passes that ability's policy check on every model that has the ability, whatever the policy says.
 
-A collision has `keys`, `sources` (a class name, `plugin:<id>` or `config`) and, for `AbilityName`, the `models` that offer the ability. The editor shows collisions with debug on or off; giving a source a key of its own, with `key` or `keys`, settles one.
+A collision has `keys`, `sources` (a class name, `plugin:<id>` or `config`) and, for `AbilityName`, the `models` that offer the ability. For a resource's keys the class a collision names is the resource's model, where a `Permission`'s `sources` names the resource. The editor shows collisions with debug on or off; giving a source a key of its own, with `key` or `keys`, settles one.
 
 ## When it is built
 

@@ -204,6 +204,23 @@ it('records an entry under custom in the config that is not key => fields', func
         ]);
 });
 
+it('records a custom permission whose key is made only of blanks like one with no key, a plugin\'s and the host\'s alike', function (string $blank): void {
+    Filament::getPanel('staff')->plugins([
+        new CallbackPlugin('blank-key', fn (): array => [$blank => ['label' => 'Nothing'], 'good.key' => ['label' => 'Good']]),
+    ]);
+    config()->set('fin-protector.custom', [$blank => ['label' => 'Nothing'], 'fine' => ['label' => 'Fine']]);
+
+    $result = finProtectorDiscover();
+
+    expect(array_keys($result->customPermissions))->toBe(['acme.purge', 'acme.export', 'good.key', 'fine'])
+        ->and(finProtectorFindings($result, 'blank-key'))->toBe([
+            [FindingType::PluginFailed, ['reason' => 'entry is not key => fields', 'entry' => $blank], 'staff'],
+        ])
+        ->and(finProtectorFindings($result, $blank))->toBe([
+            [FindingType::InvalidValue, ['layer' => 'config', 'field' => 'custom', 'expected' => 'key => fields'], null],
+        ]);
+})->with([' ', "\t  "]);
+
 it('records a text of a custom permission that is not a string, a plugin\'s and the host\'s alike', function (): void {
     Filament::getPanel('staff')->plugins([
         new CallbackPlugin('odd-text', fn (): array => ['odd.key' => ['label' => 42, 'group' => 'Odd']]),
