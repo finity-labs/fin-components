@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-22
+
 ### Fixed
 
 - A pinned `key` that is empty or made only of blanks is a finding now, and the class's keys are built as if none was pinned. Before, each key came out as the bare name of its ability (`viewAny`, `view`), with nothing reported.
