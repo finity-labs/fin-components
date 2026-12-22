@@ -436,19 +436,21 @@ it('writes nothing when the row went green while the modal was open', function (
 
     forgetHelpMemo();
 
-    // Filament re-resolves the record before it runs a mounted action, sees a
-    // covered row and refuses: the action stays mounted and nothing is
-    // written. So the writer's own duplicate refusal (proven in
-    // ArticleWriterTest) is a second line of defence rather than the one the
-    // admin ever meets — nothing reaches it through this page.
+    // Filament re-resolves the record, sees a covered row and refuses, because
+    // this page hides attach once a row is covered (the test above). What
+    // becomes of the open modal is Filament's to decide and has changed: the
+    // action stayed mounted up to 4.17.0 / 5.12.0 and is unmounted on the next
+    // request since 4.17.1 / 5.12.1, so the mounted action is not asserted.
+    // attach() notifies on every path that finds the article, its duplicate
+    // refusal included, so silence is the proof that it never ran: the
+    // writer's own duplicate refusal (proven in ArticleWriterTest) is a second
+    // line of defence rather than the one the admin ever meets — nothing
+    // reaches it through this page.
     $page->setTableActionData(['article' => 'handbook'])
-        ->callMountedTableAction();
+        ->callMountedTableAction()
+        ->assertNotNotified();
 
-    $mounted = $page->instance()->getMountedAction();
-
-    expect($mounted?->getName())->toBe('attach')
-        ->and($mounted?->isVisible())->toBeFalse()
-        ->and(finCodexActionsContexts($article))->toBe(['admin:class:'.UserResource::class]);
+    expect(finCodexActionsContexts($article))->toBe(['admin:class:'.UserResource::class]);
 });
 
 it('offers only articles that live in the database, because a file has no row to hang a context on', function (): void {
