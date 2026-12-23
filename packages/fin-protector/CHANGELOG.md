@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README has a "What it does" section: a list of what 0.1.x does, before the first code sample.
+- [Coming from Shield](https://github.com/finity-labs/fin-protector/blob/main/docs/coming-from-shield.md) says what was run: steps 1 to 3 on one app in December 2026, and steps 4 to 8 on the same app afterwards, with Shield removed. Corrected from that run: a generated policy keeps deciding only where it is the policy registered for its model, and step 5 says what our app's own naming rule for policies found, that Protector's role policy took effect with the old `RolePolicy.php` still in place and unregistered, and that it is on the role model only on a panel whose plugin asks for it. The page also said the key settings can't keep `FAQ` in capitals: in pascal case they do, and what they can't produce is `Faq`. The README's two sentences about the page say it was run on one app.
+
 ## [0.1.2] - 2026-12-22
 
 ### Fixed

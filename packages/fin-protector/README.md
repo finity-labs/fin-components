@@ -13,9 +13,23 @@ Roles and permissions for Filament, declared on the resource, with a grouped rol
 
 Protector knows every permission a Filament 5 app has. A resource gets its abilities with nothing declared; a page, a widget or a plugin declares its own, on the class or in the config. The role editor shows them by panel and navigation group, in a matrix, a list or cards, with search, filters and counts, and saves them as spatie/laravel-permission rows. 0.1.0 is three things: the registry that knows those permissions, the role editor, and a Roles screen on each panel that carries the plugin.
 
-Protector is an alternative to Filament Shield; having both installed is not supported. [Coming from Shield](https://github.com/finity-labs/fin-protector/blob/main/docs/coming-from-shield.md) describes the move from one to the other.
+Protector is an alternative to Filament Shield; having both installed is not supported. [Coming from Shield](https://github.com/finity-labs/fin-protector/blob/main/docs/coming-from-shield.md) describes the move from one to the other, as it was run on one app.
 
 Being listed in the editor enforces nothing in 0.1.0. The editor gives and takes away permissions; whether a user may do something is still decided by the app's own policies and checks, which look up the keys the editor shows.
+
+## What it does
+
+- **Declared on the class.** A resource gets its abilities with nothing declared: six by default, and the four soft-delete ones when its model uses `SoftDeletes`. A page or a widget is listed when it asks, with one `#[Permissions]` attribute or static methods of the same names.
+- **Keys that follow the model.** `post.viewAny`, `shop.order-item.viewAny`: folders, model, ability, built from a template and a case setting in the config. A class can pin its own key, and a key builder of your own replaces the settings. Two sources that claim one key are reported as a collision.
+- **A grouped role editor.** A tab per panel and rows in their navigation groups, as a matrix, a list or cards, in Filament's spacing or a compact one. Counts and "Select all" sit on every group, every tab and the whole role. The search and the two filters run in the browser and send no request.
+- **Rows that say when a tick isn't the whole answer.** A resource row is marked when its model has no policy, and when the policy has rules of its own. A key Spatie can't take safely is drawn disabled, with the reason under the row.
+- **A Roles screen on each panel.** The list shows each role's share of the permissions and how many users hold it, with View, Edit, Replicate and Delete. The View page is the same tree, read only. A policy for the role model ships with the package, and `registerRolePolicy()` switches it on.
+- **Saves that leave the rest alone.** A tick gives the role the permission and creates its row where it's missing. Unticking takes it off the role. No permission row is ever deleted, what the editor doesn't list isn't touched, and the role and its permissions are saved in one transaction.
+- **Packages bring their own.** A plugin declares custom permissions from its plugin class. A package's resources, pages and widgets sit in their navigation groups under the package's name, and the Package filter narrows the editor to one of them.
+- **The host has the last word.** `overrides` in the config takes the attribute's fields for a class you can't edit. `exclude` leaves out a class or a custom permission, `exclude_panels` a whole panel. Four contracts let a class of your own do the discovery, the keys, the groups or the labels.
+- **Fields for your own forms.** `RolesSelect` goes on a user form: it offers the roles the panel's Roles screen lists, and gives and takes away only those. `PermissionsField` puts the editor on a role form of your own.
+- **59 languages.** Every text the screens show. English is the source; the other 58 had no native speaker's review.
+- **Coming from Shield.** Three key settings build keys in Shield's default shape (`ViewAny:Post`), so the editor offers each permission under the name the app already has. [Coming from Shield](https://github.com/finity-labs/fin-protector/blob/main/docs/coming-from-shield.md) describes the move as we ran it on one app.
 
 ## Quick example
 

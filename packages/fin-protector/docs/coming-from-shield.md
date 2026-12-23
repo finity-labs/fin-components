@@ -2,12 +2,12 @@
 
 How to move an app from Filament Shield to Protector, keeping its roles, its permission rows and its policies. Protector is an alternative to Shield: use one or the other. Having both installed is not supported.
 
-**The steps below come from our own move of one app.** They were not run end to end on an app with Shield removed. If a step is wrong or missing for your app, please [open an issue](https://github.com/finity-labs/fin-protector/issues).
+**The steps below come from our own move of one app.** Steps 1 to 3 were done there in December 2026, while the package was built. Steps 4 to 8 were run on the same app afterwards, both ways of step 5 among them, and Shield was removed. On that app Protector's plugin went onto the panel at step 1, not at step 4. One app is not every app: if a step is wrong or missing for yours, please [open an issue](https://github.com/finity-labs/fin-protector/issues).
 
 ## What carries over
 
 - **Spatie's rows.** Roles, permissions and who holds them are in spatie/laravel-permission's tables, and Protector reads them as they are. Nothing is renamed or deleted.
-- **The policies Shield generated.** They are plain Laravel classes in `app/Policies` that call `$user->can('ViewAny:Post')`. They keep deciding.
+- **The policies Shield generated.** They are plain Laravel classes in `app/Policies` that call `$user->can('ViewAny:Post')`. They keep deciding, each only where it is the policy registered for its model. One of ours was not: a vendor package registers its own policy for that model, so the generated file decided nothing, with Shield and without.
 - **The names.** Protector builds its keys in Shield's default shape with three settings, so the editor offers each permission under the name the app already has.
 
 What does not carry over is what Shield did at run time: its role policy, its page and widget checks, its super admin and `panel_user`, and its commands. Step 6 lists them.
@@ -102,7 +102,7 @@ Move the navigation group and sort you had for Shield's Roles screen to Protecto
 
 ## 5. A policy on the role model
 
-Protector's Roles screen is closed until the role model has a policy. Shield registered `app/Policies/RolePolicy.php` itself (its `register_role_policy` setting). Laravel does not find that class for Spatie's `Role` model by its naming rule, so after Shield is gone nothing registers it. Two ways:
+Protector's Roles screen is closed until the role model has a policy. Shield registered `app/Policies/RolePolicy.php` itself (its `register_role_policy` setting). Laravel does not find that class for Spatie's `Role` model by its naming rule, so after Shield is gone nothing registers it. Our app sets a naming rule of its own (`Gate::guessPolicyNamesUsing()`), and that did not find it either: with Shield gone and the file in place, the role model had no policy. Two ways:
 
 - **Keep it.** Register it yourself, and give it a `replicate` method, which the Replicate action asks for, in the style of the generated ones:
 
@@ -118,7 +118,7 @@ Protector's Roles screen is closed until the role model has a policy. Shield reg
   }
   ```
 
-- **Use Protector's.** Delete the file, and add `->registerRolePolicy()` to the plugin. The policy's six methods check `ViewAny:Role` to `Replicate:Role` under the step 2 settings.
+- **Use Protector's.** Delete the file, and add `->registerRolePolicy()` to the plugin. The policy's six methods check `ViewAny:Role` to `Replicate:Role` under the step 2 settings. In our move the file was left in place, registered by nothing, and Protector's policy was in force: it goes onto the role model only where no other policy is found. It goes there when a panel whose plugin has the option boots, so a panel without it has no policy on the role model, where the first way's line gives one to every request ([Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#who-may-open-the-roles-screen)).
 
 ## 6. What Shield did that the app now does
 
@@ -157,8 +157,8 @@ Open a role on the Roles screen.
 
 ## What the settings can't match
 
-The three settings cover Shield's default shape. They do not produce a dot moved or dropped, `FAQ` kept in capitals, upper snake case, a key that follows the resource class and not its model, or a word other than `view` for a page or a widget. An ability written in capitals or with an acronym (`exportPDF`) is split into a word at every capital. For such keys, give the class exact keys with `keys`, or write a key builder of your own ([resolvers](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md#resolvers)), which replaces the three settings.
+The three settings cover Shield's default shape. They do not produce a dot moved or dropped, `FAQ` written as `Faq`, upper snake case, a key that follows the resource class and not its model, or a word other than `view` for a page or a widget. An ability written in capitals or with an acronym (`exportPDF`) is split into a word at every capital. For such keys, give the class exact keys with `keys`, or write a key builder of your own ([resolvers](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md#resolvers)), which replaces the three settings.
 
 ## If a step is wrong
 
-These steps are from one app's move, read against Shield 4.3.1's source and not run end to end on an app with Shield removed. If one is wrong or missing for yours, [open an issue](https://github.com/finity-labs/fin-protector/issues) with your Shield config and what the editor showed.
+These steps are from one app's move, read against Shield 4.3.1's source: steps 1 to 3 were done there in December 2026, and steps 4 to 8 were run afterwards, with Shield removed. If one is wrong or missing for yours, [open an issue](https://github.com/finity-labs/fin-protector/issues) with your Shield config and what the editor showed.
