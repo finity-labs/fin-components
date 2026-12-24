@@ -19,6 +19,10 @@ jobs:
           php-version: '8.3'
           coverage: none
 
+      # See tests.yml: every openspout 4.x is inside this advisory.
+      - name: Ignore the openspout advisory
+        run: composer config audit.ignore --json '["PKSA-fzw3-cjhk-3239"]'
+
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist
 
@@ -36,6 +40,10 @@ jobs:
         with:
           php-version: '8.3'
           coverage: none
+
+      # See tests.yml: every openspout 4.x is inside this advisory.
+      - name: Ignore the openspout advisory
+        run: composer config audit.ignore --json '["PKSA-fzw3-cjhk-3239"]'
 
       - name: Install dependencies
         run: |

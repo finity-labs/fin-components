@@ -34,6 +34,20 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
+      # Every openspout 4.x release is inside advisory PKSA-fzw3-cjhk-3239
+      # (GHSA-84qc-g7hh-cwgg, 2026-12-23: a crafted ODS or XLSX file exhausts
+      # the reader's memory), and Filament 4 and 5 require openspout 4, so
+      # block-insecure (default on since Composer 2.9) leaves the resolver no
+      # Filament to install. The fixed releases are 5.16.1 and later, which need
+      # PHP 8.4 and which Filament does not admit. No package here calls
+      # openspout; it comes in with filament/actions. Only this one advisory is
+      # ignored, so any other still blocks. Drop the three steps of this name
+      # once Filament installs without them on every PHP version in the matrix.
+      # The newest openspout 4 for PHP 8.2 is v4.28.5.
+      - name: Ignore the openspout advisory
+        working-directory: packages/${{ matrix.package }}
+        run: composer config audit.ignore --json '["PKSA-fzw3-cjhk-3239"]'
+
       - name: Install dependencies
         working-directory: packages/${{ matrix.package }}
         run: |
@@ -192,6 +206,11 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
+      # See the filament job: every openspout 4.x is inside this advisory.
+      - name: Ignore the openspout advisory
+        working-directory: packages/${{ matrix.package }}
+        run: composer config audit.ignore --json '["PKSA-fzw3-cjhk-3239"]'
+
       - name: Install dependencies
         working-directory: packages/${{ matrix.package }}
         run: |
@@ -231,6 +250,11 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
+
+      # See the filament job: every openspout 4.x is inside this advisory.
+      - name: Ignore the openspout advisory
+        working-directory: packages/${{ matrix.package }}
+        run: composer config audit.ignore --json '["PKSA-fzw3-cjhk-3239"]'
 
       - name: Install dependencies
         working-directory: packages/${{ matrix.package }}
