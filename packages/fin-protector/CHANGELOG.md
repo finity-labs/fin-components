@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-24
+
 ### Changed
 
 - The README has a "What it does" section: a list of what 0.1.x does, before the first code sample.
