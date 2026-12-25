@@ -6,8 +6,12 @@ namespace FinityLabs\FinProtector;
 
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Facades\FilamentAsset;
+use FinityLabs\FinProtector\Commands\GenerateCommand;
+use FinityLabs\FinProtector\Commands\PolicyStateCommand;
 use FinityLabs\FinProtector\Editor\PermissionTree;
+use FinityLabs\FinProtector\Generator\HostLayout;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
+use Illuminate\Foundation\Application;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -21,7 +25,8 @@ class FinProtectorServiceProvider extends PackageServiceProvider
             ->name(static::$name)
             ->hasConfigFile()
             ->hasViews()
-            ->hasTranslations();
+            ->hasTranslations()
+            ->hasCommands([GenerateCommand::class, PolicyStateCommand::class]);
     }
 
     public function packageRegistered(): void
@@ -29,6 +34,9 @@ class FinProtectorServiceProvider extends PackageServiceProvider
         // Scoped, never a singleton: a registry holds text in one language and must not outlive its request or job.
         $this->app->scoped(PermissionRegistry::class);
         $this->app->scoped(PermissionTree::class);
+
+        // The generator learns where the host's files are from this binding alone, so a test can put a layout of its own in its place.
+        $this->app->scoped(HostLayout::class, static fn (Application $app): HostLayout => HostLayout::fromApplication($app));
     }
 
     public function packageBooted(): void

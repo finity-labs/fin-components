@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `php artisan fin-protector:generate` writes a policy for every model that has a Filament resource: a plain class with one method per declared ability, each asking for the key the role editor offers. In an existing policy it adds the methods that are missing and changes nothing else. `--dry-run` prints what a run would do and writes nothing. `--force` with the name of a model or a resource puts the generated methods in the place of the ones written in that model's policy. See [Generating policies](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md).
+
+### Changed
+
+- The package now requires PHP's tokenizer extension (`ext-tokenizer`), which is part of every usual PHP build.
+
+### Fixed
+
+- The Roles screen read a policy as custom when it had the method for an ability with a dash (`markPaid` for `mark-paid`), because it looked for a method named like the ability. It now looks for the method Laravel calls.
+
 ## [0.1.3] - 2026-12-24
 
 ### Changed

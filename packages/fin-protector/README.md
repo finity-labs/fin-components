@@ -67,6 +67,7 @@ Then set up Spatie's tables and `HasRoles` on the user model, add the plugin to 
 |-------|--------|
 | [Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md) | Requirements, Spatie's tables, the plugin, the theme, the editor's script, who may open the Roles screen, the first admin, updating |
 | [Declaring permissions](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md) | What gets a row, the `#[Permissions]` attribute, the static methods, custom permissions, leaving things out, writing the checks |
+| [Generating policies](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md) | The `fin-protector:generate` command: what it writes and where, an existing policy, `--dry-run`, names and `--force`, the lines it prints, production, exit codes |
 | [Configuration](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md) | Every key of `config/fin-protector.php`: abilities, exclusions, custom permissions, overrides, key settings, labels, resolvers, the editor |
 | [The role editor](https://github.com/finity-labs/fin-protector/blob/main/docs/editor.md) | Layouts and spacing, search, filters, counts, selecting many boxes, policy marks, saving, the View page |
 | [The Roles screen](https://github.com/finity-labs/fin-protector/blob/main/docs/roles-screen.md) | The list, guards, Replicate and Delete, plugin options, a class of your own, teams, assigning roles to users |

@@ -8,6 +8,7 @@ use FinityLabs\FinProtector\Data\PolicyReport;
 use FinityLabs\FinProtector\Enums\PolicyGap;
 use FinityLabs\FinProtector\Enums\PolicyState;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use ReflectionMethod;
 use Throwable;
 
@@ -15,7 +16,8 @@ use Throwable;
  * Reads what a model's policy says about the keys a resource offers. A
  * method covers an ability when its source holds the ability's key as a
  * string. That is a reading of the source and not a proof: a policy that
- * builds the key elsewhere reads as not naming it.
+ * builds the key elsewhere reads as not naming it. The method looked for is
+ * the one Laravel calls: camel case where the ability has a dash.
  */
 final class PolicyInspector
 {
@@ -38,9 +40,11 @@ final class PolicyInspector
         $gaps = [];
 
         foreach ($keys as $ability => $key) {
-            if (! method_exists($policy, $ability)) {
+            $method = str_contains($ability, '-') ? Str::camel($ability) : $ability;
+
+            if (! method_exists($policy, $method)) {
                 $gaps[$ability] = PolicyGap::MissingMethod;
-            } elseif (! in_array($key, $this->stringsIn($policy::class, $ability), true)) {
+            } elseif (! in_array($key, $this->stringsIn($policy::class, $method), true)) {
                 $gaps[$ability] = PolicyGap::KeyNotNamed;
             }
         }

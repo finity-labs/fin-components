@@ -120,6 +120,58 @@ it('counts a method whose source cannot be read as not naming the key', function
     expect((new PolicyInspector)->inspect(Thing::class, ['view' => 'thing.view'])->gaps)->toBe(['view' => PolicyGap::KeyNotNamed]);
 });
 
+/**
+ * The policy is written to a file by the test and removed again, as the
+ * test of a method's strings does: no fixture declares an ability with a
+ * dash.
+ */
+it('looks for the method Laravel calls for an ability with a dash', function (): void {
+    $class = 'DashedPolicy'.bin2hex(random_bytes(4));
+    $bare = tempnam(sys_get_temp_dir(), 'policy');
+    $file = $bare.'.php';
+
+    try {
+        file_put_contents($file, <<<PHP
+        <?php
+        class {$class} {
+            public function markPaid(\$user) { return \$user->can('thing.mark-paid'); }
+            public function sendTest(\$user) { return true; }
+            public function viewLog(\$user) { return \$user->can('thing.view_log'); }
+        }
+        PHP);
+
+        require $file;
+        Gate::policy(Thing::class, $class);
+
+        $inspector = new PolicyInspector;
+
+        $report = $inspector->inspect(Thing::class, [
+            'mark-paid' => 'thing.mark-paid',
+            'send-test' => 'thing.send-test',
+            'view-audit' => 'thing.view-audit',
+            'view_log' => 'thing.view_log',
+        ]);
+
+        $alone = $inspector->inspect(Thing::class, ['mark-paid' => 'thing.mark-paid']);
+    } finally {
+        foreach ([$file, $bare] as $path) {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    // markPaid is there and names its key. sendTest is there and names none. No method stands for view-audit.
+    // view_log has no dash, so Laravel calls view_log and not viewLog: the rule is Laravel's, not camel case for everything.
+    expect($report->gaps)->toBe([
+        'send-test' => PolicyGap::KeyNotNamed,
+        'view-audit' => PolicyGap::MissingMethod,
+        'view_log' => PolicyGap::MissingMethod,
+    ])->and($report->state)->toBe(PolicyState::Custom)
+        ->and($alone->state)->toBe(PolicyState::Policy)
+        ->and($alone->gaps)->toBe([]);
+});
+
 it('runs no query and resolves no user', function (): void {
     Gate::policy(Order::class, NamesEveryOrderKey::class);
     DB::enableQueryLog();

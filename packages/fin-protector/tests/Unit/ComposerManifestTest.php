@@ -30,6 +30,7 @@ it('pins the runtime constraint for :dataset', function (string $package, string
     expect(finProtectorComposerJson()['require'][$package] ?? null)->toBe($constraint);
 })->with([
     'php' => ['php', '^8.2'],
+    'ext-tokenizer' => ['ext-tokenizer', '*'],
     'filament/filament' => ['filament/filament', '^5.12.1'],
     'illuminate/contracts' => ['illuminate/contracts', '^12.0|^13.0'],
     'spatie/laravel-package-tools' => ['spatie/laravel-package-tools', '^1.92'],
