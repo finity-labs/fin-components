@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Composer\Autoload\ClassLoader;
 use FinityLabs\FinProtector\Files\FileWriter;
+use FinityLabs\FinProtector\FinProtectorServiceProvider;
 use FinityLabs\FinProtector\Generator\HostLayout;
+use Illuminate\Config\Repository;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Application;
 
@@ -289,4 +291,142 @@ it('can be replaced by a test with a layout of its own, which the writer then fo
         ->and(app(FileWriter::class)->write($root.'/app/Policies/PostPolicy.php', $text))->toBeNull()
         ->and(file_get_contents($root.'/app/Policies/PostPolicy.php'))->toBe($text)
         ->and(app(FileWriter::class)->write($root.'/vendor/acme/audit/EntryPolicy.php', $text))->toBe('the target is under a vendor folder');
+});
+
+// ---- the provider list, the cached config, the loaded providers -----------------------------------------------------
+
+it('gives the path of the provider list and null where the app has none', function (): void {
+    $root = finProtectorLayoutRoot();
+    $application = finProtectorLayoutApplication($root, '{}');
+    $application->useBootstrapPath($root.'/bootstrap');
+
+    // An app on the older layout: no bootstrap folder at all, then a bootstrap folder with no list.
+    expect(HostLayout::fromApplication($application)->providersPath)->toBeNull();
+
+    mkdir($root.'/bootstrap');
+
+    expect(HostLayout::fromApplication($application)->providersPath)->toBeNull();
+
+    file_put_contents($root.'/bootstrap/providers.php', "<?php\n\nreturn [];\n");
+
+    expect(HostLayout::fromApplication($application)->providersPath)->toBe($root.'/bootstrap/providers.php')
+        // A layout made by hand names none unless it is given one.
+        ->and(finProtectorLayoutFor($root)->providersPath)->toBeNull()
+        ->and((new HostLayout(basePath: $root, appPath: $root.'/app', appNamespace: 'App\\', vendorPaths: [], providersPath: $root.'/lists/providers.php'))->providersPath)->toBe($root.'/lists/providers.php');
+});
+
+it('says that a cached config hides a provider it does not list, hides none it lists, hides none the application has loaded all the same, and that a config that is not cached hides none', function (): void {
+    $provider = 'App\\Providers\\ProtectorPolicyServiceProvider';
+    $layout = static fn (?array $cached, array $loaded = []): HostLayout => new HostLayout(
+        basePath: '/srv/shop',
+        appPath: '/srv/shop/app',
+        appNamespace: 'App\\',
+        vendorPaths: ['/srv/shop/vendor'],
+        cachedProviders: $cached,
+        loadedProviders: $loaded,
+    );
+
+    $others = ['Illuminate\\Auth\\AuthServiceProvider', 'App\\Providers\\AppServiceProvider'];
+
+    expect($layout(null)->cachedProviders)->toBeNull()
+        ->and($layout($others)->cachedProviders)->toBe($others)
+        // Not cached: nothing is hidden, listed or not.
+        ->and($layout(null)->configHides($provider))->toBeFalse()
+        // Cached, and the list lacks the provider: Laravel never reads bootstrap/providers.php, so the provider is not registered.
+        ->and($layout($others)->configHides($provider))->toBeTrue()
+        ->and($layout([])->configHides($provider))->toBeTrue()
+        // Cached, and the list holds it, in any case and with or without a leading backslash.
+        ->and($layout([...$others, $provider])->configHides($provider))->toBeFalse()
+        ->and($layout([...$others, '\\'.strtolower($provider)])->configHides($provider))->toBeFalse()
+        ->and($layout([...$others, $provider])->configHides('\\'.strtoupper($provider)))->toBeFalse()
+        // Another class that only begins or ends the same is not the provider.
+        ->and($layout([...$others, $provider.'Two', 'My'.$provider])->configHides($provider))->toBeTrue()
+        // Cached, not listed, and loaded all the same, because another provider registers it: it is in force whatever the cached list says.
+        ->and($layout($others, [$provider])->configHides($provider))->toBeFalse()
+        ->and($layout($others, ['\\'.strtolower($provider)])->configHides($provider))->toBeFalse()
+        ->and($layout($others, ['App\\Providers\\AppServiceProvider'])->configHides($provider))->toBeTrue();
+});
+
+it('gives the provider\'s class in the app\'s namespace and its file under the app folder, and neither where Composer maps nothing to the app folder', function (): void {
+    $layout = new HostLayout(basePath: '/srv/shop', appPath: '/srv/shop/source', appNamespace: 'Acme\\Shop\\', vendorPaths: ['/srv/shop/vendor']);
+    $unmapped = new HostLayout(basePath: '/srv/shop', appPath: '/srv/shop/app', appNamespace: null, vendorPaths: ['/srv/shop/vendor']);
+
+    expect($layout->providerClass())->toBe('Acme\\Shop\\Providers\\ProtectorPolicyServiceProvider')
+        ->and($layout->providerFile())->toBe('/srv/shop/source/Providers/ProtectorPolicyServiceProvider.php')
+        ->and(finProtectorLayoutFor('/srv/shop/')->providerClass())->toBe('App\\Providers\\ProtectorPolicyServiceProvider')
+        ->and((new HostLayout(basePath: '/srv/shop', appPath: '/srv/shop/app/', appNamespace: 'App', vendorPaths: []))->providerClass())->toBe('App\\Providers\\ProtectorPolicyServiceProvider')
+        ->and((new HostLayout(basePath: '/srv/shop', appPath: '/srv/shop/app/', appNamespace: 'App', vendorPaths: []))->providerFile())->toBe('/srv/shop/app/Providers/ProtectorPolicyServiceProvider.php')
+        ->and($unmapped->providerClass())->toBeNull()
+        ->and($unmapped->providerFile())->toBeNull();
+});
+
+it('reads the list\'s path and the cached config from the application, and nowhere else', function (): void {
+    $skeleton = app()->getBootstrapProvidersPath();
+    $before = is_file($skeleton) ? hash_file('sha256', $skeleton) : null;
+
+    $layout = HostLayout::fromApplication(app());
+
+    // The test application's own list, in Testbench's skeleton: read as a path, and left as it is.
+    expect($layout->providersPath)->toBe(is_file($skeleton) ? $skeleton : null)
+        ->and($skeleton)->toContain('testbench-core/laravel')
+        ->and(is_file($skeleton) ? hash_file('sha256', $skeleton) : null)->toBe($before)
+        // The test application's config is not cached.
+        ->and(app()->configurationIsCached())->toBeFalse()
+        ->and($layout->cachedProviders)->toBeNull();
+
+    // An application whose config is cached: the layout holds the providers the cached config lists, as they stand there.
+    $root = finProtectorLayoutRoot();
+    $application = finProtectorLayoutApplication($root, '{}');
+    $application->useBootstrapPath($root.'/bootstrap');
+    $application->instance('config', new Repository(['app' => ['providers' => ['Illuminate\\Auth\\AuthServiceProvider', 'App\\Providers\\AppServiceProvider', 7]]]));
+
+    mkdir($root.'/bootstrap/cache', 0755, true);
+
+    expect(HostLayout::fromApplication($application)->cachedProviders)->toBeNull();
+
+    file_put_contents($root.'/bootstrap/cache/config.php', "<?php\n\nreturn [];\n");
+
+    $cached = HostLayout::fromApplication(finProtectorLayoutApplication($root, '{}')->useBootstrapPath($root.'/bootstrap'));
+
+    // A cached config and no config to read: an empty list, and nothing thrown.
+    expect($cached->cachedProviders)->toBe([]);
+
+    $withConfig = finProtectorLayoutApplication($root, '{}');
+    $withConfig->useBootstrapPath($root.'/bootstrap');
+    $withConfig->instance('config', new Repository(['app' => ['providers' => ['Illuminate\\Auth\\AuthServiceProvider', 'App\\Providers\\AppServiceProvider', 7]]]));
+
+    expect(HostLayout::fromApplication($withConfig)->cachedProviders)->toBe(['Illuminate\\Auth\\AuthServiceProvider', 'App\\Providers\\AppServiceProvider']);
+
+    // Nowhere else: no other file of the package asks the application for the list, the cached config or the loaded providers.
+    $source = dirname((string) (new ReflectionClass(HostLayout::class))->getFileName(), 2);
+    $asking = [];
+
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS)) as $file) {
+        if ($file->getExtension() === 'php' && preg_match('/getBootstrapProvidersPath|configurationIsCached|getLoadedProviders/', (string) file_get_contents($file->getPathname())) === 1) {
+            $asking[] = substr($file->getPathname(), strlen($source) + 1);
+        }
+    }
+
+    expect($asking)->toBe(['Generator/HostLayout.php']);
+});
+
+it('says which providers the application has loaded', function (): void {
+    $layout = HostLayout::fromApplication(app());
+    $own = FinProtectorServiceProvider::class;
+
+    expect($layout->loadedProviders)->toContain($own)
+        ->and($layout->loadedProviders)->toBe(array_keys(app()->getLoadedProviders()))
+        ->and($layout->loads($own))->toBeTrue()
+        ->and($layout->loads('\\'.$own))->toBeTrue()
+        ->and($layout->loads(strtolower($own)))->toBeTrue()
+        ->and($layout->loads('\\'.strtoupper($own)))->toBeTrue()
+        // A class the application never registered, and one that only begins like one it did.
+        ->and($layout->loads('App\\Providers\\ProtectorPolicyServiceProvider'))->toBeFalse()
+        ->and($layout->loads($own.'Two'))->toBeFalse()
+        ->and($layout->loads(''))->toBeFalse()
+        // A layout made by hand has loaded none unless it is told.
+        ->and(finProtectorLayoutFor('/srv/shop')->loadedProviders)->toBe([])
+        ->and(finProtectorLayoutFor('/srv/shop')->loads($own))->toBeFalse()
+        // An application that was never booted has loaded none, and nothing is thrown.
+        ->and(HostLayout::fromApplication(finProtectorLayoutApplication(finProtectorLayoutRoot(), '{}'))->loadedProviders)->toBe([]);
 });

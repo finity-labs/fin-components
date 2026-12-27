@@ -113,6 +113,31 @@ final class PolicyProbe
     }
 
     /**
+     * Whether PHP will not find a class until Composer's class map is built
+     * again: a registered loader answers from its class map alone, and no
+     * registered loader's class map holds the class, by its exact name as
+     * Composer looks it up.
+     *
+     * The maps are read and no loader is asked for the class: a loader
+     * remembers every class it did not find.
+     */
+    public function classmapLacks(string $class): bool
+    {
+        $class = ltrim($class, '\\');
+        $authoritative = false;
+
+        foreach (ClassLoader::getRegisteredLoaders() as $loader) {
+            if (isset($loader->getClassMap()[$class])) {
+                return false;
+            }
+
+            $authoritative = $authoritative || $loader->isClassMapAuthoritative();
+        }
+
+        return $authoritative;
+    }
+
+    /**
      * The command's lines, read: what it answered by model, whether it
      * reached its closing line, the model it was asking when it ended, and
      * what it said PHP's last word was.

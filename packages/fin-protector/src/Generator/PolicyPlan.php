@@ -26,6 +26,8 @@ final class PolicyPlan
      * @param  string|null  $source  the file's content the plan was made from; null for a new file
      * @param  string|null  $result  the content to write
      * @param  string|null  $package  the model's package by its full Composer name, from its target
+     * @param  string|null  $gave  the class Laravel gave for the model when the plan was made; null where it gave none or could not be asked
+     * @param  string|null  $notInForce  said of a policy that is written and that Laravel does not give for the model; a line prints it or not by what the run registers
      */
     public function __construct(
         public readonly string $model,
@@ -42,6 +44,8 @@ final class PolicyPlan
         public readonly ?string $source = null,
         public readonly ?string $result = null,
         public readonly ?string $package = null,
+        public readonly ?string $gave = null,
+        public readonly ?string $notInForce = null,
     ) {}
 
     /**

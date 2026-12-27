@@ -1,9 +1,11 @@
 <?php
 
 use Composer\Autoload\ClassLoader;
+use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Data\DiscoveryResult;
 use FinityLabs\FinProtector\Data\Entity;
 use FinityLabs\FinProtector\Data\EntityEntry;
+use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Enums\PlanAction;
 use FinityLabs\FinProtector\Enums\TreeLayout;
@@ -11,8 +13,10 @@ use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\Generator\PolicyPlan;
 use FinityLabs\FinProtector\Generator\PolicyPlanner;
 use FinityLabs\FinProtector\Generator\PolicyTargets;
+use FinityLabs\FinProtector\Registry\PackageLocator;
 use FinityLabs\FinProtector\Registry\PanelDiscovery;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
+use FinityLabs\FinProtector\Roles\PermissionRows;
 use FinityLabs\FinProtector\Tests\AccessTestCase;
 use FinityLabs\FinProtector\Tests\EditorTestCase;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\Pages\EditRoleForm;
@@ -379,6 +383,29 @@ function finProtectorNewProcess(HostTree $tree): void
     $tree->renewLoader();
 
     app(PermissionRegistry::class)->forget();
+}
+
+/**
+ * The row of every key the role editor offers, on the guard of each panel,
+ * for a test whose subject is files: after it a run has no row to create.
+ * A test that adds a resource, a page or a key afterwards calls it again.
+ *
+ * The keys are read from a registry of the helper's own that asks no
+ * policy, so no policy class is loaded before the run under test, and the
+ * scoped registry and the tree's class loader stay as the test left them.
+ */
+function finProtectorRowsInPlace(): void
+{
+    $tree = new PermissionTree(app()->make(PermissionRegistry::class, ['inspectsPolicies' => false]), app(PackageLocator::class));
+    $byGuard = [];
+
+    foreach (Filament::getPanels() as $panel) {
+        $guard = (string) $panel->getAuthGuard();
+
+        $byGuard[$guard] = $tree->offered($guard);
+    }
+
+    app(PermissionRows::class)->create($byGuard);
 }
 
 /**

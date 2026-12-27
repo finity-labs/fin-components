@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `php artisan fin-protector:generate` writes a policy for every model that has a Filament resource: a plain class with one method per declared ability, each asking for the key the role editor offers. In an existing policy it adds the methods that are missing and changes nothing else. `--dry-run` prints what a run would do and writes nothing. `--force` with the name of a model or a resource puts the generated methods in the place of the ones written in that model's policy. See [Generating policies](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md).
+- The same run creates the permission rows that are missing: one for every key the role editor offers, on the guard of each panel that offers it. `php artisan fin-protector:generate --rows` creates the rows and nothing else. It reads no policy file, runs in production and while the command is prohibited, and is the line for a deploy, after `migrate`. No row is deleted or changed. A row stored in another spelling and a key that gets no row are named on every run.
+- The run registers a policy Laravel would not find by itself: the policy of a package's model, and an app model's policy that your own `Gate::guessPolicyNamesUsing()` rule does not name. It writes one `Gate::policy()` call per model into a provider of its own, `app/Providers/ProtectorPolicyServiceProvider.php`, and adds that provider to `bootstrap/providers.php`. It never edits your `AppServiceProvider`. Where it cannot edit a file safely, it prints the call or the entry to add.
+- A policy file an earlier generator left for a model is registered as it is, where its methods take the model and Laravel gives no policy for it. The methods it lacks are added in place, and no second file is written.
+- A run that gives a model its first policy in force says how many resources it closes that were open to every panel user, and how many roles hold at least one of their permissions. A dry run says the same beforehand.
 
 ### Changed
 

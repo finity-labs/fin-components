@@ -888,10 +888,10 @@ it('refuses to replace a method of a class that is on disk, not loaded, and exte
             "update is not replaced: {$class} extends or implements another class and is not loaded",
         ])
         ->and($plan->notes)->toBe([
-            "not in force: Laravel gives no policy for {$model}",
             "view does not name {$keys['view']}",
             'nothing to replace',
         ])
+        ->and($plan->notInForce)->toBe("not in force: Laravel gives no policy for {$model}")
         ->and(class_exists($class, false))->toBeFalse()
         ->and(class_exists($tree->root.'Policies\\BasePolicy', false))->toBeFalse()
         ->and(interface_exists($tree->root.'Policies\\ChecksPosts', false))->toBeFalse();
@@ -917,7 +917,8 @@ it('replaces the methods of a plain class that is on disk and not in force, and 
     expect($plan->action)->toBe(PlanAction::Replace)
         ->and(array_keys($plan->replace))->toBe(['viewAny', 'view'])
         ->and($plan->refused)->toBe([])
-        ->and($plan->notes)->toBe(["not in force: Laravel gives no policy for {$model}"])
+        ->and($plan->notes)->toBe([])
+        ->and($plan->notInForce)->toBe("not in force: Laravel gives no policy for {$model}")
         ->and($plan->result)->toBe(app(PolicyText::class)->newFile($class, $model, BaseUser::class, $keys))
         ->and(class_exists($class, false))->toBeFalse();
 });

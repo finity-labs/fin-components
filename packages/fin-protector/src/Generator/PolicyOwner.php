@@ -19,8 +19,8 @@ use Throwable;
 /**
  * Says whose policy the Gate gives for a model: none, the model's own, the
  * old policy of a moved model that still answers, a namesake's, a parent's,
- * or one that is shared or unrelated. And finds the policy file a moved
- * model left behind.
+ * one that is shared, or one that no rule can place. And finds the policy
+ * files left behind for a model, and says whose policy such a file is.
  *
  * It asks the Gate what is registered and reads names, and it does not
  * rebuild the places Laravel looks in, because a host can replace that rule
@@ -32,6 +32,23 @@ use Throwable;
  */
 final class PolicyOwner
 {
+    /**
+     * What takes() says of a policy file: every record its methods are
+     * typed for is the model.
+     */
+    public const TAKES = 'takes';
+
+    /**
+     * Some method of the file is typed for another class.
+     */
+    public const ANOTHER = 'another';
+
+    /**
+     * No method of the file is typed for a class, or the file cannot be
+     * read.
+     */
+    public const UNTOLD = 'untold';
+
     /**
      * Laravel's attribute that names a model's policy. Read by this name,
      * so nothing is asked of a Laravel that has no such class.
@@ -50,7 +67,9 @@ final class PolicyOwner
      * class, a parent or not; named by the model's attribute, or by a
      * parent's; the target; named after the model beside or below it; named
      * for another model that exists; named like the model's, for no model
-     * that exists; anything else.
+     * that exists. A class that fits none of them is Unplaced: one model
+     * alone cannot show whether it answers for another too, which among()
+     * can.
      *
      * @param  string  $model  the model's class
      * @param  string|null  $policy  the class the Gate gives for the model, or null
@@ -102,7 +121,7 @@ final class PolicyOwner
             return PolicyOwnership::StillAnswering;
         }
 
-        return PolicyOwnership::Shared;
+        return PolicyOwnership::Unplaced;
     }
 
     /**
@@ -111,6 +130,12 @@ final class PolicyOwner
      * more than one of the models is Shared for each of them. A class that
      * is one model's own and another's namesake or parent stays as it is:
      * it is never edited for the other.
+     *
+     * A class that no rule places stays Unplaced only where the Gate gives
+     * it for that one model among the models handed in. Where it is also
+     * the class given for another of them, whatever that other's ownership,
+     * it is Shared for the model no rule placed it for, and the other's
+     * answer is not touched.
      *
      * @param  array<string, string|null>  $policies  model => the class the Gate gives for it, for every resource model
      * @param  array<string, PolicyTarget>  $targets  model => its target
@@ -121,13 +146,21 @@ final class PolicyOwner
     {
         $ownerships = [];
         $answered = [];
+        $given = [];
 
         foreach ($policies as $model => $policy) {
             $ownership = $this->of($model, $policy, $targets[$model] ?? new PolicyTarget(null, null, null));
             $ownerships[$model] = $ownership;
 
-            if ($policy !== null && in_array($ownership, [PolicyOwnership::Own, PolicyOwnership::StillAnswering], true)) {
-                $answered[strtolower(ltrim($policy, '\\'))][] = $model;
+            if ($policy === null) {
+                continue;
+            }
+
+            $class = strtolower(ltrim($policy, '\\'));
+            $given[$class] = ($given[$class] ?? 0) + 1;
+
+            if (in_array($ownership, [PolicyOwnership::Own, PolicyOwnership::StillAnswering], true)) {
+                $answered[$class][] = $model;
             }
         }
 
@@ -141,59 +174,124 @@ final class PolicyOwner
             }
         }
 
+        foreach ($ownerships as $model => $ownership) {
+            if ($ownership === PolicyOwnership::Unplaced && $given[strtolower(ltrim((string) $policies[$model], '\\'))] > 1) {
+                $ownerships[$model] = PolicyOwnership::Shared;
+            }
+        }
+
         return $ownerships;
     }
 
     /**
-     * The policy file a moved model left behind, absolute, or null. Asked
-     * only where the Gate gives nothing for the model.
-     *
-     * It is a file named for the model's short name, with a folder named
-     * Policies above it in one of the app's own source folders, other than
-     * the target's own file, whose class is registered nowhere and is named
-     * for no model that exists. The source folders are listed once for
-     * this object, and only file names are read for the listing.
+     * The policy file a moved model left behind, absolute, or null: the
+     * first of leftBehindAll(). Asked only where the Gate gives nothing for
+     * the model.
      *
      * @param  string  $model  the model's class
      */
     public function leftBehind(string $model, PolicyTarget $target): ?string
     {
+        return $this->leftBehindAll($model, $target)[0] ?? null;
+    }
+
+    /**
+     * Every policy file left behind for a model, absolute, in path order.
+     *
+     * Each is a file named for the model's short name, with a folder named
+     * Policies above it in one of the app's own source folders, other than
+     * the target's own file, that holds a class which is registered nowhere
+     * and is named for no model that exists. The source folders are listed
+     * once for this object, and only file names are read for the listing.
+     *
+     * @param  string  $model  the model's class
+     *
+     * @return list<string>
+     */
+    public function leftBehindAll(string $model, PolicyTarget $target): array
+    {
         $files = $this->listing()[self::split(ltrim($model, '\\'))[1].'Policy.php'] ?? [];
 
         if ($files === []) {
-            return null;
+            return [];
         }
 
         $own = $target->file === null ? null : $this->layout->real($target->file);
-        $registered = [];
-
-        foreach (Gate::policies() as $policy) {
-            if (is_string($policy)) {
-                $registered[strtolower(ltrim($policy, '\\'))] = true;
-            }
-        }
+        $left = [];
 
         foreach ($files as $file) {
             if ($own !== null && $this->layout->real($file) === $own) {
                 continue;
             }
 
-            // A link to a folder is not entered by the walk, and so is listed under its name: it is no file.
-            $code = is_file($file) && is_readable($file) ? file_get_contents($file) : false;
-            $read = is_string($code) ? PhpFile::read($code) : null;
-
-            if (! $read instanceof PhpFile) {
-                continue;
+            if ($this->unclaimedIn($file) !== []) {
+                $left[] = $file;
             }
+        }
 
-            foreach ($read->classes() as $class) {
-                if (! isset($registered[strtolower($class)]) && $this->namedFor($class) === null) {
-                    return $file;
-                }
+        return $left;
+    }
+
+    /**
+     * The class a file left behind holds for the model: the one named for
+     * the model's short name, as the file is, among its classes that are
+     * registered nowhere and named for no model that exists. Null where
+     * the file holds no such class. Only a class named as its file is can
+     * be found by PHP when Laravel asks for it.
+     *
+     * @param  string  $model  the model's class
+     */
+    public function classLeftIn(string $file, string $model): ?string
+    {
+        $short = self::split(ltrim($model, '\\'))[1].'Policy';
+
+        foreach ($this->unclaimedIn($file) as $class) {
+            if (self::same(self::split($class)[1], $short)) {
+                return $class;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Whose policy a file's class is, told by what its own methods take.
+     * Over every public method of the class that is not static, the classes
+     * its second parameter is typed as are read: the record. Where none is
+     * typed as a class, nothing is told. Where each such class is the
+     * model, the policy is the model's. Else it is another's, or more than
+     * one model's. A file that cannot be read, or that holds no such class,
+     * tells nothing.
+     *
+     * The file is read as text, and the policy is not loaded to find out.
+     *
+     * @param  string  $policy  the class to read in the file
+     * @param  string  $model  the model's class
+     *
+     * @return self::TAKES|self::ANOTHER|self::UNTOLD
+     */
+    public function takes(string $file, string $policy, string $model): string
+    {
+        $read = self::readAsText($file);
+        $map = $read === null ? null : $read->find($policy);
+
+        if ($read === null || ! is_array($map)) {
+            return self::UNTOLD;
+        }
+
+        $told = false;
+
+        foreach ($read->secondParameterTypes($map) as $records) {
+            foreach ($records as $record) {
+                if (! self::same($record, $model)) {
+                    return self::ANOTHER;
+                }
+
+                $told = true;
+            }
+        }
+
+        return $told ? self::TAKES : self::UNTOLD;
     }
 
     /**
@@ -238,6 +336,53 @@ final class PolicyOwner
         }
 
         return null;
+    }
+
+    /**
+     * The classes of a file that are registered for nothing and named for
+     * no model that exists, as written and in the file's order. A file that
+     * cannot be read holds none.
+     *
+     * @return list<string>
+     */
+    private function unclaimedIn(string $file): array
+    {
+        $read = self::readAsText($file);
+
+        if ($read === null) {
+            return [];
+        }
+
+        $registered = [];
+
+        foreach (Gate::policies() as $policy) {
+            if (is_string($policy)) {
+                $registered[strtolower(ltrim($policy, '\\'))] = true;
+            }
+        }
+
+        $unclaimed = [];
+
+        foreach ($read->classes() as $class) {
+            if (! isset($registered[strtolower($class)]) && $this->namedFor($class) === null) {
+                $unclaimed[] = $class;
+            }
+        }
+
+        return $unclaimed;
+    }
+
+    /**
+     * A file as the editor reads it, or null where it is no file, cannot be
+     * read or does not parse. A link to a folder is not entered by the
+     * walk, and so is listed under its name: it is no file.
+     */
+    private static function readAsText(string $file): ?PhpFile
+    {
+        $code = is_file($file) && is_readable($file) ? file_get_contents($file) : false;
+        $read = is_string($code) ? PhpFile::read($code) : null;
+
+        return $read instanceof PhpFile ? $read : null;
     }
 
     /**

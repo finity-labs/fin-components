@@ -17,6 +17,9 @@ use Throwable;
  * The text goes to a temporary file in the target's folder and is moved into
  * place, so the file is never there half written. A refusal is a reason in
  * words, and nothing is thrown.
+ *
+ * What stands against a path before the text is looked at can be asked
+ * beforehand, with nothing made: a plan then says what the write would say.
  */
 final class FileWriter
 {
@@ -40,24 +43,17 @@ final class FileWriter
                 return 'the result does not parse: '.$refused;
             }
 
-            if ($this->layout->inVendor($path)) {
-                return 'the target is under a vendor folder';
-            }
+            $refused = $this->place($path);
 
-            if (! $this->layout->inProject($path)) {
-                return 'the target is outside the project';
+            if ($refused !== null) {
+                return $refused;
             }
 
             $target = $this->layout->real($path);
             $exists = is_file($target);
             $directory = dirname($target);
 
-            // A move alone would replace a read-only file in a writable folder.
-            if ($exists && ! is_writable($target)) {
-                return 'the file is not writable';
-            }
-
-            $refused = $this->folder($directory);
+            $refused = $this->folder($directory, true);
 
             if ($refused !== null) {
                 return $refused;
@@ -108,12 +104,60 @@ final class FileWriter
     }
 
     /**
+     * The reason write() would give for the path before it looks at the
+     * text, or null: a target under a vendor folder or outside the project,
+     * a file that is not writable, a folder that is not writable or could
+     * not be created. Nothing is made for the question: where the folder is
+     * not there, the nearest folder above it that is there is asked.
+     *
+     * What only the write can find is not asked: a text that does not
+     * parse, the temporary file, PHP's lint, the move.
+     */
+    public function refusalFor(string $path): ?string
+    {
+        try {
+            return $this->place($path) ?? $this->folder(dirname($this->layout->real($path)), false);
+        } catch (Throwable $error) {
+            return 'the file could not be written: '.$error->getMessage();
+        }
+    }
+
+    /**
+     * What stands against the place itself, before its folder is looked
+     * at: where the path really leads, and a file there that cannot be
+     * written to.
+     *
+     * @return string|null the reason the place cannot take the file
+     */
+    private function place(string $path): ?string
+    {
+        if ($this->layout->inVendor($path)) {
+            return 'the target is under a vendor folder';
+        }
+
+        if (! $this->layout->inProject($path)) {
+            return 'the target is outside the project';
+        }
+
+        $target = $this->layout->real($path);
+
+        // A move alone would replace a read-only file in a writable folder.
+        if (is_file($target) && ! is_writable($target)) {
+            return 'the file is not writable';
+        }
+
+        return null;
+    }
+
+    /**
      * Makes the target's folder where it is not there, with the mode the
-     * umask gives, and only below a folder that can be written to.
+     * umask gives, and only below a folder that can be written to. With
+     * $make off nothing is made, and the answer is the one the making would
+     * end with.
      *
      * @return string|null the reason the folder cannot take the file
      */
-    private function folder(string $directory): ?string
+    private function folder(string $directory, bool $make): ?string
     {
         if (! is_dir($directory)) {
             $above = dirname($directory);
@@ -128,6 +172,17 @@ final class FileWriter
 
             if (! is_writable($above)) {
                 return 'the folder is not writable';
+            }
+
+            if (! $make) {
+                // A file, or a link that leads nowhere, where a folder would go is what the making stops at.
+                for ($missing = $directory; $missing !== $above; $missing = dirname($missing)) {
+                    if (file_exists($missing) || is_link($missing)) {
+                        return 'the folder could not be created';
+                    }
+                }
+
+                return null;
             }
 
             if (! @mkdir($directory, 0777, true) && ! is_dir($directory)) {

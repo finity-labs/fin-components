@@ -182,6 +182,8 @@ function finProtectorFakeEveryProcess(): void
 it('plans every resource model of every panel when no name is given, and writes one policy file per model', function (): void {
     [$tree, $files] = finProtectorHostWithThreeModels();
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate();
@@ -192,6 +194,8 @@ it('plans every resource model of every panel when no name is given, and writes 
             'Created app/Policies/Shop/OrderPolicy.php 6 methods',
             'Created app/Policies/InvoicePolicy.php 6 methods',
             'Laravel resolves the written policy for 3 of 3 models.',
+            'This run closes 4 resources that were open to every panel user.',
+            'No role holds any of their permissions.',
             '3 models: 3 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ])
         // One file per model, and no other.
@@ -215,6 +219,8 @@ it('asks nothing: a run through the console mock, which fails on any question it
 
 it('prints "Nothing to generate." on a second run and changes no file, and lists what it kept only for a run that asks for more', function (): void {
     [$tree] = finProtectorHostWithThreeModels();
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
@@ -242,6 +248,8 @@ it('prints "Nothing to generate." on a second run and changes no file, and lists
             'Kept app/Policies/PostPolicy.php nothing to add',
             'Kept app/Policies/Shop/OrderPolicy.php nothing to add',
             'Kept app/Policies/InvoicePolicy.php nothing to add',
+            'Rows web nothing to create',
+            'Rows counter nothing to create',
             'Nothing to generate.',
             '3 models: 0 created, 0 added to, 0 replaced, 3 kept, 0 skipped.',
         ])
@@ -258,6 +266,8 @@ it('prints "Nothing to generate." on a second run and changes no file, and lists
 
 it('is run by these tests as in a process of its own: a run that does not ask for more prints exactly its own lines, whatever verbosity an earlier run or the shell left behind', function (int $left): void {
     [, $skipped] = finProtectorHostWithFourEndings();
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
@@ -295,6 +305,8 @@ it('is run by these tests as in a process of its own: a run that does not ask fo
             'Added app/Policies/Shop/OrderPolicy.php delete, deleteAny',
             $skipped,
             'Laravel resolves the written policy for 2 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '4 models: 1 created, 1 added to, 0 replaced, 1 kept, 1 skipped. 1 to look at.',
         ]);
 })->with([
@@ -311,17 +323,25 @@ it('says on every later run that a written policy is not in force, counts it to 
     $tree->resource($media);
 
     $file = 'app/Policies/Vendor/Media/MediaPolicy.php';
+    $provider = 'app/Providers/ProtectorPolicyServiceProvider.php';
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate();
 
+    // The run registers the policy and lists its provider. The fresh process is faked as one that still gives none.
     expect($exit)->toBe(0)
         ->and($lines)->toBe([
             'Created app/Policies/PostPolicy.php 6 methods',
             "Created {$file} 6 methods; a policy that only a panel registers is not seen from the console",
-            "Not in force {$file} Laravel gives no policy for {$media}: register it with Gate::policy()",
+            "Registered {$media} {$tree->root}Policies\\Vendor\\Media\\MediaPolicy in {$provider}",
+            "Listed {$provider} bootstrap/providers.php",
+            "Not in force {$file} Laravel gives no policy for {$media}",
             'Laravel resolves the written policy for 1 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ]);
 
@@ -331,10 +351,10 @@ it('says on every later run that a written policy is not in force, counts it to 
 
     [$exit, $lines] = finProtectorGenerate();
 
-    // The second run, with no -v: the one policy Laravel does not have in force keeps its line.
+    // The second run, with no -v: the one policy Laravel does not have in force keeps its line. The call and the entry are there, and nothing loads the provider in this process.
     expect($exit)->toBe(0)
         ->and($lines)->toBe([
-            "Kept {$file} not in force: Laravel gives no policy for {$media}: register it with Gate::policy()",
+            "Kept {$file} not in force: Laravel gives no policy for {$media}",
             'Nothing to generate.',
             '2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped. 1 to look at.',
         ])
@@ -359,6 +379,8 @@ it('says on every later run that a written policy is not in force, counts it to 
 it('closes with a count that adds up to the number of models: one created, one added to, one kept, one skipped', function (): void {
     [$tree, $skipped] = finProtectorHostWithFourEndings();
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate();
@@ -369,6 +391,8 @@ it('closes with a count that adds up to the number of models: one created, one a
             'Added app/Policies/Shop/OrderPolicy.php delete, deleteAny',
             $skipped,
             'Laravel resolves the written policy for 2 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '4 models: 1 created, 1 added to, 0 replaced, 1 kept, 1 skipped. 1 to look at.',
         ])
         ->and(finProtectorPolicyFiles($tree))->toBe(['app/Policies/InvoicePolicy.php', 'app/Policies/PostPolicy.php', 'app/Policies/Shop/OrderPolicy.php']);
@@ -388,6 +412,8 @@ it('adds the methods a hand-written policy lacks as AuthUser $authUser with the 
     );
 
     $file = $tree->policy('Policies\\PostPolicy', $source);
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
@@ -411,6 +437,8 @@ it('adds the methods a hand-written policy lacks as AuthUser $authUser with the 
 it('prints a dry run in its "Would" forms, writes no file and starts no process', function (): void {
     [$tree, $skipped] = finProtectorHostWithFourEndings();
 
+    finProtectorRowsInPlace();
+
     finProtectorFakeEveryProcess();
 
     $before = $tree->hash();
@@ -422,6 +450,8 @@ it('prints a dry run in its "Would" forms, writes no file and starts no process'
             'Would create app/Policies/PostPolicy.php 6 methods',
             'Would add app/Policies/Shop/OrderPolicy.php delete, deleteAny',
             $skipped,
+            'A run would close 1 resource that is open to every panel user.',
+            'No role holds any of their permissions.',
             'Dry run: nothing was written.',
             '4 models: 1 to create, 1 to add to, 0 to replace in, 1 kept, 1 skipped. 1 to look at.',
         ])
@@ -436,6 +466,8 @@ it('exits 0 for a dry run of what a real run fails on: a policy that does not pa
 
     $tree->resource($model);
     $tree->policy('Policies\\PostPolicy', "<?php\n\nnamespace {$tree->root}Policies;\n\nclass PostPolicy\n{\n    public function viewAny(\$user): bool\n    {\n        return true\n    }\n}\n");
+
+    finProtectorRowsInPlace();
 
     finProtectorFakeEveryProcess();
 
@@ -485,6 +517,8 @@ it('narrows the run to the one model a name stands for', function (string $spell
         'the resource\'s full class in lower case, with forward slashes' => strtolower(str_replace('\\', '/', $resource)),
     };
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate(['name' => [$name]]);
@@ -493,6 +527,8 @@ it('narrows the run to the one model a name stands for', function (string $spell
         ->and($lines)->toBe([
             'Created app/Policies/Blog/PostPolicy.php 6 methods',
             'Laravel resolves the written policy for 1 of 1 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ])
         ->and(finProtectorPolicyFiles($tree))->toBe(['app/Policies/Blog/PostPolicy.php']);
@@ -512,6 +548,8 @@ it('narrows the run to the one model a name stands for', function (string $spell
 it('takes several names in one run, and writes for those models alone', function (): void {
     [$tree] = finProtectorHostWithThreeModels();
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate(['name' => ['invoice', 'ORDER']]);
@@ -522,6 +560,8 @@ it('takes several names in one run, and writes for those models alone', function
             'Created app/Policies/Shop/OrderPolicy.php 6 methods',
             'Created app/Policies/InvoicePolicy.php 6 methods',
             'Laravel resolves the written policy for 2 of 2 models.',
+            'This run closes 2 resources that were open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ])
         ->and(finProtectorPolicyFiles($tree))->toBe(['app/Policies/InvoicePolicy.php', 'app/Policies/Shop/OrderPolicy.php']);
@@ -602,6 +642,8 @@ it('takes two resources of one model, named together or by the short name they s
     $tree->resource($post, only: ['viewAny', 'delete'], panel: 'counter', as: 'Archive\\PostResource');
     $tree->resource($order);
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate(['name' => array_map(static fn (string $name): string => str_replace('{root}', $tree->root, $name), $names)]);
@@ -610,6 +652,8 @@ it('takes two resources of one model, named together or by the short name they s
         ->and($lines)->toBe([
             'Created app/Policies/PostPolicy.php 3 methods',
             'Laravel resolves the written policy for 1 of 1 models.',
+            'This run closes 2 resources that were open to every panel user.',
+            'No role holds any of their permissions.',
             '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ])
         ->and(finProtectorPolicyFiles($tree))->toBe(['app/Policies/PostPolicy.php']);
@@ -652,6 +696,8 @@ it('lets a resource whose model class does not exist be named by its own class, 
     $tree->resource($post);
 
     $ghost = $tree->resource($tree->root.'Models\\Ghost');
+
+    finProtectorRowsInPlace();
 
     finProtectorFakeEveryProcess();
 
@@ -713,6 +759,8 @@ it('replaces the methods of the named model only under --force, lists the file w
     $order = (string) file_get_contents($files['order']);
     $before = $tree->hash();
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     // The name alone replaces nothing: a method that is there is never due without --force.
@@ -768,6 +816,8 @@ it('replaces in the files of two named models in one forced run, and leaves a th
     [$tree, $files] = finProtectorHostWithHandEdits();
 
     $order = (string) file_get_contents($files['order']);
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
@@ -838,6 +888,8 @@ it('replaces what it can and exits 1 where a forced method overrides its parent\
         'extends BasePolicy',
     ));
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate(['name' => ['Post'], '--force' => true]);
@@ -875,6 +927,8 @@ it('reports what it never changes on the model\'s line and exits 0: a method tha
 
     Gate::policy($media, $mediaPolicy);
 
+    finProtectorRowsInPlace();
+
     finProtectorFakeEveryProcess();
 
     $before = $tree->hash();
@@ -894,8 +948,46 @@ it('reports what it never changes on the model\'s line and exits 0: a method tha
     Process::assertNothingRan();
 });
 
+it('names a resource that declares no ability and has no policy without -v, counts it as one to look at, and exits 0', function (): void {
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $resource = $tree->root.'Filament\\Resources\\PostResource';
+
+    // The attribute takes every default ability away and adds none: the resource declares no ability.
+    $tree->policy($resource, "<?php\n\nnamespace {$tree->root}Filament\\Resources;\n\n"
+        ."use Filament\\Resources\\Resource;\nuse FinityLabs\\FinProtector\\Attributes\\Permissions;\n\n"
+        ."#[Permissions(except: ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'])]\n"
+        ."class PostResource extends Resource\n{\n    protected static ?string \$model = \\{$post}::class;\n}\n");
+
+    Filament::getPanel('desk')->resources([$resource]);
+    app(PermissionRegistry::class)->forget();
+
+    expect(finProtectorEntry($resource, 'desk')?->entity->abilities)->toBe([])
+        ->and(Gate::getPolicyFor($post))->toBeNull();
+
+    finProtectorNewProcess($tree);
+    finProtectorFakeEveryProcess();
+
+    $before = $tree->hash();
+
+    [$exit, $lines] = finProtectorGenerate();
+
+    $line = "Skipped {$post} no ability is declared, so no policy is written and the resource stays open";
+    $count = '1 model: 0 created, 0 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.';
+
+    // The model's line is printed to a run that asks for no more, above the two closing lines.
+    expect($exit)->toBe(0)
+        ->and(array_values(array_intersect($lines, [$line, 'Nothing to generate.', $count])))->toBe([$line, 'Nothing to generate.', $count])
+        ->and(end($lines))->toEndWith(' 1 to look at.')
+        ->and($tree->hash())->toBe($before);
+
+    Process::assertNothingRan();
+});
+
 it('writes no file in production: each write that is due is a "Missing" line, and the run exits 1', function (): void {
     [$tree, $skipped] = finProtectorHostWithFourEndings();
+
+    finProtectorRowsInPlace();
 
     finProtectorFakeEveryProcess();
 
@@ -910,7 +1002,7 @@ it('writes no file in production: each write that is due is a "Missing" line, an
             'Missing app/Policies/PostPolicy.php not created in production: 6 methods',
             'Missing app/Policies/Shop/OrderPolicy.php not added in production: delete, deleteAny',
             $skipped,
-            'Production: nothing was written.',
+            'Production: no file was written.',
             '4 models: 2 missing, 1 kept, 1 skipped. 1 to look at.',
         ])
         ->and($tree->hash())->toBe($before);
@@ -925,6 +1017,8 @@ it('writes no file in production: each write that is due is a "Missing" line, an
             'Would create app/Policies/PostPolicy.php 6 methods',
             'Would add app/Policies/Shop/OrderPolicy.php delete, deleteAny',
             $skipped,
+            'A run would close 1 resource that is open to every panel user.',
+            'No role holds any of their permissions.',
             'Dry run: nothing was written.',
             '4 models: 1 to create, 1 to add to, 0 to replace in, 1 kept, 1 skipped. 1 to look at.',
         ])
@@ -938,7 +1032,7 @@ it('writes no file in production: each write that is due is a "Missing" line, an
     expect($exit)->toBe(1)
         ->and($lines[0])->toStartWith('Missing app/Policies/PostPolicy.php not created in production: 6 methods')
         ->and($lines[1])->toStartWith('Missing app/Policies/Shop/OrderPolicy.php not ')
-        ->and($lines)->toContain('Production: nothing was written.')
+        ->and($lines)->toContain('Production: no file was written.')
         ->and($tree->hash())->toBe($before);
 
     Process::assertNothingRan();
@@ -950,6 +1044,8 @@ it('exits 0 in production where no write is due, and 1 where something is refuse
     $keys = finProtectorKeysOf($tree, $tree->resource($post));
 
     $tree->policy('Policies\\PostPolicy', app(PolicyText::class)->newFile($tree->root.'Policies\\PostPolicy', $post, BaseUser::class, $keys));
+
+    finProtectorRowsInPlace();
 
     finProtectorFakeEveryProcess();
 
@@ -967,6 +1063,8 @@ it('exits 0 in production where no write is due, and 1 where something is refuse
     $ghost = $tree->resource($tree->root.'Models\\Ghost');
 
     finProtectorNewProcess($tree);
+
+    finProtectorRowsInPlace();
 
     $before = $tree->hash();
 
@@ -1035,6 +1133,8 @@ it('exits 1 where a policy file cannot be written, says why on the model\'s line
 
     chmod($file, 0444);
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate();
@@ -1057,6 +1157,8 @@ it('exits 1 where two models would write one file, and writes for neither', func
 
     $tree->resource($one);
     $tree->resource($other);
+
+    finProtectorRowsInPlace();
 
     finProtectorFakeEveryProcess();
 
@@ -1086,6 +1188,8 @@ it('writes the other methods and exits 1 where two resources give one ability tw
     $tree->resource($model, only: ['viewAny', 'view'], add: ['publish'], keys: ['publish' => 'desk.publish']);
     $tree->resource($model, only: ['viewAny', 'view'], add: ['publish'], panel: 'counter', as: 'Archive\\PostResource', keys: ['publish' => 'counter.publish']);
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate();
@@ -1094,12 +1198,14 @@ it('writes the other methods and exits 1 where two resources give one ability tw
         ->and($lines)->toBe([
             'Created app/Policies/PostPolicy.php 2 methods; publish has two keys (desk.publish, counter.publish): no method',
             'Laravel resolves the written policy for 1 of 1 models.',
+            'This run closes 2 resources that were open to every panel user.',
+            'No role holds any of their permissions.',
             '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ])
         ->and(file_get_contents($tree->path('app/Policies/PostPolicy.php')))->toContain('public function view(')->not->toContain('publish');
 });
 
-it('exits 1 and leaves the file alone where a policy at the target is not in force, extends a class and lacks a declared method in its own text', function (): void {
+it('exits 1, leaves the file alone and registers it as it is where a policy at the target is not in force, extends a class and lacks a declared method in its own text', function (): void {
     $tree = HostTree::make();
     $model = $tree->model('Models\\Post');
     $resource = $tree->resource($model);
@@ -1109,25 +1215,38 @@ it('exits 1 and leaves the file alone where a policy at the target is not in for
 
     $keys = finProtectorKeysOf($tree, $resource);
     $class = $tree->root.'Policies\\PostPolicy';
+    $provider = 'app/Providers/ProtectorPolicyServiceProvider.php';
 
-    $tree->policy('Policies\\BasePolicy', finProtectorPolicyCode($tree->root.'Policies\\BasePolicy', finProtectorMethods(['delete' => $keys['delete']]), [User::class]));
-    $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($class, finProtectorMethods(array_diff_key($keys, ['delete' => true])), [$model, User::class], 'extends BasePolicy'));
+    $base = $tree->policy('Policies\\BasePolicy', finProtectorPolicyCode($tree->root.'Policies\\BasePolicy', finProtectorMethods(['delete' => $keys['delete']]), [User::class]));
+    $file = $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($class, finProtectorMethods(array_diff_key($keys, ['delete' => true])), [$model, User::class], 'extends BasePolicy'));
 
-    finProtectorFakeEveryProcess();
+    finProtectorRowsInPlace();
 
-    $before = $tree->hash();
+    // The fresh process alone is faked: the lint of the written provider is a real process.
+    finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
+
+    $before = [(string) file_get_contents($base), (string) file_get_contents($file)];
 
     [$exit, $lines] = finProtectorGenerate();
 
     expect($exit)->toBe(1)
+        // The run registers the policy, so the refusal's line does not also say that it is not in force.
         ->and($lines)->toBe([
-            "Skipped {$model} {$class} is not in force and extends a class or uses a trait, so what it inherits cannot be read: nothing is added; not in force: Laravel gives no policy for {$model}",
-            'Nothing to generate.',
+            "Skipped {$model} {$class} is not in force and extends a class or uses a trait, so what it inherits cannot be read: nothing is added",
+            "Registered {$model} {$class} in {$provider}",
+            "Listed {$provider} bootstrap/providers.php",
+            'Laravel resolves the written policy for 1 of 1 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '1 model: 0 created, 0 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.',
         ])
-        ->and($tree->hash())->toBe($before);
+        ->and([(string) file_get_contents($base), (string) file_get_contents($file)])->toBe($before)
+        ->and(file_get_contents($tree->path($provider)))->toContain("\\{$model}::class")->toContain("\\{$class}::class")
+        ->and(in_array($tree->providerClass(), (array) require $tree->path('bootstrap/providers.php'), true))->toBeTrue()
+        // The run wrote no policy file.
+        ->and(finProtectorPolicyFiles($tree))->toBe(['app/Policies/BasePolicy.php', 'app/Policies/PostPolicy.php']);
 
-    Process::assertNothingRan();
+    Process::assertRanTimes(finProtectorIsFreshProcess(), 1);
 });
 
 it('leaves a file alone that changed after the plan was made, says so, still writes the others, and exits 1', function (): void {
@@ -1140,6 +1259,8 @@ it('leaves a file alone that changed after the plan was made, says so, still wri
     $postFile = $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($tree->root.'Policies\\PostPolicy', finProtectorMethods(['viewAny' => $postKeys['viewAny']]), [$post, User::class]));
     $orderSource = finProtectorPolicyCode($tree->root.'Policies\\OrderPolicy', finProtectorMethods(['viewAny' => $orderKeys['viewAny']]), [$order, User::class]);
     $orderFile = $tree->policy('Policies\\OrderPolicy', $orderSource);
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
@@ -1179,6 +1300,8 @@ it('names a model that looks moved on a line of its own, printed before the mode
     $rules = (string) file_get_contents($old);
     $target = $tree->path('app/Policies/Blog/PostPolicy.php');
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     // For every piece of text, the moment it is written: is the new policy on disk?
@@ -1202,6 +1325,8 @@ it('names a model that looks moved on a line of its own, printed before the mode
             "Looks moved {$model} app/Policies/News/PostPolicy.php looks like this model's policy from before a move",
             'Created app/Policies/Blog/PostPolicy.php 6 methods',
             'Laravel resolves the written policy for 1 of 1 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ])
         // Warned first, written then.
@@ -1218,6 +1343,8 @@ it('prints the "Looks moved" line above the model\'s line in a run that writes n
     $tree->resource($model);
     $tree->policy('Policies\\News\\PostPolicy', finProtectorPolicyCode($tree->root.'Policies\\News\\PostPolicy', finProtectorMethods(['viewAny' => 'old.viewAny']), [User::class]));
 
+    finProtectorRowsInPlace();
+
     finProtectorFakeEveryProcess();
 
     $before = $tree->hash();
@@ -1232,6 +1359,8 @@ it('prints the "Looks moved" line above the model\'s line in a run that writes n
         ->and($lines)->toBe([
             "Looks moved {$model} app/Policies/News/PostPolicy.php looks like this model's policy from before a move",
             $line,
+            // A dry run says what a run that writes would close. In production nothing is written, so nothing closes.
+            ...($mode === 'production' ? [] : ['A run would close 1 resource that is open to every panel user.', 'No role holds any of their permissions.']),
             $closing,
             $count,
         ])
@@ -1240,7 +1369,7 @@ it('prints the "Looks moved" line above the model\'s line in a run that writes n
     Process::assertNothingRan();
 })->with([
     'a dry run' => ['dry-run', ['--dry-run' => true], 'Would create app/Policies/Blog/PostPolicy.php 6 methods', 'Dry run: nothing was written.', '1 model: 1 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped. 1 to look at.'],
-    'production' => ['production', [], 'Missing app/Policies/Blog/PostPolicy.php not created in production: 6 methods', 'Production: nothing was written.', '1 model: 1 missing, 0 kept, 0 skipped. 1 to look at.'],
+    'production' => ['production', [], 'Missing app/Policies/Blog/PostPolicy.php not created in production: 6 methods', 'Production: no file was written.', '1 model: 1 missing, 0 kept, 0 skipped. 1 to look at.'],
 ]);
 
 it('is registered under its name, is not hidden, and describes itself in one sentence', function (): void {

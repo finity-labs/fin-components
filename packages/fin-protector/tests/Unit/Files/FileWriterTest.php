@@ -565,3 +565,85 @@ it('writes a new file also where the lint could not be run', function (): void {
     expect(finProtectorWriterFor($root)->write($fresh, finProtectorWriterPolicy()))->toBeNull()
         ->and(is_file($fresh))->toBeTrue();
 });
+
+// ---- asked beforehand -----------------------------------------------------------------------------------------------
+
+it('says beforehand why it would refuse a path, in the words write() uses, and creates nothing', function (string $case, string $sentence): void {
+    if (in_array($case, ['a file that is read-only', 'a file in a read-only folder', 'a folder that is not there, below a read-only folder'], true) && function_exists('posix_geteuid') && posix_geteuid() === 0) {
+        test()->markTestSkipped('root can write a read-only file and into a read-only folder, so the check has nothing to refuse.');
+    }
+
+    $root = finProtectorWriterRoot();
+    $outside = finProtectorWriterRoot();
+    file_put_contents($root.'/app/Policies/PostPolicy.php', finProtectorWriterPolicy());
+
+    $path = match ($case) {
+        'a path under a vendor folder' => $root.'/vendor/acme/audit/src/Policies/EntryPolicy.php',
+        'a path outside the project' => $outside.'/app/Policies/CommentPolicy.php',
+        'a file that is read-only' => $root.'/app/Policies/PostPolicy.php',
+        'a file in a read-only folder' => $root.'/app/Policies/PostPolicy.php',
+        'a folder that is not there, below a read-only folder' => $root.'/app/Policies/Blog/Deep/CommentPolicy.php',
+        'a folder that is a file' => $root.'/app/Policies/PostPolicy.php/CommentPolicy.php',
+        'a folder that is not there, below a file' => $root.'/app/Policies/PostPolicy.php/Blog/Deep/CommentPolicy.php',
+        default => throw new LogicException('no such case: '.$case),
+    };
+
+    if ($case === 'a file that is read-only') {
+        chmod($root.'/app/Policies/PostPolicy.php', 0440);
+    }
+
+    if (in_array($case, ['a file in a read-only folder', 'a folder that is not there, below a read-only folder'], true)) {
+        chmod($root.'/app/Policies', 0555);
+    }
+
+    $before = [finProtectorWriterListing($root), finProtectorWriterListing($outside)];
+    $writer = finProtectorWriterFor($root);
+
+    $asked = $writer->refusalFor($path);
+
+    // The question made no folder and no temporary file, at either end.
+    expect([finProtectorWriterListing($root), finProtectorWriterListing($outside)])->toBe($before)
+        ->and($asked)->toBe($sentence)
+        // The write then says the same of that path, and it too leaves everything as it was.
+        ->and($writer->write($path, finProtectorWriterPolicy('viewAny', 'update')))->toBe($asked)
+        ->and([finProtectorWriterListing($root), finProtectorWriterListing($outside)])->toBe($before);
+})->with([
+    'a path under a vendor folder' => ['a path under a vendor folder', 'the target is under a vendor folder'],
+    'a path outside the project' => ['a path outside the project', 'the target is outside the project'],
+    'a file that is read-only' => ['a file that is read-only', 'the file is not writable'],
+    'a file in a read-only folder' => ['a file in a read-only folder', 'the folder is not writable'],
+    'a path whose folder is not there below a read-only folder' => ['a folder that is not there, below a read-only folder', 'the folder is not writable'],
+    'a path whose folder is a file' => ['a folder that is a file', 'the folder could not be created'],
+    'a path whose folder is not there below a file' => ['a folder that is not there, below a file', 'the folder could not be created'],
+]);
+
+it('gives no reason beforehand for a file that can be replaced and for a new file in a folder that is not there yet, and makes neither', function (): void {
+    $root = finProtectorWriterRoot();
+    $target = $root.'/app/Policies/PostPolicy.php';
+    $fresh = $root.'/app/Policies/Blog/Deep/CommentPolicy.php';
+    file_put_contents($target, $old = finProtectorWriterPolicy());
+    $before = finProtectorWriterListing($root);
+    $writer = finProtectorWriterFor($root);
+
+    expect($writer->refusalFor($target))->toBeNull()
+        ->and($writer->refusalFor($fresh))->toBeNull()
+        ->and($writer->refusalFor($root.'/app/Policies/CommentPolicy.php'))->toBeNull()
+        // The folder that is not there yet is still not there, and nothing else moved.
+        ->and(file_exists($root.'/app/Policies/Blog'))->toBeFalse()
+        ->and(file_get_contents($target))->toBe($old)
+        ->and(finProtectorWriterListing($root))->toBe($before)
+        // What it passed, the writer then writes.
+        ->and($writer->write($fresh, finProtectorWriterPolicy()))->toBeNull()
+        ->and($writer->write($target, finProtectorWriterPolicy('viewAny', 'update')))->toBeNull();
+});
+
+it('gives a reason beforehand and throws nothing for a path PHP itself refuses', function (): void {
+    $root = finProtectorWriterRoot();
+    $before = finProtectorWriterListing($root);
+    $writer = finProtectorWriterFor($root);
+    $path = $root."/app/Poli\0cies/PostPolicy.php";
+
+    expect($writer->refusalFor($path))->toStartWith('the file could not be written: ')
+        ->and($writer->refusalFor($path))->toBe($writer->write($path, finProtectorWriterPolicy()))
+        ->and(finProtectorWriterListing($root))->toBe($before);
+});

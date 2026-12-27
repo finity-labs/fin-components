@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Whose policy the Gate gives for a model: none, the model's own, the old
- * policy of a moved model that still answers, a namesake's, a parent's, or
- * one that is shared or unrelated. And the file a moved model left behind.
+ * policy of a moved model that still answers, a namesake's, a parent's, one
+ * that is shared, or one that no rule can place. And the file a moved model
+ * left behind.
  *
  * Where a row is about what Laravel's guess gives, the policy handed to the
  * owner is the one the real Gate gives, so the test stands on Laravel and on
@@ -91,7 +92,7 @@ function finProtectorOwnerValues(array $ownerships): array
     return array_map(static fn (PolicyOwnership $ownership): string => $ownership->value, $ownerships);
 }
 
-it('has six ownerships, in this order, each with a value of its own', function (): void {
+it('has seven ownerships, in this order, each with a value of its own', function (): void {
     expect(array_map(static fn (PolicyOwnership $case): array => [$case->name, $case->value], PolicyOwnership::cases()))->toBe([
         ['None', 'none'],
         ['Own', 'own'],
@@ -99,6 +100,7 @@ it('has six ownerships, in this order, each with a value of its own', function (
         ['Namesake', 'namesake'],
         ['Parent', 'parent'],
         ['Shared', 'shared'],
+        ['Unplaced', 'unplaced'],
     ]);
 });
 
@@ -196,7 +198,7 @@ it('says Own for the policy the model\'s own attribute names, and Parent for a s
     expect(finProtectorOwnerOf($tagged, $rules))->toBe('own')
         ->and(finProtectorOwnerOf($child, $rules))->toBe('parent')
         ->and(finProtectorOwnerOf($grandchild, $rules))->toBe('parent')
-        ->and(finProtectorOwnerOf($plain, $rules))->toBe('shared')
+        ->and(finProtectorOwnerOf($plain, $rules))->toBe('unplaced')
         ->and(finProtectorOwnerOf('\\'.$tagged, '\\'.$rules))->toBe('own')
         ->and(finProtectorOwnerOf($tree->root.'Models\\Marked', $rules))->toBe('own');
 });
@@ -209,9 +211,9 @@ it('lets an attribute that names another class decide nothing', function (): voi
     $tagged = $tree->model('Models\\Tagged', usePolicy: $rules);
     $own = $tree->model('Models\\TaggedOwn', extends: $tagged, usePolicy: $other);
 
-    expect(finProtectorOwnerOf($tagged, $other))->toBe('shared')
+    expect(finProtectorOwnerOf($tagged, $other))->toBe('unplaced')
         // The subclass carries an attribute of its own, so its parent's attribute is not what answers for it.
-        ->and(finProtectorOwnerOf($own, $rules))->toBe('shared')
+        ->and(finProtectorOwnerOf($own, $rules))->toBe('unplaced')
         ->and(finProtectorOwnerOf($own, $other))->toBe('own');
 });
 
@@ -271,8 +273,8 @@ it('does not take a policy for the model\'s own by a name or a place that only c
 })->with([
     'a namespace that only begins like the model\'s' => ['Models\\Blog\\Post', 'Models\\Blogs\\PostPolicy', 'still-answering'],
     'a folder beside the model\'s' => ['Domain\\Sales\\Invoice', 'Domain\\Shop\\Policies\\InvoicePolicy', 'still-answering'],
-    'below the model, under another name' => ['Models\\Blog\\Post', 'Models\\Blog\\Policies\\CommentPolicy', 'shared'],
-    'below the model, under a name that only ends like the model\'s' => ['Models\\Blog\\Post', 'Models\\Blog\\Policies\\BlogPostPolicy', 'shared'],
+    'below the model, under another name' => ['Models\\Blog\\Post', 'Models\\Blog\\Policies\\CommentPolicy', 'unplaced'],
+    'below the model, under a name that only ends like the model\'s' => ['Models\\Blog\\Post', 'Models\\Blog\\Policies\\BlogPostPolicy', 'unplaced'],
 ]);
 
 it('says Namesake for the model in a folder and Own for the flat model, where only the flat policy is on disk', function (): void {
@@ -301,6 +303,28 @@ it('says StillAnswering where the flat policy answers a model and no model it is
         ->and(finProtectorOwnerOf($invoice, finProtectorOwnerInForce($invoice)))->toBe('still-answering');
 });
 
+it('gives a class that fits no rule a case of its own, and not the one for a shared policy', function (): void {
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $rules = finProtectorOwnerPolicy($tree, 'Models\\PostRules');
+
+    // A naming rule of the host's own: Laravel finds the class for this model, and for no other.
+    Gate::guessPolicyNamesUsing(static fn (string $class): string => $class.'Rules');
+
+    $target = app(PolicyTargets::class)->for($post);
+    $ownership = app(PolicyOwner::class)->of($post, finProtectorOwnerInForce($post), $target);
+
+    expect(finProtectorOwnerInForce($post))->toBe($rules)
+        // Registered for nothing, named for no model, and not the target.
+        ->and(in_array($rules, Gate::policies(), true))->toBeFalse()
+        ->and(app(PolicyOwner::class)->namedFor($rules))->toBeNull()
+        ->and($target->class)->not->toBe($rules)
+        ->and($ownership)->toBe(PolicyOwnership::Unplaced)
+        ->and($ownership)->not->toBe(PolicyOwnership::Shared)
+        // Among the models of a run it stays so while Laravel gives the class for this one model alone.
+        ->and(finProtectorOwnerValues(app(PolicyOwner::class)->among([$post => $rules], [$post => $target])))->toBe([$post => 'unplaced']);
+});
+
 it('says Shared for a class a host\'s callback gives for every model', function (string $name): void {
     $tree = HostTree::make();
     $post = $tree->model('Models\\Post');
@@ -309,14 +333,54 @@ it('says Shared for a class a host\'s callback gives for every model', function 
 
     Gate::guessPolicyNamesUsing(static fn (string $class): string => $everything);
 
+    [$policies, $targets] = finProtectorOwnerAsked([$post, $comment]);
+
     expect(finProtectorOwnerInForce($post))->toBe($everything)
         ->and(finProtectorOwnerInForce($comment))->toBe($everything)
-        ->and(finProtectorOwnerOf($post, finProtectorOwnerInForce($post)))->toBe('shared')
-        ->and(finProtectorOwnerOf($comment, finProtectorOwnerInForce($comment)))->toBe('shared');
+        // One model alone cannot show it: no rule places the class for either.
+        ->and(finProtectorOwnerOf($post, finProtectorOwnerInForce($post)))->toBe('unplaced')
+        ->and(finProtectorOwnerOf($comment, finProtectorOwnerInForce($comment)))->toBe('unplaced')
+        // Among the two it is the class Laravel gives for both.
+        ->and(finProtectorOwnerValues(app(PolicyOwner::class)->among($policies, $targets)))->toBe([$post => 'shared', $comment => 'shared']);
 })->with([
     'a class that is named like no policy' => ['Rules\\Everything'],
     'a class that is named like a policy, for neither model' => ['Rules\\AccessPolicy'],
 ]);
+
+it('turns a class no rule places into Shared for that model where Laravel gives it for another model too, and leaves the other model\'s answer as it was', function (): void {
+    $tree = HostTree::make();
+    $rules = $tree->root.'Rules\\TagRules';
+    $flat = $tree->root.'Policies\\PostPolicy';
+
+    // The class is the tagged model's own by its attribute, and a rule of the host's own gives it for the comment too.
+    $tagged = $tree->model('Models\\Tagged', usePolicy: $rules);
+    $comment = $tree->model('Models\\Blog\\Comment');
+
+    // The flat policy still answers for the moved post, and the same rule gives it for the page too.
+    $post = $tree->model('Models\\Blog\\Post');
+    $page = $tree->model('Models\\Blog\\Page');
+
+    $targets = [];
+
+    foreach ([$tagged, $comment, $post, $page] as $model) {
+        $targets[$model] = app(PolicyTargets::class)->for($model);
+    }
+
+    // The classes are handed in by hand, as a host's callback would give them.
+    expect(finProtectorOwnerOf($tagged, $rules))->toBe('own')
+        ->and(finProtectorOwnerOf($comment, $rules))->toBe('unplaced')
+        ->and(finProtectorOwnerOf($post, $flat))->toBe('still-answering')
+        ->and(finProtectorOwnerOf($page, $flat))->toBe('unplaced')
+        // The model the class is placed for keeps its answer, so its policy is edited as before. The other one's sentence is true of two models.
+        ->and(finProtectorOwnerValues(app(PolicyOwner::class)->among([$tagged => $rules, $comment => $rules, $post => $flat, $page => $flat], $targets)))->toBe([
+            $tagged => 'own',
+            $comment => 'shared',
+            $post => 'still-answering',
+            $page => 'shared',
+        ])
+        // Whichever of the two comes first.
+        ->and(finProtectorOwnerValues(app(PolicyOwner::class)->among([$comment => $rules, $tagged => $rules], $targets)))->toBe([$comment => 'shared', $tagged => 'own']);
+});
 
 it('reports a policy that is named for the model at a place none of its own rows names, and does not call it the model\'s own', function (): void {
     $tree = HostTree::make();
@@ -327,7 +391,7 @@ it('reports a policy that is named for the model at a place none of its own rows
     expect(app(PolicyTargets::class)->for($order)->class)->toBe($tree->root.'Models\\Shop\\Models\\Policies\\OrderPolicy')
         ->and(finProtectorOwnerInForce($order))->toBe($policy)
         ->and(app(PolicyOwner::class)->namedFor($policy))->toBe($order)
-        ->and(finProtectorOwnerOf($order, finProtectorOwnerInForce($order)))->toBe('shared');
+        ->and(finProtectorOwnerOf($order, finProtectorOwnerInForce($order)))->toBe('unplaced');
 });
 
 it('names the model a policy class is named for, where one exists', function (): void {
@@ -569,6 +633,8 @@ it('finds nothing left behind, and throws nothing, where the app folder is not t
     $media = $tree->packageModel('acme-like/media', "Acme{$tree->id}\\Media\\", 'Models\\Media');
     $target = app(PolicyTargets::class)->for($media);
 
+    // The tree puts an empty Providers folder under app: it goes first.
+    rmdir($tree->path('app/Providers'));
     rmdir($tree->path('app'));
 
     expect(app(PolicyOwner::class)->leftBehind($media, $target))->toBeNull();

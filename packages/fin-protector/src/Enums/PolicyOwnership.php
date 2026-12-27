@@ -25,6 +25,9 @@ enum PolicyOwnership: string
     /** A parent's: registered for a parent class of the model, or named by a parent's attribute. */
     case Parent = 'parent';
 
-    /** Nobody's in particular: registered for more than one class, the policy of more than one model, or fitting none of the others. */
+    /** Nobody's in particular: registered for more than one class, the policy of more than one model, or placed by no rule and given for more than one model. */
     case Shared = 'shared';
+
+    /** In force for this one model and placed by no rule: registered for nothing, named by no attribute, not at the target, and named after no model. */
+    case Unplaced = 'unplaced';
 }

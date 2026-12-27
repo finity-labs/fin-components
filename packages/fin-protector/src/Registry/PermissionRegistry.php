@@ -19,16 +19,18 @@ use FinityLabs\FinProtector\Editor\EditorSettings;
 use FinityLabs\FinProtector\Enums\CollisionType;
 use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Support\KeyRules;
 use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Database\Schema\Builder as SchemaBuilder;
 use Throwable;
 
 /**
  * Every permission the panels offer, read from code. Built on the first
  * read, in the language of that moment, and kept only as long as this
  * object lives, which is one request or one job. It reads no role, no user
- * and no table, and writes nothing.
+ * and no table, and writes nothing. One made with $inspectsPolicies false
+ * asks no policy, so every entry's policy is null and no policy class is
+ * loaded.
  */
 final class PermissionRegistry
 {
@@ -39,6 +41,7 @@ final class PermissionRegistry
         private readonly Container $container,
         private readonly PanelContext $context,
         private readonly PolicyInspector $policies,
+        private readonly bool $inspectsPolicies = true,
     ) {}
 
     /**
@@ -285,8 +288,11 @@ final class PermissionRegistry
                         return $this->attempt(fn () => $labels->abilityLabel($entity, $ability), $entity, 'abilityLabel', $findings) ?? Text::headline($ability);
                     };
 
+                    // Why the key cannot be a permission name, if it cannot. An answer that is no text is no key, like an empty one.
+                    $refusal = is_string($key) ? KeyRules::refusal($key) : 'empty';
+
                     // An ability with no usable key cannot be offered. A throw was recorded already. An empty answer is recorded here and kept with its label, so its row can say which box is missing and why.
-                    if (! is_string($key) || $key === '') {
+                    if (! is_string($key) || $refusal === 'empty') {
                         if ($key !== null) {
                             $findings[] = new Finding(FindingType::UnsafeKey, $entity->class, ['reason' => 'empty', 'ability' => $ability], $entity->panel);
                             $refused[$ability] = ['reason' => 'empty', 'label' => $abilityLabel(), 'key' => null];
@@ -296,7 +302,7 @@ final class PermissionRegistry
                     }
 
                     // A key made only of digits is never a permission, wherever it came from: spatie reads a number as an id. It is kept the same way.
-                    if (Text::isNumber($key)) {
+                    if ($refusal === 'digits') {
                         $findings[] = new Finding(FindingType::UnsafeKey, $entity->class, ['reason' => 'digits', 'ability' => $ability, 'key' => $key], $entity->panel);
                         $refused[$ability] = ['reason' => 'digits', 'label' => $abilityLabel(), 'key' => $key];
 
@@ -353,14 +359,15 @@ final class PermissionRegistry
         foreach ($owners as $key => $sources) {
             $key = (string) $key;
 
-            foreach (['*', ',', '|'] as $character) {
-                if (str_contains($key, $character)) {
-                    $findings[] = new Finding(FindingType::UnsafeKey, $key, ['reason' => 'character', 'character' => $character, 'sources' => $sources]);
+            // One finding per character the key holds, then one for a key that is too long. An empty key and one of digits were dealt with where they came from.
+            foreach (KeyRules::refusals($key) as [$reason, $detail]) {
+                if ($reason === 'character') {
+                    $findings[] = new Finding(FindingType::UnsafeKey, $key, ['reason' => 'character', 'character' => $detail, 'sources' => $sources]);
                 }
-            }
 
-            if (mb_strlen($key) > SchemaBuilder::$defaultStringLength) {
-                $findings[] = new Finding(FindingType::UnsafeKey, $key, ['reason' => 'length', 'limit' => SchemaBuilder::$defaultStringLength, 'sources' => $sources]);
+                if ($reason === 'length') {
+                    $findings[] = new Finding(FindingType::UnsafeKey, $key, ['reason' => 'length', 'limit' => $detail, 'sources' => $sources]);
+                }
             }
         }
 
@@ -369,7 +376,7 @@ final class PermissionRegistry
         $flagged = [];
 
         foreach ($described as [$entity, $keys, $label, $group, $description, $abilityLabels, $refused]) {
-            $policy = $entity->type === EntityType::Resource
+            $policy = $entity->type === EntityType::Resource && $this->inspectsPolicies
                 ? $this->attempt(fn () => $this->policies->inspect($entity->model, $keys), $entity, 'policy', $findings)
                 : null;
 

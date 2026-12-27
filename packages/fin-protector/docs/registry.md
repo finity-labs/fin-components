@@ -110,7 +110,15 @@ The registry is built on its first read in a request or a job, and kept until th
 
 ## A seeder
 
-The editor creates a permission row when a box is ticked and saved, so rows need no seeder. To have every row before anyone ticks one, in a test or for a role given permissions in code:
+The editor creates a permission row when a box is ticked and saved. To have every row before anyone ticks one, on a deploy or for a role given permissions in code, run the command that creates them:
+
+```bash
+php artisan fin-protector:generate --rows
+```
+
+It creates the missing rows on the guard of every panel and nothing else ([Generating policies](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#permission-rows)).
+
+A test that wants the rows without a command can loop over the keys:
 
 ```php
 use FinityLabs\FinProtector\Facades\FinProtector;
@@ -121,4 +129,4 @@ foreach (FinProtector::keys() as $key) {
 }
 ```
 
-Use each panel's guard where the app has more than one. The first admin's seeder is in [Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#the-first-admin).
+Use each panel's guard where the app has more than one. `findOrCreate()` throws where a row is stored in another spelling of the key and the database takes the two for one name. The command names such a row and creates the others. The first admin's seeder is in [Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#the-first-admin).

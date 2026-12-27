@@ -19,8 +19,13 @@ use SplFileInfo;
 
 /**
  * A host's project for one test, in the system's temporary folder: an app
- * folder and a vendor folder, a root namespace used once and mapped to the
- * app folder by a class loader of its own, and the host layout bound to it.
+ * folder with a Providers folder, a vendor folder, a provider list at
+ * bootstrap/providers.php, a root namespace used once and mapped to the app
+ * folder by a class loader of its own, and the host layout bound to it.
+ *
+ * The list is the tree's own, so no test reaches the one Testbench's
+ * skeleton has. It is written as a new Laravel application writes it: a use
+ * line and a short name, for an app provider of the tree that has no file.
  *
  * The loader is built with the tree's vendor folder, as Composer builds a
  * project's own, so the package locator calls a class under that folder a
@@ -41,6 +46,15 @@ final class HostTree
 
     private HostLayout $layout;
 
+    /** Whether the tree has its provider list: the layout names the list's path only then. */
+    private bool $hasProviders = true;
+
+    /** @var list<string>|null the providers a cached config lists; null while the config is not cached */
+    private ?array $cachedProviders = null;
+
+    /** @var list<string> the providers the application has loaded */
+    private array $loadedProviders = [];
+
     /** The root namespace, with its trailing backslash: a class of the app is $root.'Models\Post'. */
     public readonly string $root;
 
@@ -59,21 +73,17 @@ final class HostTree
         $id = bin2hex(random_bytes(6));
         $tree = new self(rtrim(sys_get_temp_dir(), '/').'/fin-protector-host-'.$id, $id);
 
-        mkdir($tree->folder.'/app', 0777, true);
+        mkdir($tree->folder.'/app/Providers', 0777, true);
         mkdir($tree->folder.'/vendor', 0777, true);
+        mkdir($tree->folder.'/bootstrap', 0777, true);
+
+        file_put_contents($tree->folder.'/bootstrap/providers.php', "<?php\n\nuse {$tree->root}Providers\\AppServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n];\n");
 
         $tree->loader = new ClassLoader($tree->folder.'/vendor');
         $tree->loader->addPsr4($tree->root, $tree->folder.'/app');
         $tree->loader->register();
 
-        $tree->layout = new HostLayout(
-            basePath: $tree->folder,
-            appPath: $tree->folder.'/app',
-            appNamespace: $tree->root,
-            vendorPaths: [$tree->folder.'/vendor'],
-        );
-
-        app()->instance(HostLayout::class, $tree->layout);
+        $tree->bind();
 
         self::$made[$tree->folder] = $tree;
 
@@ -261,6 +271,80 @@ final class HostTree
     }
 
     /**
+     * The provider list, written as it is given, at bootstrap/providers.php.
+     * Returns the file's path.
+     */
+    public function providers(string $code): string
+    {
+        $file = $this->put($this->path('bootstrap/providers.php'), $code);
+
+        $this->hasProviders = true;
+        $this->bind();
+
+        return $file;
+    }
+
+    /**
+     * An app on the older layout: the provider list is removed, and the
+     * layout names no list.
+     */
+    public function withoutProviders(): void
+    {
+        if (is_file($this->path('bootstrap/providers.php'))) {
+            unlink($this->path('bootstrap/providers.php'));
+        }
+
+        $this->hasProviders = false;
+        $this->bind();
+    }
+
+    /**
+     * A provider of the app, written as it is given, under app/Providers.
+     * With no name it is the file of the provider the generator writes its
+     * calls to. Returns the file's path.
+     */
+    public function provider(string $code, string $name = 'ProtectorPolicyServiceProvider'): string
+    {
+        return $this->put($this->path('app/Providers/'.$name.'.php'), $code);
+    }
+
+    /**
+     * The class of the provider the generator writes its calls to, in the
+     * tree's namespace.
+     */
+    public function providerClass(): string
+    {
+        return $this->root.'Providers\\ProtectorPolicyServiceProvider';
+    }
+
+    /**
+     * The config is cached: the layout names the providers the cached
+     * config lists, Laravel's own and the app's, and among them the
+     * generator's provider or not.
+     */
+    public function cachedConfig(bool $listsProvider): void
+    {
+        $this->cachedProviders = [
+            'Illuminate\\Auth\\AuthServiceProvider',
+            $this->root.'Providers\\AppServiceProvider',
+            ...($listsProvider ? [$this->providerClass()] : []),
+        ];
+
+        $this->bind();
+    }
+
+    /**
+     * The application has the generator's provider loaded, by whatever
+     * means: the layout names it among the loaded providers.
+     */
+    public function loadedProvider(): void
+    {
+        $this->loadedProviders = [$this->providerClass()];
+
+        $this->bind();
+    }
+
+    /**
      * The tree's folder, or a path below it.
      */
     public function path(string $relative = ''): string
@@ -347,6 +431,27 @@ final class HostTree
         foreach (self::$made as $tree) {
             $tree->remove();
         }
+    }
+
+    /**
+     * Binds the layout of the tree as it stands: with the list's path while
+     * the tree has a list, and with what the tree was told of the cached
+     * config and of the loaded providers. A layout is not changed once it
+     * is made, so each change binds a new one.
+     */
+    private function bind(): void
+    {
+        $this->layout = new HostLayout(
+            basePath: $this->folder,
+            appPath: $this->folder.'/app',
+            appNamespace: $this->root,
+            vendorPaths: [$this->folder.'/vendor'],
+            providersPath: $this->hasProviders ? $this->folder.'/bootstrap/providers.php' : null,
+            cachedProviders: $this->cachedProviders,
+            loadedProviders: $this->loadedProviders,
+        );
+
+        app()->instance(HostLayout::class, $this->layout);
     }
 
     private function appFile(string $name): string

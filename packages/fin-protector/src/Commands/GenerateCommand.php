@@ -6,12 +6,20 @@ namespace FinityLabs\FinProtector\Commands;
 
 use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\PlanAction;
+use FinityLabs\FinProtector\Enums\RegistrationState;
+use FinityLabs\FinProtector\Enums\RowsState;
+use FinityLabs\FinProtector\Generator\ClosingNotice;
 use FinityLabs\FinProtector\Generator\HostLayout;
 use FinityLabs\FinProtector\Generator\PlanLines;
 use FinityLabs\FinProtector\Generator\PolicyApplier;
 use FinityLabs\FinProtector\Generator\PolicyPlan;
 use FinityLabs\FinProtector\Generator\PolicyPlanner;
 use FinityLabs\FinProtector\Generator\PolicyProbe;
+use FinityLabs\FinProtector\Generator\RegistrationApplier;
+use FinityLabs\FinProtector\Generator\RegistrationPlan;
+use FinityLabs\FinProtector\Generator\RegistrationPlanner;
+use FinityLabs\FinProtector\Generator\RowPlan;
+use FinityLabs\FinProtector\Generator\RowPlanner;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use Illuminate\Console\Command;
 use Illuminate\Console\Prohibitable;
@@ -21,14 +29,29 @@ use Symfony\Component\Console\Output\OutputInterface;
 /**
  * Writes the policies of the models that have a Filament resource: a new
  * file for a model that has none, and the missing methods for a policy
- * that is there. It never asks a question, so it runs the same in a
- * terminal and in a pipeline.
+ * that is there. It registers each policy Laravel would not find by name,
+ * in a provider of its own that it adds to the app's provider list. Then
+ * it creates the permission rows that are missing, for the guard of each
+ * panel. It never asks a question, so it runs the same in a terminal and
+ * in a pipeline.
  *
- * The planner makes one plan per model and this command prints or applies
- * that list: a dry run and a run in production print it, a real run applies
- * each plan and prints it as it went. After a run that wrote, a fresh PHP
- * process is asked what Laravel has in force, because the process that
- * wrote cannot see its own new files.
+ * One reading of the registry gives one plan per model, one plan for the
+ * registration and one row plan per guard, and this command prints or
+ * applies exactly those: a dry run prints them and writes nothing, a real
+ * run applies each and prints it as it went. In production no file is
+ * written and the rows are created all the same. After a run that wrote a
+ * file, a fresh PHP process is asked what Laravel has in force, because
+ * the process that wrote cannot see its own new files.
+ *
+ * A run that gives a model its first policy in force closes that model's
+ * resources, which were open to every panel user. It says how many it
+ * closes and how many roles hold one of their permissions, and a dry run
+ * says the same beforehand. It asks nothing about it and remembers nothing.
+ *
+ * With --rows it is the deploy run: it creates the rows and does nothing
+ * about a file. That run loads no policy class and reads no policy file, it
+ * runs in production as anywhere, and prohibit() does not stop it: the
+ * switch is for the run that writes files.
  *
  * It ends with 0, with 1 where something the run had to write was not
  * written, and with 2 where it could not run. Every sentence it prints is
@@ -41,11 +64,18 @@ class GenerateCommand extends Command
     protected $signature = 'fin-protector:generate
         {name?* : A model or a resource, by its full or its short class name}
         {--dry-run : Print what a run would do and write nothing}
-        {--force : Replace the methods written in the policies of the named models with the generated ones}';
+        {--force : Replace the methods written in the policies of the named models with the generated ones}
+        {--rows : Create the missing permission rows; reads and writes no policy file}';
 
     protected $description = 'Write a policy for each resource model, or add the methods its policy lacks';
 
     private const FORCE_NEEDS_A_NAME = '--force needs the name of a model or a resource.';
+
+    private const ROWS_WITH_FORCE = '--rows cannot be combined with --force: --force is about methods.';
+
+    private const ROWS_NOT_CREATED = 'The rows could not be created: %s.';
+
+    private const ROWS_DRY_RUN = 'Dry run: no row was created.';
 
     private const NO_SUCH_NAME = 'No model or resource is named %s.';
 
@@ -55,7 +85,7 @@ class GenerateCommand extends Command
 
     private const DRY_RUN = 'Dry run: nothing was written.';
 
-    private const PRODUCTION = 'Production: nothing was written.';
+    private const PRODUCTION = 'Production: no file was written.';
 
     private const REPLACED = '%d %s replaced in %d %s.';
 
@@ -85,10 +115,6 @@ class GenerateCommand extends Command
 
     private const IS_FOR = '%s for %s';
 
-    private const REGISTER_IT = ': register it with Gate::policy()';
-
-    private const DUMP_AUTOLOAD = ': run composer dump-autoload';
-
     /**
      * The margin of a plain line: the one a two-column line has.
      */
@@ -102,6 +128,12 @@ class GenerateCommand extends Command
 
     private PolicyProbe $probe;
 
+    private RowPlanner $rowPlanner;
+
+    private RegistrationPlanner $registrationPlanner;
+
+    private RegistrationApplier $registrationApplier;
+
     /**
      * Whether the last thing printed was an empty line.
      */
@@ -109,13 +141,22 @@ class GenerateCommand extends Command
 
     public function handle(PolicyPlanner $planner, PolicyApplier $applier, PolicyProbe $probe, PlanLines $lines, HostLayout $layout): int
     {
-        // The registry is not read before this and nothing is written: a prohibited command leaves the host as it found it.
-        if ($this->isProhibited()) {
+        $rows = (bool) $this->option('rows');
+        $force = (bool) $this->option('force');
+
+        // The two options are looked at before anything is read.
+        if ($rows && $force) {
+            $this->components->error(self::ROWS_WITH_FORCE);
+
+            return self::INVALID;
+        }
+
+        // The switch stops the run that writes files. It is asked only there, because asking prints the warning. The registry is not read before this and nothing is written: a prohibited run leaves the host as it found it.
+        if (! $rows && $this->isProhibited()) {
             return self::FAILURE;
         }
 
         $names = array_values(array_filter((array) $this->argument('name'), 'is_string'));
-        $force = (bool) $this->option('force');
 
         if ($force && $names === []) {
             $this->components->error(self::FORCE_NEEDS_A_NAME);
@@ -128,7 +169,11 @@ class GenerateCommand extends Command
         $this->applier = $applier;
         $this->probe = $probe;
 
-        $named = $this->named($names, $planner);
+        if ($rows) {
+            return $this->rowRun($names);
+        }
+
+        $named = $this->named($names, $this->laravel->make(PermissionRegistry::class));
 
         if ($named === null) {
             return self::INVALID;
@@ -136,14 +181,25 @@ class GenerateCommand extends Command
 
         $plans = $planner->plan($named === [] ? null : $named, $force ? $named : []);
 
+        // The registration is planned from the policy plans as they were made, in every kind of run: it is what a dry run prints, and it settles what each model's line says of a policy that is not in force.
+        $this->registrationPlanner = $this->laravel->make(RegistrationPlanner::class);
+        $this->registrationApplier = $this->laravel->make(RegistrationApplier::class);
+
+        $registration = $this->registrationPlanner->plan($plans);
+
+        // The rows are planned for the same models, on the registry the policy plans were read from: one reading decides the run's files and its rows.
+        $this->rowPlanner = $this->laravel->make(RowPlanner::class);
+
+        $rowPlans = $this->rowPlanner->plan($named === [] ? null : $named);
+
         $this->newLine();
 
         $this->apart = true;
 
         return match ($this->mode()) {
-            PlanLines::DRY_RUN => $this->dryRun($plans),
-            PlanLines::PRODUCTION => $this->productionRun($plans),
-            default => $this->realRun($plans),
+            PlanLines::DRY_RUN => $this->dryRun($plans, $registration, $rowPlans),
+            PlanLines::PRODUCTION => $this->productionRun($plans, $registration, $rowPlans),
+            default => $this->realRun($plans, $registration, $rowPlans),
         };
     }
 
@@ -158,17 +214,20 @@ class GenerateCommand extends Command
      * a backslash and a leading one dropped. A resource whose model class
      * does not exist is named by its own class, as its plan is.
      *
+     * The names are read from the registry handed over, so each kind of run
+     * resolves them against the reading it plans on.
+     *
      * @param  list<string>  $names
      *
      * @return list<string>|null
      */
-    private function named(array $names, PolicyPlanner $planner): ?array
+    private function named(array $names, PermissionRegistry $registry): ?array
     {
         if ($names === []) {
             return [];
         }
 
-        $known = $this->knownNames($planner);
+        $known = $this->knownNames($registry);
         $models = [];
         $wrong = false;
 
@@ -199,32 +258,121 @@ class GenerateCommand extends Command
 
     /**
      * Every name a model can be asked for by, in lower case, with the
-     * models it stands for.
+     * models it stands for: first the models with their resources, in the
+     * registry's order, then each resource whose model class does not
+     * exist, which is planned under its own class.
      *
      * @return array<string, array<string, true>>
      */
-    private function knownNames(PolicyPlanner $planner): array
+    private function knownNames(PermissionRegistry $registry): array
     {
+        $models = [];
+        $alone = [];
+
+        foreach ($registry->entities() as $entry) {
+            if ($entry->entity->type !== EntityType::Resource) {
+                continue;
+            }
+
+            if ($entry->entity->model === null) {
+                $alone[] = $entry->entity->class;
+
+                continue;
+            }
+
+            $models[$entry->entity->model][] = $entry->entity->class;
+        }
+
         $known = [];
 
-        foreach ($planner->models() as $model => $entries) {
-            foreach ([(string) $model, ...array_map(static fn ($entry): string => $entry->entity->class, $entries)] as $class) {
+        foreach ($models as $model => $resources) {
+            foreach ([(string) $model, ...$resources] as $class) {
                 $known[self::spelled($class)][(string) $model] = true;
                 $known[self::spelled(class_basename($class))][(string) $model] = true;
             }
         }
 
-        // The planner lists such a resource under no model, and plans it under its own class.
-        foreach ($this->laravel->make(PermissionRegistry::class)->entities() as $entry) {
-            if ($entry->entity->type === EntityType::Resource && $entry->entity->model === null) {
-                $class = $entry->entity->class;
-
-                $known[self::spelled($class)][$class] = true;
-                $known[self::spelled(class_basename($class))][$class] = true;
-            }
+        foreach ($alone as $class) {
+            $known[self::spelled($class)][$class] = true;
+            $known[self::spelled(class_basename($class))][$class] = true;
         }
 
         return $known;
+    }
+
+    /**
+     * The deploy run: one plan per guard of the panels, created or, in a
+     * dry run, printed as what would be. The names and the plans are read
+     * from a registry of the run's own that asks no policy, so no policy
+     * class is loaded and no policy file is read, and nothing is asked of
+     * the scoped registry. No file is written and no process is started.
+     *
+     * Where the rows cannot be looked at, a dry run says so for each guard
+     * and a real run could not run. A write that is refused leaves no row
+     * of the run and is said on every guard's line.
+     *
+     * @param  list<string>  $names
+     */
+    private function rowRun(array $names): int
+    {
+        $planner = RowPlanner::withoutPolicies($this->laravel);
+        $named = $this->named($names, $planner->registry());
+
+        if ($named === null) {
+            return self::INVALID;
+        }
+
+        $dry = (bool) $this->option('dry-run');
+        $mode = $dry ? PlanLines::DRY_RUN : PlanLines::RUN;
+        $plans = $planner->plan($named === [] ? null : $named);
+        $why = null;
+
+        foreach ($plans as $plan) {
+            $why ??= $this->lines->whyNoRows($plan);
+        }
+
+        if ($why !== null && ! $dry) {
+            $this->components->error(sprintf(self::ROWS_NOT_CREATED, $why));
+
+            return self::INVALID;
+        }
+
+        if ($why === null && ! $dry) {
+            $plans = $planner->apply($plans);
+        }
+
+        $this->newLine();
+
+        $this->apart = true;
+
+        foreach ($plans as $plan) {
+            foreach ($this->lines->rows($plan, $mode) as $line) {
+                $this->say($line, $line['quiet']);
+            }
+        }
+
+        if ($why !== null) {
+            if (! $this->apart) {
+                $this->newLine();
+            }
+
+            return self::SUCCESS;
+        }
+
+        $due = array_sum(array_map(static fn (RowPlan $plan): int => count($plan->due), $plans));
+
+        $this->close([
+            ...($dry && $due > 0 ? [self::ROWS_DRY_RUN] : []),
+            $this->lines->rowCount($plans, $mode),
+        ]);
+
+        foreach ($plans as $plan) {
+            if ($plan->failed !== null) {
+                return self::FAILURE;
+            }
+        }
+
+        return self::SUCCESS;
     }
 
     /**
@@ -250,16 +398,22 @@ class GenerateCommand extends Command
     }
 
     /**
-     * Prints the plans as what a run would do. Under each plan that would
-     * replace methods stand those methods as the file has them.
+     * Prints the plans as what a run would do, and applies none: the
+     * models' lines, then the calls and the entry a run would write, then
+     * the rows it would create. Under each plan that would replace methods
+     * stand those methods as the file has them.
+     *
+     * It ends with 0 whatever it prints, also where the rows could not be
+     * looked at, or a call or the entry cannot be written.
      *
      * @param  list<PolicyPlan>  $plans
+     * @param  list<RowPlan>  $rows
      */
-    private function dryRun(array $plans): int
+    private function dryRun(array $plans, RegistrationPlan $registration, array $rows): int
     {
         foreach ($plans as $plan) {
             $this->sayWarning($plan);
-            $this->sayPlan($plan, PlanLines::DRY_RUN);
+            $this->sayPlan($plan, PlanLines::DRY_RUN, $registration);
 
             $standing = $this->lines->standing($plan);
 
@@ -274,71 +428,109 @@ class GenerateCommand extends Command
             }
         }
 
+        $this->sayRegistration($registration, PlanLines::DRY_RUN);
+
+        $this->sayRows($rows, PlanLines::DRY_RUN);
+
         $this->close([
-            self::writesAny($plans) ? self::DRY_RUN : self::NOTHING_TO_GENERATE,
-            $this->lines->count($plans, PlanLines::DRY_RUN),
+            ...$this->notice(PlanLines::DRY_RUN, $plans, $registration, $rows),
+            ...match (true) {
+                self::writesAny($plans), $registration->writes(), self::rowsDue($rows) => [self::DRY_RUN],
+                self::nothingDue($plans, $registration, $rows) => [self::NOTHING_TO_GENERATE],
+                default => [],
+            },
+            $this->lines->count($plans, PlanLines::DRY_RUN, [], $rows, $registration),
         ]);
 
         return self::SUCCESS;
     }
 
     /**
-     * Prints the plans as what is missing: in production no file is
-     * written. It fails where a write is due or something is refused.
+     * Prints the policy plans and the registration as what is missing: in
+     * production no file is written, so neither is the provider, a call or
+     * the entry. The rows are created as in any run that writes. It fails
+     * where a file, a call or the entry is due, something is refused, or
+     * rows that were due were not made.
      *
      * @param  list<PolicyPlan>  $plans
+     * @param  list<RowPlan>  $rows
      */
-    private function productionRun(array $plans): int
+    private function productionRun(array $plans, RegistrationPlan $registration, array $rows): int
     {
         $refused = false;
 
         foreach ($plans as $plan) {
             $this->sayWarning($plan);
-            $this->sayPlan($plan, PlanLines::PRODUCTION);
+            $this->sayPlan($plan, PlanLines::PRODUCTION, $registration);
 
             $refused = $refused || $plan->refused !== [];
         }
 
-        $due = self::writesAny($plans);
+        $this->sayRegistration($registration, PlanLines::PRODUCTION);
+
+        $rows = $this->writeRows($rows);
+
+        $due = self::writesAny($plans) || $registration->writes();
 
         $this->close([
-            $due ? self::PRODUCTION : self::NOTHING_TO_GENERATE,
-            $this->lines->count($plans, PlanLines::PRODUCTION),
+            ...match (true) {
+                $due => [self::PRODUCTION],
+                self::nothingDue($plans, $registration, $rows) => [self::NOTHING_TO_GENERATE],
+                default => [],
+            },
+            $this->lines->count($plans, PlanLines::PRODUCTION, [], $rows, $registration),
         ]);
 
-        return $due || $refused ? self::FAILURE : self::SUCCESS;
+        return $due || $refused || self::rowsLeftOpen($rows) ? self::FAILURE : self::SUCCESS;
     }
 
     /**
-     * Applies the plans one by one. A model that looks moved is named
-     * before its new policy is written; every other line says what was
-     * done. Then the fresh process is asked, once, where a file was
-     * written.
+     * Applies the plans, a step at a time and in the order the work is
+     * done: the policy files, then the provider and its entry in the list,
+     * then the rows, then the fresh process, which is asked once and only
+     * where a policy file, a call or the entry was written. Each step
+     * prints its lines as it goes.
+     *
+     * What is registered is planned again from the policy plans as they
+     * went: a new policy that could not be written has no file on disk and
+     * gets no call, and a policy whose add could not be written is
+     * registered as it is. What each model's own line says was settled
+     * beforehand, from the plan as it was made, which is what a dry run
+     * prints.
+     *
+     * It fails where a write that was due was not made: a file, a method,
+     * or the rows, which are skipped where the database or its tables are
+     * not there. A call or an entry that cannot be written is said with
+     * what to add and does not fail the run. The files a run wrote stay
+     * written whatever became of its rows.
      *
      * @param  list<PolicyPlan>  $plans
+     * @param  list<RowPlan>  $rows
      */
-    private function realRun(array $plans): int
+    private function realRun(array $plans, RegistrationPlan $registration, array $rows): int
     {
-        $applied = [];
-        $failed = false;
+        [$applied, $failed] = $this->writePolicies($plans, $registration);
 
-        foreach ($plans as $plan) {
-            $this->sayWarning($plan);
+        $went = $this->registrationApplier->apply($this->registrationPlanner->plan($applied));
 
-            $done = $this->applier->apply($plan);
+        $this->sayRegistration($went, PlanLines::RUN);
 
-            $this->sayPlan($done, PlanLines::RUN);
+        // The notice counts a role by the rows that were there before this run made any: the plans as they were read.
+        $rowsBefore = $rows;
 
-            $applied[] = $done;
-            $failed = $failed || $done->refused !== [];
-        }
+        $rows = $this->writeRows($rows);
 
         $written = array_values(array_filter($applied, static fn (PolicyPlan $plan): bool => $plan->writes()));
-        $checked = $written === [] ? ['failed' => false, 'named' => [], 'said' => []] : $this->check($written);
+        $asked = self::toAskAbout($applied, $went);
+        $checked = $asked === []
+            ? ['failed' => false, 'named' => [], 'said' => [], 'checked' => true, 'reason' => null, 'inForce' => []]
+            : $this->check($asked, $went);
 
-        $closing = $checked['said'];
+        $notice = $this->notice(PlanLines::RUN, $applied, $went, $rowsBefore, ['checked' => $checked['checked'], 'reason' => $checked['reason'], 'inForce' => $checked['inForce']]);
 
-        if (! self::writesAny($plans)) {
+        $closing = [...$checked['said'], ...$notice];
+
+        if (self::nothingDue($plans, $registration, $rows)) {
             $closing[] = self::NOTHING_TO_GENERATE;
         }
 
@@ -350,45 +542,141 @@ class GenerateCommand extends Command
             $closing[] = sprintf(self::REPLACED, $methods, $methods === 1 ? 'method' : 'methods', count($replaced), count($replaced) === 1 ? 'file' : 'files');
         }
 
-        $closing[] = $this->lines->count($applied, PlanLines::RUN, $checked['named']);
+        $closing[] = $this->lines->count($applied, PlanLines::RUN, $checked['named'], $rows, $went);
 
         $this->close($closing);
 
-        return $failed || $checked['failed'] ? self::FAILURE : self::SUCCESS;
+        return $failed || $checked['failed'] || self::rowsLeftOpen($rows) ? self::FAILURE : self::SUCCESS;
     }
 
     /**
-     * What Laravel has in force for the files this run wrote, as a fresh
-     * process says it: a line for each written file that is not the policy
-     * in force, does not load, or holds a written method Laravel cannot
-     * call; and one sentence with the count.
+     * The step of the policy files: applies the plans one by one. A model
+     * that looks moved is named before its new policy is written; every
+     * other line says what was done.
      *
-     * @param  list<PolicyPlan>  $written
+     * @param  list<PolicyPlan>  $plans
+     * @param  RegistrationPlan  $registration  the registration as it was planned before the first write
      *
-     * @return array{failed: bool, named: list<string>, said: list<string>} failed: a class does not load or a written method cannot be called; named: the models with a line; said: the sentence
+     * @return array{0: list<PolicyPlan>, 1: bool} the plans as they went, and whether something was refused
      */
-    private function check(array $written): array
+    private function writePolicies(array $plans, RegistrationPlan $registration): array
+    {
+        $applied = [];
+        $failed = false;
+
+        foreach ($plans as $plan) {
+            $this->sayWarning($plan);
+
+            $done = $this->applier->apply($plan);
+
+            $this->sayPlan($done, PlanLines::RUN, $registration);
+
+            $applied[] = $done;
+            $failed = $failed || $done->refused !== [];
+        }
+
+        return [$applied, $failed];
+    }
+
+    /**
+     * The step of the rows: creates the rows that are due, for every guard
+     * in one transaction, and prints each guard's lines as it went. Where
+     * the rows could not be looked at nothing is tried, and the guard's
+     * line says why they were skipped.
+     *
+     * @param  list<RowPlan>  $rows
+     *
+     * @return list<RowPlan> the plans as they went
+     */
+    private function writeRows(array $rows): array
+    {
+        $rows = $this->rowPlanner->apply($rows);
+
+        $this->sayRows($rows, PlanLines::RUN);
+
+        return $rows;
+    }
+
+    /**
+     * The plans the fresh process is asked about: every model whose policy
+     * file or call this run wrote, and every model whose call was there in
+     * a provider whose entry this run added, because the entry is what
+     * brings that policy into force. A model whose call names another
+     * class is not asked about: that call is not this run's.
+     *
+     * @param  list<PolicyPlan>  $applied  the policy plans as they went
+     * @param  RegistrationPlan  $went  the registration as it went
+     *
+     * @return list<PolicyPlan>
+     */
+    private static function toAskAbout(array $applied, RegistrationPlan $went): array
+    {
+        $listed = $went->entry === RegistrationState::Due && $went->listResult !== null;
+
+        return array_values(array_filter($applied, static function (PolicyPlan $plan) use ($went, $listed): bool {
+            $line = $went->of($plan->model);
+
+            if ($line?->state === RegistrationState::Another) {
+                return false;
+            }
+
+            if ($plan->writes()) {
+                return true;
+            }
+
+            return $plan->file !== null && $line !== null && match ($line->state) {
+                RegistrationState::Due => $went->providerResult !== null,
+                RegistrationState::There => $listed,
+                default => false,
+            };
+        }));
+    }
+
+    /**
+     * What Laravel has in force for the policies this run wrote or
+     * registered, as a fresh process says it: a line for each that is not
+     * the policy in force, does not load, or holds a written method Laravel
+     * cannot call; and one sentence with the count.
+     *
+     * @param  list<PolicyPlan>  $written  the plans to ask about
+     * @param  RegistrationPlan  $went  the registration as it went
+     *
+     * @return array{failed: bool, named: list<string>, said: list<string>, checked: bool, reason: string|null, inForce: array<string, bool>} failed: a class does not load or a written method cannot be called; named: the models with a line; said: the sentence; checked: the process answered; reason: why it did not, on one line and without a full stop; inForce: for each model asked about, whether the run's verdict is that its policy is the one in force, which it also is where a written method cannot be called
+     */
+    private function check(array $written, RegistrationPlan $went): array
     {
         $answer = $this->probe->ask();
 
         if (! $answer['checked']) {
-            return ['failed' => false, 'named' => [], 'said' => [sprintf(self::NOT_CHECKED, rtrim(self::oneLine((string) $answer['reason']), '.'))]];
+            $reason = rtrim(self::oneLine((string) $answer['reason']), '.');
+
+            return [
+                'failed' => false,
+                'named' => [],
+                'said' => [sprintf(self::NOT_CHECKED, $reason)],
+                'checked' => false,
+                'reason' => $reason,
+                'inForce' => array_fill_keys(array_map(static fn (PolicyPlan $plan): string => $plan->model, $written), false),
+            ];
         }
 
         $states = self::byName($answer['states']);
         $dead = self::byName($answer['dead']);
-        $hint = $this->probe->classmapIsAuthoritative() ? self::DUMP_AUTOLOAD : '';
-        $inForce = 0;
+        $authoritative = $this->probe->classmapIsAuthoritative();
+        $resolved = 0;
+        $inForce = [];
         $failed = false;
         $named = [];
 
         foreach ($written as $plan) {
             $file = $this->layout->relative((string) $plan->file);
             $model = self::spelled($plan->model);
-            $verdict = $this->verdict($plan, $states[$model] ?? null, $dead[$model] ?? null, $plan->package === null ? $hint : self::REGISTER_IT);
+            $verdict = $this->verdict($plan, $states[$model] ?? null, $dead[$model] ?? null, $this->lines->afterNotInForce($plan, $went, $authoritative));
+
+            $inForce[$plan->model] = in_array($verdict['word'], [self::IN_FORCE, self::NOT_CALLABLE], true);
 
             if ($verdict['word'] === self::IN_FORCE) {
-                $inForce++;
+                $resolved++;
 
                 $this->say(['left' => self::IN_FORCE.' '.$file, 'right' => $verdict['says']], true);
 
@@ -401,12 +689,23 @@ class GenerateCommand extends Command
             $failed = $failed || in_array($verdict['word'], [self::DOES_NOT_LOAD, self::NOT_CALLABLE], true);
         }
 
-        return ['failed' => $failed, 'named' => $named, 'said' => [sprintf(self::RESOLVES, $inForce, count($written))]];
+        return [
+            'failed' => $failed,
+            'named' => $named,
+            'said' => [sprintf(self::RESOLVES, $resolved, count($written))],
+            'checked' => true,
+            'reason' => null,
+            'inForce' => $inForce,
+        ];
     }
 
     /**
-     * One written plan against what the fresh process said of its model:
-     * the first word of its line, and the line's detail.
+     * One plan against what the fresh process said of its model: the first
+     * word of its line, and the line's detail.
+     *
+     * Only methods the run wrote are asked for. A skipped plan wrote none:
+     * the applier hands it back with its methods still on it where a write
+     * was refused, and its own line has said what was not written.
      *
      * @param  array{policy: string|null, file: string|null, callable: list<string>}|null  $state
      * @param  string  $hint  what ends a line about a policy that is not in force
@@ -440,8 +739,9 @@ class GenerateCommand extends Command
         }
 
         $callable = array_map('strtolower', $state['callable']);
+        $wrote = $plan->action === PlanAction::Skip ? [] : [...array_keys($plan->replace), ...array_keys($plan->add)];
         $notCallable = array_values(array_filter(
-            array_map('strval', [...array_keys($plan->replace), ...array_keys($plan->add)]),
+            array_map('strval', $wrote),
             static fn (string $method): bool => ! in_array(strtolower($method), $callable, true),
         ));
 
@@ -464,11 +764,59 @@ class GenerateCommand extends Command
         }
     }
 
-    private function sayPlan(PolicyPlan $plan, string $mode): void
+    private function sayPlan(PolicyPlan $plan, string $mode, RegistrationPlan $registration): void
     {
-        $line = $this->lines->line($plan, $mode, $this->output->isVerbose());
+        $line = $this->lines->line($plan, $mode, $this->output->isVerbose(), $registration);
 
         $this->say($line, $line['quiet']);
+    }
+
+    /**
+     * The registration as its lines: the calls, then the entry.
+     */
+    private function sayRegistration(RegistrationPlan $registration, string $mode): void
+    {
+        foreach ($this->lines->registration($registration, $mode) as $line) {
+            $this->say($line, $line['quiet']);
+        }
+    }
+
+    /**
+     * The row plans as their lines, guard by guard.
+     *
+     * @param  list<RowPlan>  $rows
+     */
+    private function sayRows(array $rows, string $mode): void
+    {
+        foreach ($rows as $plan) {
+            foreach ($this->lines->rows($plan, $mode) as $line) {
+                $this->say($line, $line['quiet']);
+            }
+        }
+    }
+
+    /**
+     * What the run says of the resources it closes, as the plain lines of
+     * this run: a sentence meant for a run that asks for more is left out
+     * of any other.
+     *
+     * @param  list<PolicyPlan>  $plans  in a real run, the plans as they went
+     * @param  list<RowPlan>  $rows  the row plans as they were made, before any row was created
+     * @param  array{checked: bool, reason: string|null, inForce: array<string, bool>}|null  $answer  what the fresh process said, as check() read it; null in a dry run
+     *
+     * @return list<string>
+     */
+    private function notice(string $mode, array $plans, RegistrationPlan $registration, array $rows, ?array $answer = null): array
+    {
+        $said = [];
+
+        foreach ($this->laravel->make(ClosingNotice::class)->sentences($mode, $plans, $registration, $rows, $answer) as $sentence) {
+            if (! $sentence['quiet'] || $this->output->isVerbose()) {
+                $said[] = $sentence['text'];
+            }
+        }
+
+        return $said;
     }
 
     /**
@@ -524,6 +872,77 @@ class GenerateCommand extends Command
     {
         foreach ($plans as $plan) {
             if ($plan->writes()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a row is due on a guard.
+     *
+     * @param  list<RowPlan>  $rows
+     */
+    private static function rowsDue(array $rows): bool
+    {
+        foreach ($rows as $plan) {
+            if ($plan->due !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the run has nothing to write: no file is due, no call and no
+     * entry is due, and every guard's rows were looked at and none is due.
+     * A call or an entry that cannot be written is due all the same. Where
+     * the rows could not be looked at, nobody knows that none is due.
+     *
+     * @param  list<PolicyPlan>  $plans
+     * @param  RegistrationPlan  $registration  the registration as it was planned
+     * @param  list<RowPlan>  $rows
+     */
+    private static function nothingDue(array $plans, RegistrationPlan $registration, array $rows): bool
+    {
+        if (self::writesAny($plans)) {
+            return false;
+        }
+
+        $open = [RegistrationState::Due, RegistrationState::Blocked];
+
+        if (in_array($registration->entry, $open, true)) {
+            return false;
+        }
+
+        foreach ($registration->registrations as $line) {
+            if (in_array($line->state, $open, true)) {
+                return false;
+            }
+        }
+
+        foreach ($rows as $plan) {
+            if ($plan->state !== RowsState::Ready || $plan->due !== []) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether rows that a run had to make were not made: a guard's rows
+     * were skipped because the database or its tables are not there, or the
+     * write was refused.
+     *
+     * @param  list<RowPlan>  $rows  the plans as they went
+     */
+    private static function rowsLeftOpen(array $rows): bool
+    {
+        foreach ($rows as $plan) {
+            if ($plan->state !== RowsState::Ready || $plan->failed !== null) {
                 return true;
             }
         }

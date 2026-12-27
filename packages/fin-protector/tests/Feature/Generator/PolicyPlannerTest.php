@@ -719,7 +719,8 @@ it('keeps a package model\'s policy that an earlier run wrote, says on every run
         ->and($plans[0]->file)->toBe($file)
         ->and($plans[0]->result)->toBeNull()
         ->and($plans[0]->add)->toBe([])
-        ->and($plans[0]->notes)->toBe(["not in force: Laravel gives no policy for {$model}: register it with Gate::policy()"])
+        ->and($plans[0]->notes)->toBe([])
+        ->and($plans[0]->notInForce)->toBe("not in force: Laravel gives no policy for {$model}")
         ->and($plans[0]->warnings)->toBe([])
         ->and($plans[0]->refused)->toBe([])
         ->and($plans[0]->package)->toBe('acme/media')
@@ -745,7 +746,8 @@ it('adds what such a policy lacks in its file, with the same line', function ():
         ->and($plans[0]->add)->toBe(['update' => "public function update(AuthUser \$authUser, Media \$media): bool\n{\n    return \$authUser->can('{$keys['update']}');\n}"])
         // The file is one a run wrote: it has the alias already, and gets no second import.
         ->and(substr_count((string) $plans[0]->result, "\nuse "))->toBe(substr_count($source, "\nuse "))
-        ->and($plans[0]->notes)->toBe(["not in force: Laravel gives no policy for {$model}: register it with Gate::policy()"])
+        ->and($plans[0]->notes)->toBe([])
+        ->and($plans[0]->notInForce)->toBe("not in force: Laravel gives no policy for {$model}")
         ->and($plans[0]->refused)->toBe([])
         ->and(finProtectorLint((string) $plans[0]->result))->toBe('ok')
         ->and(class_exists($class, false))->toBeFalse();
@@ -769,7 +771,8 @@ it('keeps an app model\'s policy at the target that a replaced policy guess does
         ->and($plans[0]->action)->toBe(PlanAction::Keep)
         ->and($plans[0]->policy)->toBe($class)
         ->and($plans[0]->file)->toBe($file)
-        ->and($plans[0]->notes)->toBe(["not in force: Laravel gives no policy for {$model}"])
+        ->and($plans[0]->notes)->toBe([])
+        ->and($plans[0]->notInForce)->toBe("not in force: Laravel gives no policy for {$model}")
         ->and($plans[0]->refused)->toBe([])
         ->and(class_exists($class, false))->toBeFalse();
 });
@@ -822,9 +825,11 @@ it('reads on a second run what the first run wrote: a package model\'s policy ke
 
     expect(finProtectorActions($second))->toBe([$media => PlanAction::Keep, $post => PlanAction::Keep])
         ->and($second[0]->file)->toBe($first[0]->file)
-        ->and($second[0]->notes)->toBe(["not in force: Laravel gives no policy for {$media}: register it with Gate::policy()"])
+        ->and($second[0]->notes)->toBe([])
+        ->and($second[0]->notInForce)->toBe("not in force: Laravel gives no policy for {$media}")
         ->and($second[1]->file)->toBe($first[1]->file)
         ->and($second[1]->notes)->toBe([])
+        ->and($second[1]->notInForce)->toBeNull()
         ->and($second[0]->refused)->toBe([])
         ->and($second[1]->refused)->toBe([]);
 });
@@ -847,7 +852,8 @@ it('shows why the harness can renew the loader: without it the Gate answers as b
     $second = finProtectorPlans($tree);
 
     expect(finProtectorActions($second))->toBe([$post => PlanAction::Keep])
-        ->and($second[0]->notes)->toBe(["not in force: Laravel gives no policy for {$post}"]);
+        ->and($second[0]->notes)->toBe([])
+        ->and($second[0]->notInForce)->toBe("not in force: Laravel gives no policy for {$post}");
 });
 
 it('adds nothing to a policy that is not in force where it extends a class or uses a trait and its own text lacks a declared method', function (string $heritage, string $trait): void {
@@ -877,11 +883,13 @@ it('adds nothing to a policy that is not in force where it extends a class or us
     expect($plans)->toHaveCount(1)
         ->and($plans[0]->action)->toBe(PlanAction::Skip)
         ->and($plans[0]->policy)->toBe($class)
-        ->and($plans[0]->file)->toBeNull()
+        // The refusal is about the add alone: the plan keeps the policy's file, so a run can still register it.
+        ->and($plans[0]->file)->toBe($tree->path('app/Policies/PostPolicy.php'))
         ->and($plans[0]->result)->toBeNull()
         ->and($plans[0]->add)->toBe([])
         ->and($plans[0]->refused)->toBe(["{$class} is not in force and extends a class or uses a trait, so what it inherits cannot be read: nothing is added"])
-        ->and($plans[0]->notes)->toBe(["not in force: Laravel gives no policy for {$model}"])
+        ->and($plans[0]->notes)->toBe([])
+        ->and($plans[0]->notInForce)->toBe("not in force: Laravel gives no policy for {$model}")
         ->and(class_exists($class, false))->toBeFalse()
         ->and(class_exists($tree->root.'Policies\\BasePolicy', false))->toBeFalse();
 })->with([
@@ -907,10 +915,12 @@ it('keeps such a policy where its own text has every declared method, and adds t
     $plans = finProtectorPlans($tree);
 
     expect(finProtectorActions($plans))->toBe([$post => PlanAction::Keep, $order => PlanAction::Add])
-        ->and($plans[0]->notes)->toBe(["not in force: Laravel gives no policy for {$post}"])
+        ->and($plans[0]->notes)->toBe([])
+        ->and($plans[0]->notInForce)->toBe("not in force: Laravel gives no policy for {$post}")
         ->and($plans[0]->refused)->toBe([])
         ->and(array_keys($plans[1]->add))->toBe(['delete'])
-        ->and($plans[1]->notes)->toBe(["not in force: Laravel gives no policy for {$order}"])
+        ->and($plans[1]->notes)->toBe([])
+        ->and($plans[1]->notInForce)->toBe("not in force: Laravel gives no policy for {$order}")
         ->and($plans[1]->refused)->toBe([])
         ->and(finProtectorLint((string) $plans[1]->result))->toBe('ok')
         ->and(class_exists($tree->root.'Policies\\PostPolicy', false))->toBeFalse()
@@ -1201,6 +1211,50 @@ it('throws nothing where the Gate cannot be asked what is registered: every mode
         ->and($plans[0]->result)->toBeNull()
         ->and($plans[0]->refused)->toHaveCount(1)
         ->and($plans[0]->refused[0])->toStartWith('could not be planned: Call to undefined method ');
+});
+
+it('carries into each plan the class Laravel gave for the model, or null', function (): void {
+    $tree = HostTree::make();
+    $registered = $tree->model('Models\\Shop\\Order');
+    $found = $tree->model('Models\\Post');
+    $none = $tree->model('Models\\Blog\\Comment');
+    $media = $tree->packageModel('acme/media', "Acme{$tree->id}\\Media\\", 'Models\\Media');
+
+    $tree->resource($registered, only: ['viewAny']);
+    $tree->resource($found, only: ['viewAny']);
+    $tree->resource($none, only: ['viewAny']);
+    $tree->resource($media, only: ['viewAny']);
+
+    // One policy registered by hand at a place no rule reaches, one where Laravel's naming rule finds it.
+    $rules = $tree->root.'Rules\\OrderRules';
+    $tree->policy('Rules\\OrderRules', finProtectorPolicyCode($rules, finProtectorMethods(['viewAny' => 'shop.order.viewAny']), [User::class]));
+    $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($tree->root.'Policies\\PostPolicy', finProtectorMethods(['viewAny' => 'post.viewAny']), [User::class]));
+
+    Gate::policy($registered, $rules);
+
+    $plans = finProtectorPlans($tree);
+    $gave = [];
+
+    foreach ($plans as $plan) {
+        $gave[$plan->model] = $plan->gave;
+    }
+
+    expect($gave)->toBe([
+        $registered => $rules,
+        $found => $tree->root.'Policies\\PostPolicy',
+        $none => null,
+        $media => null,
+    ])
+        ->and(finProtectorActions($plans)[$none])->toBe(PlanAction::Create)
+        ->and(finProtectorActions($plans)[$media])->toBe(PlanAction::Create);
+
+    // A copy keeps it, and a plan made by hand has none unless it is given one.
+    $copy = $plans[0]->with(action: PlanAction::Skip, refused: ['a reason']);
+
+    expect($copy->gave)->toBe($rules)
+        ->and($copy->with(gave: null)->gave)->toBeNull()
+        ->and((new PolicyPlan('App\\Models\\Post', PlanAction::Keep))->gave)->toBeNull()
+        ->and((new PolicyPlan('App\\Models\\Post', PlanAction::Keep, gave: 'App\\Policies\\PostPolicy'))->with(notes: ['a note'])->gave)->toBe('App\\Policies\\PostPolicy');
 });
 
 it('makes a copy of a plan with named fields changed, and says whether a plan writes', function (): void {

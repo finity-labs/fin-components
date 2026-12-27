@@ -545,3 +545,78 @@ it('leaves the test application\'s own folders as they were, with no Policies fo
         ->and(file_exists(app_path('Policies')))->toBeFalse()
         ->and(finProtectorHostListing(base_path('app')))->toBe($before);
 });
+
+it('gives every tree a provider list and a provider folder of its own, so that no test reaches the skeleton\'s', function (): void {
+    $skeleton = app()->getBootstrapProvidersPath();
+    $before = is_file($skeleton) ? hash_file('sha256', $skeleton) : null;
+
+    $tree = HostTree::make();
+    $list = $tree->path('bootstrap/providers.php');
+    $provider = $tree->root.'Providers\\ProtectorPolicyServiceProvider';
+
+    // The list as a new Laravel application writes it: a use line and a short name.
+    expect(is_dir($tree->path('app/Providers')))->toBeTrue()
+        ->and(array_diff((array) scandir($tree->path('app/Providers')), ['.', '..']))->toBe([])
+        ->and(file_get_contents($list))->toBe("<?php\n\nuse {$tree->root}Providers\\AppServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n];\n")
+        ->and(require $list)->toBe([$tree->root.'Providers\\AppServiceProvider'])
+        ->and($list)->not->toBe($skeleton)
+        ->and($tree->providerClass())->toBe($provider);
+
+    $layout = app(HostLayout::class);
+
+    expect($layout->providersPath)->toBe($list)
+        ->and($layout->providerClass())->toBe($provider)
+        ->and($layout->providerFile())->toBe($tree->path('app/Providers/ProtectorPolicyServiceProvider.php'))
+        ->and($layout->cachedProviders)->toBeNull()
+        ->and($layout->loadedProviders)->toBe([])
+        ->and($layout->configHides($provider))->toBeFalse()
+        ->and($layout->loads($provider))->toBeFalse();
+
+    // The list with a text of the test's own.
+    expect($tree->providers("<?php\n\nreturn [\n    {$tree->root}Providers\\AppServiceProvider::class,\n];\n"))->toBe($list)
+        ->and(file_get_contents($list))->toBe("<?php\n\nreturn [\n    {$tree->root}Providers\\AppServiceProvider::class,\n];\n")
+        ->and(app(HostLayout::class)->providersPath)->toBe($list);
+
+    // A provider file with a text of the test's own: the generator's by default, another by its name.
+    expect($tree->provider('<?php // the provider'))->toBe($tree->path('app/Providers/ProtectorPolicyServiceProvider.php'))
+        ->and(file_get_contents($tree->path('app/Providers/ProtectorPolicyServiceProvider.php')))->toBe('<?php // the provider')
+        ->and($tree->provider('<?php // the host\'s own', 'AppServiceProvider'))->toBe($tree->path('app/Providers/AppServiceProvider.php'))
+        ->and(file_get_contents($tree->path('app/Providers/AppServiceProvider.php')))->toBe('<?php // the host\'s own');
+
+    // A cached config that does not list the generator's provider, then one that does.
+    $tree->cachedConfig(listsProvider: false);
+
+    expect(app(HostLayout::class)->cachedProviders)->toBe(['Illuminate\\Auth\\AuthServiceProvider', $tree->root.'Providers\\AppServiceProvider'])
+        ->and(app(HostLayout::class)->configHides($provider))->toBeTrue()
+        ->and(app(HostLayout::class)->providersPath)->toBe($list);
+
+    $tree->cachedConfig(listsProvider: true);
+
+    expect(app(HostLayout::class)->cachedProviders)->toBe(['Illuminate\\Auth\\AuthServiceProvider', $tree->root.'Providers\\AppServiceProvider', $provider])
+        ->and(app(HostLayout::class)->configHides($provider))->toBeFalse();
+
+    // The provider loaded by the application: what the tree was told before stays.
+    $tree->loadedProvider();
+
+    expect(app(HostLayout::class)->loadedProviders)->toBe([$provider])
+        ->and(app(HostLayout::class)->loads($provider))->toBeTrue()
+        ->and(app(HostLayout::class)->cachedProviders)->toHaveCount(3);
+
+    // An app on the older layout: no list, and the layout names none. A list written later is named again.
+    $tree->withoutProviders();
+
+    expect(file_exists($list))->toBeFalse()
+        ->and(app(HostLayout::class)->providersPath)->toBeNull()
+        ->and(app(HostLayout::class)->basePath)->toBe($tree->path())
+        ->and(app(HostLayout::class)->loads($provider))->toBeTrue();
+
+    $tree->providers("<?php\n\nreturn [];\n");
+
+    expect(app(HostLayout::class)->providersPath)->toBe($list);
+
+    // The tree still takes its layout out of the container when it goes, and the skeleton's list is as it was.
+    $tree->remove();
+
+    expect(app(HostLayout::class)->basePath)->toBe(base_path())
+        ->and(is_file($skeleton) ? hash_file('sha256', $skeleton) : null)->toBe($before);
+});

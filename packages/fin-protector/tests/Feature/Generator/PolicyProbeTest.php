@@ -339,3 +339,54 @@ it('says whether a registered class loader answers from its class map alone', fu
 
     expect($probe->classmapIsAuthoritative())->toBeFalse();
 });
+
+it('says the class map lacks a class only where a loader is authoritative and no class map holds the class', function (): void {
+    $probe = app(PolicyProbe::class);
+    $class = 'App\\Policies\\Vendor\\Media\\MediaPolicy';
+
+    // No loader is authoritative: PHP looks for the class's file, so no map lacks it.
+    expect($probe->classmapIsAuthoritative())->toBeFalse()
+        ->and($probe->classmapLacks($class))->toBeFalse();
+
+    $loader = new ClassLoader('/srv/fin-protector-authoritative/vendor');
+    $loader->setClassMapAuthoritative(true);
+    $loader->register();
+
+    $other = new ClassLoader('/srv/fin-protector-second/vendor');
+    $other->register();
+
+    try {
+        expect($probe->classmapLacks($class))->toBeTrue()
+            ->and($probe->classmapLacks('\\'.$class))->toBeTrue();
+
+        // Another class in the map changes nothing, and neither does the class in another case: Composer looks the name up as it is written.
+        $loader->addClassMap(['App\\Policies\\Vendor\\Media\\VideoPolicy' => '/srv/host/app/Policies/Vendor/Media/VideoPolicy.php', strtolower($class) => '/srv/host/app/Policies/Vendor/Media/MediaPolicy.php']);
+
+        expect($probe->classmapLacks($class))->toBeTrue()
+            // The question asked no loader for the class's file: a loader that was asked remembers the class as not found.
+            ->and((new ReflectionProperty(ClassLoader::class, 'missingClasses'))->getValue($other))->toBe([])
+            ->and((new ReflectionProperty(ClassLoader::class, 'missingClasses'))->getValue($loader))->toBe([]);
+
+        // The map of a loader that is not authoritative holds the class: some registered loader finds it.
+        $other->addClassMap([$class => '/srv/host/app/Policies/Vendor/Media/MediaPolicy.php']);
+
+        expect($probe->classmapLacks($class))->toBeFalse()
+            ->and($probe->classmapLacks('\\'.$class))->toBeFalse();
+
+        $other->unregister();
+
+        expect($probe->classmapLacks($class))->toBeTrue();
+
+        // The authoritative loader's own map holds it.
+        $loader->addClassMap([$class => '/srv/host/app/Policies/Vendor/Media/MediaPolicy.php']);
+
+        expect($probe->classmapLacks($class))->toBeFalse()
+            ->and($probe->classmapLacks('App\\Policies\\Vendor\\Media\\AudioPolicy'))->toBeTrue();
+    } finally {
+        $other->unregister();
+        $loader->unregister();
+    }
+
+    expect($probe->classmapLacks($class))->toBeFalse()
+        ->and(class_exists($class, false))->toBeFalse();
+});

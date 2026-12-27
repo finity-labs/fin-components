@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 use Filament\Facades\Filament;
 use Filament\Pages\Dashboard;
+use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Data\Finding;
 use FinityLabs\FinProtector\Data\Permission;
+use FinityLabs\FinProtector\Data\PolicyReport;
+use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Enums\PolicyState;
 use FinityLabs\FinProtector\Facades\FinProtector;
+use FinityLabs\FinProtector\Registry\PanelContext;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
+use FinityLabs\FinProtector\Registry\PolicyInspector;
 use FinityLabs\FinProtector\Support\Text;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Order;
 use FinityLabs\FinProtector\Tests\Fixtures\Plugins\CallbackPlugin;
@@ -170,4 +175,60 @@ it('is one final class, bound for the length of a request', function (): void {
     expect((new ReflectionClass(PermissionRegistry::class))->isFinal())->toBeTrue()
         ->and(array_map(fn (ReflectionMethod $method): string => $method->getName(), (new ReflectionClass(PermissionRegistry::class))->getMethods(ReflectionMethod::IS_PUBLIC)))
         ->toBe(['__construct', 'keys', 'permissions', 'find', 'entities', 'findings', 'collisions', 'forget', 'standardAbilityLabels']);
+});
+
+it('asks no policy where it is made not to', function (): void {
+    Gate::policy(Order::class, NamesEveryOrderKey::class);
+    config()->set('fin-protector.custom', ['order.view' => []]);
+
+    $scoped = app(PermissionRegistry::class);
+    $quiet = new PermissionRegistry(app(), app(PanelContext::class), app(PolicyInspector::class), inspectsPolicies: false);
+
+    // An entry and a permission with what a policy would add left out.
+    $entry = fn (EntityEntry $entry): array => [$entry->entity, $entry->label, $entry->group, $entry->description, $entry->keys, $entry->abilityLabels, $entry->collisions, $entry->abilityNameCollisions, $entry->refused];
+    $permission = fn (Permission $permission): array => [...get_object_vars($permission), 'policyState' => null];
+
+    expect($quiet->entities())->toHaveCount(12)
+        ->and(array_filter(array_map(fn (EntityEntry $entry): ?PolicyReport => $entry->policy, $quiet->entities())))->toBe([])
+        ->and(array_filter(array_map(fn (Permission $permission): ?PolicyState => $permission->policyState, $quiet->permissions())))->toBe([])
+        // Keys, labels, groups, collisions and findings are what the scoped registry gives.
+        ->and($quiet->keys())->toBe($scoped->keys())
+        ->and(array_map($entry, $quiet->entities()))->toEqual(array_map($entry, $scoped->entities()))
+        ->and(array_map($permission, $quiet->permissions()))->toEqual(array_map($permission, $scoped->permissions()))
+        ->and($quiet->collisions())->toEqual($scoped->collisions())
+        ->and($quiet->collisions())->toHaveCount(1)
+        ->and($quiet->findings())->toEqual($scoped->findings())
+        ->and($quiet->findings())->toHaveCount(2)
+        ->and($quiet->standardAbilityLabels())->toBe($scoped->standardAbilityLabels())
+        // The scoped registry's entries keep their reports: every resource has one, and the order's names its policy.
+        ->and(finProtectorEntry(OrderResource::class, 'staff')->policy?->policy)->toBe(NamesEveryOrderKey::class)
+        ->and(FinProtector::find('order.update')->policyState)->toBe(PolicyState::Policy)
+        ->and($quiet->find('order.update')->policyState)->toBeNull()
+        ->and(array_filter($scoped->entities(), fn (EntityEntry $entry): bool => $entry->entity->type === EntityType::Resource && $entry->policy === null))->toBe([]);
+});
+
+it('hands a registry that asks no policy to whoever asks for one, and keeps the scoped one for everybody else', function (): void {
+    Gate::policy(Order::class, NamesEveryOrderKey::class);
+
+    $scoped = app(PermissionRegistry::class);
+    $first = app()->make(PermissionRegistry::class, ['inspectsPolicies' => false]);
+    $second = app()->make(PermissionRegistry::class, ['inspectsPolicies' => false]);
+
+    expect($first)->toBeInstanceOf(PermissionRegistry::class)
+        ->and($first)->not->toBe($scoped)
+        // Another one each time: the container keeps none of them.
+        ->and($second)->not->toBe($first)
+        ->and($second)->not->toBe($scoped)
+        // Both ask no policy.
+        ->and($first->find('order.update')->policyState)->toBeNull()
+        ->and($second->find('order.update')->policyState)->toBeNull()
+        ->and(array_filter(array_map(fn (EntityEntry $entry): ?PolicyReport => $entry->policy, $first->entities())))->toBe([])
+        // The scoped one is still the one everybody else gets, and it asks its policies.
+        ->and(app(PermissionRegistry::class))->toBe($scoped)
+        ->and(FinProtector::getFacadeRoot())->toBe($scoped)
+        ->and(app()->isShared(PermissionRegistry::class))->toBeTrue()
+        ->and(app(PermissionRegistry::class)->find('order.update')->policyState)->toBe(PolicyState::Policy)
+        // The default is to ask: a registry made with no word about it is the registry as it was.
+        ->and((new ReflectionClass(PermissionRegistry::class))->getConstructor()->getParameters()[3]->getName())->toBe('inspectsPolicies')
+        ->and((new ReflectionClass(PermissionRegistry::class))->getConstructor()->getParameters()[3]->getDefaultValue())->toBeTrue();
 });

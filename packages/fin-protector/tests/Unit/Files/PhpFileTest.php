@@ -10,8 +10,15 @@ use FinityLabs\FinProtector\Files\PhpFile;
  * same expectation; a title starts with the check's label. The tests after
  * them hold what the package's editor does beyond the prototype.
  *
- * Nothing here touches the disk but the lint, which needs a file to hand to
- * PHP.
+ * The rows D1 to D21, E1 to E8 and F1 to F16 are the checks Phase 11's
+ * research ran over its second prototype: the list a file returns, the
+ * static calls of a class, a statement at the end of a method. The rows G1 to
+ * G19 are that prototype's samples of what a method takes, held here for the
+ * classes the editor gives. A row with no label holds what the editor does
+ * beyond that prototype.
+ *
+ * Nothing here touches the disk but the lint and the required list, each of
+ * which needs a file to hand to PHP.
  */
 
 /**
@@ -1290,4 +1297,888 @@ it('adds an import under an alias and a method typed with it in one pass', funct
         // The file's own method is as it was.
         ->and($out)->toContain("    public function viewAny(User \$user): bool\n    {\n        return \$user->can('blog.post.viewAny');\n    }\n")
         ->and(finProtectorLint($out))->toBe('ok');
+});
+
+// ---- The list a file returns, the static calls of a class, a statement at a method's end, the second parameter (Phase 11)
+
+/**
+ * The class the list tests add to a list, and the class whose calls and
+ * methods the tests after them read and edit.
+ */
+function finProtectorEditedClass(): string
+{
+    return 'App\\Providers\\ProtectorPolicyServiceProvider';
+}
+
+/**
+ * One run of "add the entry": the result and null, or the text as it was and
+ * the reason nothing was added.
+ *
+ * @return array{0: string, 1: string|null}
+ */
+function finProtectorAddToList(string $code, string $class): array
+{
+    $file = PhpFile::read($code);
+
+    if (is_string($file)) {
+        return [$code, $file];
+    }
+
+    $reason = $file->addToList($class);
+
+    return [$file->result(), $reason];
+}
+
+/**
+ * What PHP gives for a file that returns a value. The file stands in a
+ * folder of its own under the system's temporary folder for as long as PHP
+ * reads it, and no longer.
+ */
+function finProtectorRequired(string $code): mixed
+{
+    $folder = sys_get_temp_dir().'/fin-protector-list-'.bin2hex(random_bytes(8));
+    $path = $folder.'/list.php';
+
+    mkdir($folder);
+
+    try {
+        file_put_contents($path, $code);
+
+        return require $path;
+    } finally {
+        if (is_file($path)) {
+            unlink($path);
+        }
+
+        rmdir($folder);
+    }
+}
+
+/**
+ * The static calls of policy() that a class makes on Laravel's facade,
+ * under the facade's full name and under its global alias.
+ *
+ * @return list<array{read: bool, classes: list<string>}>
+ */
+function finProtectorStaticCalls(string $code, ?string $class = null): array
+{
+    $file = PhpFile::read($code);
+
+    return $file->staticCalls($file->find($class ?? finProtectorEditedClass()), ['Illuminate\\Support\\Facades\\Gate', 'Gate'], 'policy');
+}
+
+/**
+ * The second class of the call that names a class first, as a caller looks
+ * for the call of one model. Null where no call that was read names it.
+ *
+ * @param  list<array{read: bool, classes: list<string>}>  $calls
+ */
+function finProtectorSecondClassFor(array $calls, string $first): ?string
+{
+    foreach ($calls as $call) {
+        if ($call['read'] && strcasecmp($call['classes'][0] ?? '', $first) === 0) {
+            return $call['classes'][1] ?? null;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * One run of "add these statements at the end of the method": the result and
+ * null, or the text as it stands and the first reason.
+ *
+ * @param  list<string>  $statements
+ *
+ * @return array{0: string, 1: string|null}
+ */
+function finProtectorAddStatements(string $code, string $class, string $method, array $statements): array
+{
+    $file = PhpFile::read($code);
+
+    if (is_string($file)) {
+        return [$code, $file];
+    }
+
+    $map = $file->find($class);
+
+    if (is_string($map)) {
+        return [$code, $map];
+    }
+
+    foreach ($statements as $statement) {
+        $reason = $file->addStatement($map, $method, $statement);
+
+        if ($reason !== null) {
+            return [$file->result(), $reason];
+        }
+    }
+
+    return [$file->result(), null];
+}
+
+/**
+ * A class with one call in its boot(), as a run writes it: the prototype's
+ * first sample.
+ */
+function finProtectorWrittenProvider(): string
+{
+    return "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\Facades\\Gate;\nuse Illuminate\\Support\\ServiceProvider;\n\nclass ProtectorPolicyServiceProvider extends ServiceProvider\n{\n    public function boot(): void\n    {\n        Gate::policy(\\Spatie\\Permission\\Models\\Role::class, \\App\\Policies\\Vendor\\LaravelPermission\\RolePolicy::class);\n    }\n}\n";
+}
+
+/**
+ * The prototype's second sample: the same call in every spelling a host may
+ * write, and beside it what is no such call.
+ */
+function finProtectorProviderInManySpellings(): string
+{
+    return "<?php\n\nnamespace App\\Providers;\n\nuse Acme\\Media\\Models\\Media;\nuse Acme\\Media\\Models as M;\nuse App\\Policies\\MediaPolicy as Rules;\nuse Illuminate\\Support\\Facades\\Gate as G;\nuse Illuminate\\Support\\ServiceProvider;\n\nclass ProtectorPolicyServiceProvider extends ServiceProvider\n{\n    protected \$more = [\\Acme\\Six::class => \\App\\Policies\\SixPolicy::class];\n\n    public function register(): void\n    {\n        G::policy('Acme\\\\Four', \"\\\\App\\\\Policies\\\\FourPolicy\");\n    }\n\n    public function boot(): void\n    {\n        G::policy(Media::class, Rules::class);\n        G::policy(\n            M\\Video::class,\n            \\App\\Policies\\VideoPolicy::class,\n        );\n        \\Illuminate\\Support\\Facades\\Gate::policy(\\Acme\\Three::class, Local::class);\n        \\Gate::policy(\\Acme\\Five::class, 'App\\Policies\\FivePolicy');\n\n        foreach (\$this->more as \$model => \$policy) {\n            G::policy(\$model, \$policy);\n        }\n\n        app(\\Illuminate\\Contracts\\Auth\\Access\\Gate::class)->policy(\\Acme\\Seven::class, \\App\\Policies\\SevenPolicy::class);\n        // G::policy(\\Acme\\Eight::class, \\App\\Policies\\EightPolicy::class);\n        Other::policy(\\Acme\\Nine::class, \\App\\Policies\\NinePolicy::class);\n    }\n}\n";
+}
+
+/**
+ * A class of the edited name with the facade imported, whose boot() holds
+ * the lines given.
+ */
+function finProtectorProviderWith(string $body): string
+{
+    return "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass ProtectorPolicyServiceProvider\n{\n    public function boot(): void\n    {\n".$body."    }\n}\n";
+}
+
+/**
+ * The prototype's policy sample: a head of imports, and the methods.
+ */
+function finProtectorMediaPolicy(string $head, string $methods): string
+{
+    return "<?php\n\nnamespace App\\Policies;\n\n".$head."\nclass MediaPolicy\n{\n    use HandlesAuthorization;\n\n".$methods."}\n";
+}
+
+// ---- D. the list a file returns -------------------------------------------------------------------------------------
+
+it('adds one entry after the last one, in the file\'s own style, and changes no other byte', function (string $source, array $changes): void {
+    [$out, $reason] = finProtectorAddToList($source, finProtectorEditedClass());
+
+    expect($reason)->toBeNull()
+        ->and($out)->not->toBe($source);
+
+    // Each changed piece stands once in the result, and with every piece as it was the file is as it was.
+    foreach (array_keys($changes) as $changed) {
+        expect(substr_count($out, $changed))->toBe(1);
+    }
+
+    expect(strtr($out, $changes))->toBe($source)
+        ->and(finProtectorLineEnd($out))->toBe(finProtectorLineEnd($source))
+        ->and(finProtectorLint($out))->toBe('ok')
+        // As PHP reads it: the old list, then the class.
+        ->and(array_values(finProtectorRequired($out)))->toBe([...array_values(finProtectorRequired($source)), finProtectorEditedClass()])
+        // Read again, the entry is found and nothing is added.
+        ->and(finProtectorAddToList($out, finProtectorEditedClass()))->toBe([$out, null]);
+})->with([
+    'D1: full names and no import' => [
+        "<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n    App\\Providers\\DevelopmentHelperProvider::class,\n    App\\Providers\\Filament\\AdminPanelProvider::class,\n    App\\Providers\\TelescopeServiceProvider::class,\n];\n",
+        ["    App\\Providers\\TelescopeServiceProvider::class,\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\TelescopeServiceProvider::class,\n];\n"],
+    ],
+    'D2: an import and a short name: the entry is a short name, and its use line follows the last one' => [
+        "<?php\n\nuse App\\Providers\\AppServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n];\n",
+        ["use App\\Providers\\AppServiceProvider;\nuse App\\Providers\\ProtectorPolicyServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n    ProtectorPolicyServiceProvider::class,\n];\n" => "use App\\Providers\\AppServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n];\n"],
+    ],
+    'D3: a leading backslash is kept' => [
+        "<?php\n\nreturn [\n    \\App\\Providers\\AppServiceProvider::class,\n];\n",
+        ["    \\App\\Providers\\AppServiceProvider::class,\n    \\App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    \\App\\Providers\\AppServiceProvider::class,\n];\n"],
+    ],
+    'D4: a declare line, a docblock, comments between the entries and one after the last' => [
+        "<?php\n\ndeclare(strict_types=1);\n\n/**\n * The providers of this app.\n */\nreturn [\n    // Core\n    App\\Providers\\AppServiceProvider::class,\n\n    // Panels\n    App\\Providers\\Filament\\AdminPanelProvider::class, // the admin panel\n];\n",
+        ["    App\\Providers\\Filament\\AdminPanelProvider::class, // the admin panel\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\Filament\\AdminPanelProvider::class, // the admin panel\n];\n"],
+    ],
+    'D5: a last entry with no comma gets one' => [
+        "<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class\n];\n",
+        ["    App\\Providers\\AppServiceProvider::class,\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\AppServiceProvider::class\n];\n"],
+    ],
+    'D6: a last entry with no comma and a comment after it: the comma goes before the comment' => [
+        "<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class // the one\n];\n",
+        ["    App\\Providers\\AppServiceProvider::class, // the one\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\AppServiceProvider::class // the one\n];\n"],
+    ],
+    'D7: a list on one line' => [
+        "<?php\n\nreturn [App\\Providers\\AppServiceProvider::class];\n",
+        ["return [App\\Providers\\AppServiceProvider::class, App\\Providers\\ProtectorPolicyServiceProvider::class];\n" => "return [App\\Providers\\AppServiceProvider::class];\n"],
+    ],
+    'D8: an empty list gets a full name on a line of its own' => [
+        "<?php\n\nreturn [];\n",
+        ["return [\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "return [];\n"],
+    ],
+    'D9: tabs and CRLF' => [
+        "<?php\r\n\r\nreturn [\r\n\tApp\\Providers\\AppServiceProvider::class,\r\n];\r\n",
+        ["\tApp\\Providers\\AppServiceProvider::class,\r\n\tApp\\Providers\\ProtectorPolicyServiceProvider::class,\r\n];\r\n" => "\tApp\\Providers\\AppServiceProvider::class,\r\n];\r\n"],
+    ],
+    'D10: an entry behind a condition, in a spread, stays as it is' => [
+        "<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n    ...(PHP_OS_FAMILY === 'Linux' ? [App\\Providers\\LinuxProvider::class] : []),\n];\n",
+        ["    ...(PHP_OS_FAMILY === 'Linux' ? [App\\Providers\\LinuxProvider::class] : []),\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    ...(PHP_OS_FAMILY === 'Linux' ? [App\\Providers\\LinuxProvider::class] : []),\n];\n"],
+    ],
+    'D11: two styles in one list: the full name with a leading backslash' => [
+        "<?php\n\nuse App\\Providers\\AppServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n    App\\Providers\\Other::class,\n];\n",
+        ["    App\\Providers\\Other::class,\n    \\App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\Other::class,\n];\n"],
+    ],
+    'D12: an import that takes the first part of the name: the full name with a leading backslash' => [
+        "<?php\n\nuse Vendor\\Thing as App;\n\nreturn [\n    App\\Provider::class,\n];\n",
+        ["    App\\Provider::class,\n    \\App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Provider::class,\n];\n"],
+    ],
+    'a list written with array( )' => [
+        "<?php\n\nreturn array(\n    App\\Providers\\AppServiceProvider::class,\n);\n",
+        ["    App\\Providers\\AppServiceProvider::class,\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n);\n" => "    App\\Providers\\AppServiceProvider::class,\n);\n"],
+    ],
+    'a namespace line: the full name with a leading backslash' => [
+        "<?php\n\nnamespace App\\Providers;\n\nreturn [\n    AppServiceProvider::class,\n];\n",
+        ["    AppServiceProvider::class,\n    \\App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    AppServiceProvider::class,\n];\n"],
+    ],
+    'short names and no use line: the full name with a leading backslash, and no use line' => [
+        "<?php\n\nreturn [\n    AppServiceProvider::class,\n];\n",
+        ["    AppServiceProvider::class,\n    \\App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    AppServiceProvider::class,\n];\n"],
+    ],
+    'short names, and the class imported under an alias and not listed: the alias, and no second use line' => [
+        "<?php\n\nuse App\\Providers\\AppServiceProvider;\nuse App\\Providers\\ProtectorPolicyServiceProvider as Rules;\n\nreturn [\n    AppServiceProvider::class,\n];\n",
+        ["    AppServiceProvider::class,\n    Rules::class,\n];\n" => "    AppServiceProvider::class,\n];\n"],
+    ],
+    'short names, and the short name taken by another class: the full name with a leading backslash' => [
+        "<?php\n\nuse App\\Providers\\AppServiceProvider;\nuse Vendor\\Package\\ProtectorPolicyServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n    ProtectorPolicyServiceProvider::class,\n];\n",
+        ["    ProtectorPolicyServiceProvider::class,\n    \\App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    ProtectorPolicyServiceProvider::class,\n];\n"],
+    ],
+    'strings for entries: the full name with a leading backslash' => [
+        "<?php\n\nreturn [\n    'App\\\\Providers\\\\AppServiceProvider',\n];\n",
+        ["    'App\\\\Providers\\\\AppServiceProvider',\n    \\App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    'App\\\\Providers\\\\AppServiceProvider',\n];\n"],
+    ],
+    'a last entry on the line of the closing bracket: the bracket goes to a line of its own' => [
+        "<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n    App\\Providers\\Other::class];\n",
+        ["    App\\Providers\\Other::class,\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\Other::class];\n"],
+    ],
+    'a last entry with its comma on the line of the closing bracket' => [
+        "<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class, ];\n",
+        ["    App\\Providers\\AppServiceProvider::class,\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\AppServiceProvider::class, ];\n"],
+    ],
+    'a last entry with no comma and a comment on the line of the closing bracket' => [
+        "<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class /* the one */];\n",
+        ["    App\\Providers\\AppServiceProvider::class, /* the one */\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\AppServiceProvider::class /* the one */];\n"],
+    ],
+    'an only entry on the line of the opening bracket: one level in from the return line' => [
+        "<?php\n\nreturn [App\\Providers\\AppServiceProvider::class,\n];\n",
+        ["return [App\\Providers\\AppServiceProvider::class,\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "return [App\\Providers\\AppServiceProvider::class,\n];\n"],
+    ],
+    'a list on one line that ends in a comma keeps ending in one' => [
+        "<?php\n\nreturn [App\\Providers\\AppServiceProvider::class, ];\n",
+        ["return [App\\Providers\\AppServiceProvider::class, App\\Providers\\ProtectorPolicyServiceProvider::class, ];\n" => "return [App\\Providers\\AppServiceProvider::class, ];\n"],
+    ],
+    'a list on one line with a comment after its entry: the comment stays with the entry' => [
+        "<?php\n\nreturn [App\\Providers\\AppServiceProvider::class /* the one */];\n",
+        ["return [App\\Providers\\AppServiceProvider::class /* the one */, App\\Providers\\ProtectorPolicyServiceProvider::class];\n" => "return [App\\Providers\\AppServiceProvider::class /* the one */];\n"],
+    ],
+    'an empty list that holds a comment keeps the comment' => [
+        "<?php\n\nreturn [\n    // none yet\n];\n",
+        ["    // none yet\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    // none yet\n];\n"],
+    ],
+    'a return inside a function is the function\'s own' => [
+        "<?php\n\n\$known = static function (string \$class): bool {\n    return class_exists(\$class);\n};\n\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n];\n",
+        ["    App\\Providers\\AppServiceProvider::class,\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\AppServiceProvider::class,\n];\n"],
+    ],
+    'a block written with a colon that ends before the return' => [
+        "<?php\n\nif (PHP_VERSION_ID >= 80200):\n    \$strict = true;\nendif;\n\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n];\n",
+        ["    App\\Providers\\AppServiceProvider::class,\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "    App\\Providers\\AppServiceProvider::class,\n];\n"],
+    ],
+    'a namespace line and an empty list: the full name with a leading backslash' => [
+        "<?php\n\nnamespace App\\Providers;\n\nreturn [];\n",
+        ["return [\n    \\App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "return [];\n"],
+    ],
+    'entries indented by two blanks: the entry lines up with the last one' => [
+        "<?php\n\nreturn [\n  App\\Providers\\AppServiceProvider::class,\n];\n",
+        ["  App\\Providers\\AppServiceProvider::class,\n  App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n" => "  App\\Providers\\AppServiceProvider::class,\n];\n"],
+    ],
+]);
+
+it('finds an entry that is there in any spelling and does not add it twice', function (string $source, array $list): void {
+    $file = PhpFile::read($source);
+
+    expect($file)->toBeInstanceOf(PhpFile::class)
+        ->and($file->returnedList())->toBe($list)
+        ->and($file->addToList(finProtectorEditedClass()))->toBeNull()
+        ->and($file->addToList('\\app\\providers\\PROTECTORPOLICYSERVICEPROVIDER'))->toBeNull()
+        ->and($file->result())->toBe($source)
+        ->and($file->returnedList())->toBe($list);
+})->with([
+    'D13: the full name' => [
+        "<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n",
+        ['App\\Providers\\AppServiceProvider', 'App\\Providers\\ProtectorPolicyServiceProvider'],
+    ],
+    'D14: a short name under an import' => [
+        "<?php\n\nuse App\\Providers\\AppServiceProvider;\nuse App\\Providers\\ProtectorPolicyServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n    ProtectorPolicyServiceProvider::class,\n];\n",
+        ['App\\Providers\\AppServiceProvider', 'App\\Providers\\ProtectorPolicyServiceProvider'],
+    ],
+    'D15: a leading backslash and another case' => [
+        "<?php\n\nreturn [\n    \\app\\providers\\protectorpolicyserviceprovider::class,\n];\n",
+        ['app\\providers\\protectorpolicyserviceprovider'],
+    ],
+    'D16: a string' => [
+        "<?php\n\nreturn [\n    '\\\\App\\\\Providers\\\\ProtectorPolicyServiceProvider',\n];\n",
+        ['App\\Providers\\ProtectorPolicyServiceProvider'],
+    ],
+    'D17: under a key' => [
+        "<?php\n\nreturn [\n    'policies' => App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n",
+        ['App\\Providers\\ProtectorPolicyServiceProvider'],
+    ],
+    'an alias' => [
+        "<?php\n\nuse App\\Providers\\ProtectorPolicyServiceProvider as Rules;\n\nreturn [\n    Rules::class,\n];\n",
+        ['App\\Providers\\ProtectorPolicyServiceProvider'],
+    ],
+    'a name whose first part is imported' => [
+        "<?php\n\nuse App\\Providers as Mine;\n\nreturn [\n    Mine\\ProtectorPolicyServiceProvider::class,\n];\n",
+        ['App\\Providers\\ProtectorPolicyServiceProvider'],
+    ],
+    'a short name in the namespace the file declares' => [
+        "<?php\n\nnamespace App\\Providers;\n\nreturn [\n    ProtectorPolicyServiceProvider::class,\n];\n",
+        ['App\\Providers\\ProtectorPolicyServiceProvider'],
+    ],
+    'the word class in capitals, in a list written with array( )' => [
+        "<?php\n\nreturn array(App\\Providers\\ProtectorPolicyServiceProvider::CLASS);\n",
+        ['App\\Providers\\ProtectorPolicyServiceProvider'],
+    ],
+    'after an entry that is a string with a bracket and a variable in it' => [
+        "<?php\n\nreturn [\n    \"(\$name\",\n    App\\Providers\\ProtectorPolicyServiceProvider::class,\n];\n",
+        ['App\\Providers\\ProtectorPolicyServiceProvider'],
+    ],
+]);
+
+it('gives the classes a returned list names in the order they stand, and passes over an entry that names none', function (): void {
+    $file = PhpFile::read("<?php\n\nuse App\\Providers\\AppServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n    'first' => \\App\\Providers\\Keyed::class,\n    ...\$more,\n    strtolower(App\\Providers\\Wrapped::class),\n    \$variable,\n    App\\Providers\\Named::NAME,\n    self::class,\n    fn () => App\\Providers\\Made::class,\n    \"App\\\\Providers\\\\Quoted\",\n    namespace\\Relative::class,\n];\n");
+
+    expect($file)->toBeInstanceOf(PhpFile::class)
+        ->and($file->returnedList())->toBe([
+            'App\\Providers\\AppServiceProvider',
+            'App\\Providers\\Keyed',
+            'App\\Providers\\Quoted',
+            'Relative',
+        ])
+        ->and(PhpFile::read("<?php\n\nreturn [];\n")->returnedList())->toBe([]);
+});
+
+it('refuses a list it cannot read, with the reason, and leaves the text as it was', function (string $source, ?string $reason): void {
+    // The editor does add to a list it can read: a refusal below is the file's.
+    expect(finProtectorAddToList("<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n];\n", finProtectorEditedClass())[1])->toBeNull();
+
+    $reason ??= 'does not parse: '.PhpFile::parses($source);
+
+    expect(finProtectorAddToList($source, finProtectorEditedClass()))->toBe([$source, $reason]);
+
+    $file = PhpFile::read($source);
+
+    expect(is_string($file) ? $file : $file->returnedList())->toBe($reason);
+})->with([
+    'D18: the list is wrapped in a call' => ["<?php\n\nreturn array_filter([\n    App\\Providers\\AppServiceProvider::class,\n]);\n", 'does not return one plain list'],
+    'D19: the list is built in a variable' => ["<?php\n\n\$providers = [\n    App\\Providers\\AppServiceProvider::class,\n];\n\nreturn \$providers;\n", 'does not return one plain list'],
+    'D20: two return statements' => ["<?php\n\nif (PHP_VERSION_ID < 80300) {\n    return [];\n}\n\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n];\n", 'returns in more than one place'],
+    'D21: a file that does not parse' => ["<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class\n    App\\Providers\\Other::class,\n];\n", null],
+    'a list with something after it' => ["<?php\n\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n] + \$more;\n", 'does not return one plain list'],
+    'a list in round brackets' => ["<?php\n\nreturn ([\n    App\\Providers\\AppServiceProvider::class,\n]);\n", 'does not return one plain list'],
+    'no return statement' => ["<?php\n\n\$providers = [\n    App\\Providers\\AppServiceProvider::class,\n];\n", 'returns nothing'],
+    'only a function returns' => ["<?php\n\nfunction providers(): array\n{\n    return [\n        App\\Providers\\AppServiceProvider::class,\n    ];\n}\n", 'returns nothing'],
+    'one return statement, inside a block' => ["<?php\n\nif (PHP_VERSION_ID >= 80200) {\n    return [\n        App\\Providers\\AppServiceProvider::class,\n    ];\n}\n", 'returns from inside a block'],
+    'one return statement, inside a block written with a colon' => ["<?php\n\nif (PHP_VERSION_ID >= 80200):\n    return [\n        App\\Providers\\AppServiceProvider::class,\n    ];\nendif;\n", 'returns from inside a block'],
+]);
+
+it('adds two entries in one pass in the order asked, and an entry asked twice once', function (): void {
+    $file = PhpFile::read("<?php\n\nuse App\\Providers\\AppServiceProvider;\n\nreturn [\n    AppServiceProvider::class\n];\n");
+
+    expect($file->addToList('App\\Providers\\First'))->toBeNull()
+        ->and($file->addToList('\\App\\Providers\\Second'))->toBeNull()
+        ->and($file->addToList('app\\providers\\first'))->toBeNull()
+        // The list answers as if the entries were written.
+        ->and($file->returnedList())->toBe(['App\\Providers\\AppServiceProvider', 'App\\Providers\\First', 'App\\Providers\\Second']);
+
+    $out = $file->result();
+
+    expect($out)->toBe("<?php\n\nuse App\\Providers\\AppServiceProvider;\nuse App\\Providers\\First;\nuse App\\Providers\\Second;\n\nreturn [\n    AppServiceProvider::class,\n    First::class,\n    Second::class,\n];\n")
+        ->and($file->result())->toBe($out)
+        ->and(finProtectorLint($out))->toBe('ok');
+
+    $oneLine = PhpFile::read("<?php\n\nreturn [App\\Providers\\AppServiceProvider::class];\n");
+
+    $oneLine->addToList('App\\Providers\\First');
+    $oneLine->addToList('App\\Providers\\Second');
+
+    $empty = PhpFile::read("<?php\n\nreturn [];\n");
+
+    $empty->addToList('App\\Providers\\First');
+    $empty->addToList('App\\Providers\\Second');
+
+    expect($oneLine->result())->toBe("<?php\n\nreturn [App\\Providers\\AppServiceProvider::class, App\\Providers\\First::class, App\\Providers\\Second::class];\n")
+        ->and($empty->result())->toBe("<?php\n\nreturn [\n    App\\Providers\\First::class,\n    App\\Providers\\Second::class,\n];\n");
+});
+
+it('adds an entry and a use line of the caller\'s in one pass', function (): void {
+    $file = PhpFile::read("<?php\n\nuse App\\Providers\\AppServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n];\n");
+
+    $file->addImport('', 'App\\Support\\Flags');
+
+    expect($file->addToList(finProtectorEditedClass()))->toBeNull();
+
+    $out = $file->result();
+
+    expect($out)->toBe("<?php\n\nuse App\\Providers\\AppServiceProvider;\nuse App\\Support\\Flags;\nuse App\\Providers\\ProtectorPolicyServiceProvider;\n\nreturn [\n    AppServiceProvider::class,\n    ProtectorPolicyServiceProvider::class,\n];\n")
+        ->and(finProtectorLint($out))->toBe('ok');
+});
+
+// ---- E. the static calls of a class ---------------------------------------------------------------------------------
+
+it('reads the static calls of a class with the classes they name', function (string $code, int $at, array $classes): void {
+    expect(finProtectorStaticCalls($code)[$at] ?? null)->toBe(['read' => true, 'classes' => $classes]);
+})->with([
+    'E1: the line a run wrote' => [finProtectorWrittenProvider(), 0, ['Spatie\\Permission\\Models\\Role', 'App\\Policies\\Vendor\\LaravelPermission\\RolePolicy']],
+    'E2: under an import and an alias, the call\'s class under an alias too' => [finProtectorProviderInManySpellings(), 1, ['Acme\\Media\\Models\\Media', 'App\\Policies\\MediaPolicy']],
+    'E3: a namespace alias, over three lines' => [finProtectorProviderInManySpellings(), 2, ['Acme\\Media\\Models\\Video', 'App\\Policies\\VideoPolicy']],
+    'E4: the facade in full, and a class of the file\'s own namespace' => [finProtectorProviderInManySpellings(), 3, ['Acme\\Three', 'App\\Providers\\Local']],
+    'E5: string arguments, in another method than boot()' => [finProtectorProviderInManySpellings(), 0, ['Acme\\Four', 'App\\Policies\\FourPolicy']],
+    'E6: Laravel\'s global alias, and a string' => [finProtectorProviderInManySpellings(), 4, ['Acme\\Five', 'App\\Policies\\FivePolicy']],
+    'the method\'s name in other capitals' => [finProtectorProviderWith("        Gate::POLICY(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n"), 0, ['Acme\\One', 'App\\Policies\\OnePolicy']],
+    'the word class in capitals' => [finProtectorProviderWith("        Gate::policy(\\Acme\\One::CLASS, \\App\\Policies\\OnePolicy::Class);\n"), 0, ['Acme\\One', 'App\\Policies\\OnePolicy']],
+    'a call inside a function the method holds' => [finProtectorProviderWith("        \$this->app->booted(function (): void {\n            Gate::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n        });\n"), 0, ['Acme\\One', 'App\\Policies\\OnePolicy']],
+    'the call\'s class by a name whose first part is imported' => ["<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\Facades as F;\n\nclass ProtectorPolicyServiceProvider\n{\n    public function boot(): void\n    {\n        F\\Gate::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n    }\n}\n", 0, ['Acme\\One', 'App\\Policies\\OnePolicy']],
+    'one argument' => [finProtectorProviderWith("        Gate::policy(\\Acme\\One::class);\n"), 0, ['Acme\\One']],
+    'no argument' => [finProtectorProviderWith("        Gate::policy();\n"), 0, []],
+    'the second of two calls' => [finProtectorProviderWith("        Gate::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n        Gate::policy(\\Acme\\Two::class, \\App\\Policies\\TwoPolicy::class);\n"), 1, ['Acme\\Two', 'App\\Policies\\TwoPolicy']],
+]);
+
+it('reads a call with its classes in the order written, so that a caller can tell the pair that is there from another class for the same one', function (string $code, string $first, string $second, bool $same): void {
+    $registered = finProtectorSecondClassFor(finProtectorStaticCalls($code), $first);
+
+    expect($registered)->toBeString()
+        ->and(strcasecmp((string) $registered, $second) === 0)->toBe($same);
+})->with([
+    'F2: the same two classes are there' => [finProtectorWrittenProvider(), 'Spatie\\Permission\\Models\\Role', 'App\\Policies\\Vendor\\LaravelPermission\\RolePolicy', true],
+    'F3: the same first class with another second' => [finProtectorWrittenProvider(), 'Spatie\\Permission\\Models\\Role', 'App\\Policies\\RolePolicy', false],
+    'F4: the first class by an import, under an alias of the facade' => [finProtectorProviderInManySpellings(), 'Acme\\Media\\Models\\Media', 'App\\Policies\\MediaPolicy', true],
+]);
+
+it('E7: lists the call in a loop over a property as not read, and takes policy() on another object for no static call at all', function (): void {
+    $calls = finProtectorStaticCalls(finProtectorProviderInManySpellings());
+
+    expect($calls)->toHaveCount(6)
+        ->and($calls[5])->toBe(['read' => false, 'classes' => []])
+        ->and(array_filter($calls, fn (array $call): bool => ! $call['read']))->toHaveCount(1)
+        ->and(array_merge(...array_column($calls, 'classes')))->not->toContain('Acme\\Seven');
+});
+
+it('E8: takes a comment and another class\'s call for no call', function (): void {
+    $calls = finProtectorStaticCalls(finProtectorProviderInManySpellings());
+    $named = array_merge(...array_column($calls, 'classes'));
+
+    expect($calls)->toHaveCount(6)
+        ->and($named)->not->toContain('Acme\\Eight')
+        ->and($named)->not->toContain('Acme\\Nine')
+        // The property's default names two classes and is no call either.
+        ->and($named)->not->toContain('Acme\\Six');
+});
+
+it('lists a call it cannot follow as not read, and never guesses its classes', function (string $body): void {
+    expect(finProtectorStaticCalls(finProtectorProviderWith($body)))->toBe([['read' => false, 'classes' => []]]);
+})->with([
+    'a variable for each class' => ["        Gate::policy(\$model, \$rules);\n"],
+    'a class and a variable' => ["        Gate::policy(\\Acme\\One::class, \$rules);\n"],
+    'a variable and a class' => ["        Gate::policy(\$model, \\App\\Policies\\OnePolicy::class);\n"],
+    'a constant of a class' => ["        Gate::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::NAME);\n"],
+    'named arguments' => ["        Gate::policy(model: \\Acme\\One::class, rules: \\App\\Policies\\OnePolicy::class);\n"],
+    'a string built from two' => ["        Gate::policy('Acme\\\\'.'One', \\App\\Policies\\OnePolicy::class);\n"],
+    'a string with a variable in it' => ["        Gate::policy(\"Acme\\\\{\$name}\", \\App\\Policies\\OnePolicy::class);\n"],
+    'the class of an object' => ["        Gate::policy(\$model::class, \\App\\Policies\\OnePolicy::class);\n"],
+    'the class the method is called on' => ["        Gate::policy(static::class, self::class);\n"],
+    'a spread' => ["        Gate::policy(...\$pair);\n"],
+]);
+
+it('takes for no call of the class what only looks like one', function (string $code): void {
+    expect(finProtectorStaticCalls($code))->toBe([]);
+})->with([
+    'another method of the class' => [finProtectorProviderWith("        Gate::define('edit', fn (): bool => true);\n")],
+    'the method on self, static and parent' => [finProtectorProviderWith("        self::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n        static::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n        parent::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n")],
+    'a property that holds the class' => [finProtectorProviderWith("        \$this->gate::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n")],
+    'a constant of that name' => [finProtectorProviderWith("        \$name = Gate::policy;\n")],
+    'the method on a constant of the class\'s name' => [finProtectorProviderWith("        Gate->policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n")],
+    'the call in a string' => [finProtectorProviderWith("        \$text = 'Gate::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);';\n")],
+    'a method of that name the class declares' => ["<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass ProtectorPolicyServiceProvider\n{\n    public static function policy(string \$model, string \$rules): void\n    {\n    }\n}\n"],
+    'the bare name in a namespace that does not import it' => ["<?php\n\nnamespace App\\Providers;\n\nclass ProtectorPolicyServiceProvider\n{\n    public function boot(): void\n    {\n        Gate::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n    }\n}\n"],
+    'a call in another class of the file' => ["<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass ProtectorPolicyServiceProvider\n{\n}\n\nclass Other\n{\n    public function boot(): void\n    {\n        Gate::policy(\\Acme\\One::class, \\App\\Policies\\OnePolicy::class);\n    }\n}\n"],
+]);
+
+it('reads the bare name as the global alias in a file with no namespace, and only for a target of that name', function (): void {
+    $code = "<?php\n\nclass ProtectorPolicyServiceProvider\n{\n    public function boot(): void\n    {\n        Gate::policy(\\Acme\\One::class, 'App\\Policies\\OnePolicy');\n    }\n}\n";
+    $file = PhpFile::read($code);
+    $class = $file->find('ProtectorPolicyServiceProvider');
+
+    expect(finProtectorStaticCalls($code, 'ProtectorPolicyServiceProvider'))->toBe([['read' => true, 'classes' => ['Acme\\One', 'App\\Policies\\OnePolicy']]])
+        ->and($file->staticCalls($class, ['\\gate'], 'policy'))->toHaveCount(1)
+        ->and($file->staticCalls($class, ['Illuminate\\Support\\Facades\\Gate'], 'policy'))->toBe([])
+        ->and($file->staticCalls($class, [], 'policy'))->toBe([])
+        ->and($file->staticCalls($class, ['Gate'], 'define'))->toBe([]);
+});
+
+// ---- F. a statement at the end of a method --------------------------------------------------------------------------
+
+it('adds a statement at the end of a method and keeps every other byte', function (string $source, string $statement, array $changes): void {
+    [$out, $reason] = finProtectorAddStatements($source, finProtectorEditedClass(), 'boot', [$statement]);
+
+    expect($reason)->toBeNull()
+        ->and($out)->not->toBe($source);
+
+    // Each changed piece stands once in the result, and with every piece as it was the file is as it was.
+    foreach (array_keys($changes) as $changed) {
+        expect(substr_count($out, $changed))->toBe(1);
+    }
+
+    $before = finProtectorStaticCalls($source);
+    $after = finProtectorStaticCalls($out);
+
+    expect(strtr($out, $changes))->toBe($source)
+        ->and(finProtectorLineEnd($out))->toBe(finProtectorLineEnd($source))
+        ->and(finProtectorLint($out))->toBe('ok')
+        // Read again, the class makes one call more, and it is the one that was added.
+        ->and($after)->toHaveCount(count($before) + 1)
+        ->and(finProtectorSecondClassFor($before, 'Acme\\Ten'))->toBeNull()
+        ->and(finProtectorSecondClassFor($after, 'Acme\\Ten'))->toBe('App\\Policies\\TenPolicy');
+})->with([
+    'F1: a second call' => [
+        finProtectorWrittenProvider(),
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["RolePolicy::class);\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "RolePolicy::class);\n    }\n}\n"],
+    ],
+    'F5: a file with aliases, after the last line of its boot()' => [
+        finProtectorProviderInManySpellings(),
+        'G::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["        Other::policy(\\Acme\\Nine::class, \\App\\Policies\\NinePolicy::class);\n        G::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "        Other::policy(\\Acme\\Nine::class, \\App\\Policies\\NinePolicy::class);\n    }\n}\n"],
+    ],
+    'F6: an empty body on one line is opened' => [
+        str_replace("    {\n        Gate::policy(\\Spatie\\Permission\\Models\\Role::class, \\App\\Policies\\Vendor\\LaravelPermission\\RolePolicy::class);\n    }\n", "    {}\n", finProtectorWrittenProvider()),
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["    {\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "    {}\n}\n"],
+    ],
+    'F7: a body with only a comment keeps the comment' => [
+        str_replace("        Gate::policy(\\Spatie\\Permission\\Models\\Role::class, \\App\\Policies\\Vendor\\LaravelPermission\\RolePolicy::class);\n", "        //\n", finProtectorWrittenProvider()),
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["        //\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "        //\n    }\n}\n"],
+    ],
+    'F10: no import of the facade: the statement is written as it was given' => [
+        "<?php\n\nnamespace App\\Providers;\n\nclass ProtectorPolicyServiceProvider extends \\Illuminate\\Support\\ServiceProvider\n{\n    public function boot(): void\n    {\n        \$this->loadViewsFrom(__DIR__, 'x');\n    }\n}\n",
+        '\\Illuminate\\Support\\Facades\\Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["        \$this->loadViewsFrom(__DIR__, 'x');\n        \\Illuminate\\Support\\Facades\\Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "        \$this->loadViewsFrom(__DIR__, 'x');\n    }\n}\n"],
+    ],
+    'F11: tabs and CRLF' => [
+        str_replace(["\n", '    '], ["\r\n", "\t"], finProtectorWrittenProvider()),
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["RolePolicy::class);\r\n\t\tGate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\r\n\t}\r\n}\r\n" => "RolePolicy::class);\r\n\t}\r\n}\r\n"],
+    ],
+    'F13: a return inside a function the method holds is no return of the method' => [
+        str_replace("    {\n        Gate::policy(", "    {\n        \$this->app->booted(function () {\n            return 1;\n        });\n\n        Gate::policy(", finProtectorWrittenProvider()),
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["RolePolicy::class);\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "RolePolicy::class);\n    }\n}\n"],
+    ],
+    'a statement of three lines, each line at the body\'s indentation' => [
+        finProtectorWrittenProvider(),
+        "Gate::policy(\n    \\Acme\\Ten::class,\n    \\App\\Policies\\TenPolicy::class,\n);",
+        ["RolePolicy::class);\n        Gate::policy(\n            \\Acme\\Ten::class,\n            \\App\\Policies\\TenPolicy::class,\n        );\n    }\n}\n" => "RolePolicy::class);\n    }\n}\n"],
+    ],
+    'a statement of three lines in a file with tabs and CRLF' => [
+        str_replace(["\n", '    '], ["\r\n", "\t"], finProtectorWrittenProvider()),
+        "Gate::policy(\n    \\Acme\\Ten::class,\n    \\App\\Policies\\TenPolicy::class,\n);",
+        ["RolePolicy::class);\r\n\t\tGate::policy(\r\n\t\t\t\\Acme\\Ten::class,\r\n\t\t\t\\App\\Policies\\TenPolicy::class,\r\n\t\t);\r\n\t}\r\n}\r\n" => "RolePolicy::class);\r\n\t}\r\n}\r\n"],
+    ],
+    'a body on one line that holds a statement keeps the statement' => [
+        "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass ProtectorPolicyServiceProvider\n{\n    public function boot(): void { \$this->ready(); }\n}\n",
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        [" { \$this->ready();\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => " { \$this->ready(); }\n}\n"],
+    ],
+    'a last statement that runs over two lines: the indentation is the body\'s, not that line\'s' => [
+        finProtectorProviderWith("        \$this->app\n            ->booted(fn () => null);\n"),
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["            ->booted(fn () => null);\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "            ->booted(fn () => null);\n    }\n}\n"],
+    ],
+    'a body indented by other than one level: the statement lines up with the body' => [
+        "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass ProtectorPolicyServiceProvider\n{\n    public function boot(): void\n    {\n          \$this->ready();\n    }\n}\n",
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["          \$this->ready();\n          Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "          \$this->ready();\n    }\n}\n"],
+    ],
+    'a blank line before the closing brace stays' => [
+        finProtectorProviderWith("        \$this->ready();\n\n"),
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["        \$this->ready();\n\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "        \$this->ready();\n\n    }\n}\n"],
+    ],
+    'an empty body in a class that indents by two blanks: one level in from the method' => [
+        "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass ProtectorPolicyServiceProvider\n{\n  public function boot(): void\n  {\n  }\n}\n",
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["  {\n    Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n  }\n}\n" => "  {\n  }\n}\n"],
+    ],
+    'a brace at the end of the method\'s line' => [
+        "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass ProtectorPolicyServiceProvider\n{\n    public function boot(): void {\n        \$this->ready();\n    }\n}\n",
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        ["        \$this->ready();\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "        \$this->ready();\n    }\n}\n"],
+    ],
+]);
+
+it('adds two statements to one method in the order asked, and finds the method by its name in any capitals', function (): void {
+    $source = finProtectorWrittenProvider();
+
+    [$out, $reason] = finProtectorAddStatements($source, finProtectorEditedClass(), 'BOOT', [
+        'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+        "Gate::policy(\n    \\Acme\\Eleven::class,\n    \\App\\Policies\\ElevenPolicy::class,\n);",
+    ]);
+
+    expect($reason)->toBeNull()
+        ->and($out)->toBe(str_replace("RolePolicy::class);\n    }\n}\n", "RolePolicy::class);\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n        Gate::policy(\n            \\Acme\\Eleven::class,\n            \\App\\Policies\\ElevenPolicy::class,\n        );\n    }\n}\n", $source))
+        ->and(finProtectorLint($out))->toBe('ok')
+        ->and(array_column(finProtectorStaticCalls($out), 'classes'))->toBe([
+            ['Spatie\\Permission\\Models\\Role', 'App\\Policies\\Vendor\\LaravelPermission\\RolePolicy'],
+            ['Acme\\Ten', 'App\\Policies\\TenPolicy'],
+            ['Acme\\Eleven', 'App\\Policies\\ElevenPolicy'],
+        ]);
+});
+
+it('adds a statement, a use line and a method in one pass', function (): void {
+    $file = PhpFile::read("<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\ServiceProvider;\n\nclass ProtectorPolicyServiceProvider extends ServiceProvider\n{\n    public function boot(): void\n    {\n        //\n    }\n}\n");
+    $class = $file->find(finProtectorEditedClass());
+
+    $file->addImport('App\\Providers', 'Illuminate\\Support\\Facades\\Gate');
+    $file->addMethods($class, ["public function register(): void\n{\n    //\n}"]);
+
+    expect($file->addStatement($class, 'boot', 'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);'))->toBeNull();
+
+    $out = $file->result();
+
+    expect($out)->toBe("<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\ServiceProvider;\nuse Illuminate\\Support\\Facades\\Gate;\n\nclass ProtectorPolicyServiceProvider extends ServiceProvider\n{\n    public function boot(): void\n    {\n        //\n        Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n\n    public function register(): void\n    {\n        //\n    }\n}\n")
+        ->and($file->result())->toBe($out)
+        ->and(finProtectorLint($out))->toBe('ok');
+});
+
+it('makes the method where the class has none', function (string $source, array $statements, array $changes): void {
+    [$out, $reason] = finProtectorAddStatements($source, finProtectorEditedClass(), 'boot', $statements);
+
+    expect($reason)->toBeNull()
+        ->and($out)->not->toBe($source);
+
+    foreach (array_keys($changes) as $changed) {
+        expect(substr_count($out, $changed))->toBe(1);
+    }
+
+    $made = PhpFile::read($out);
+    $class = $made->find(finProtectorEditedClass());
+
+    expect(strtr($out, $changes))->toBe($source)
+        ->and(finProtectorLineEnd($out))->toBe(finProtectorLineEnd($source))
+        ->and(finProtectorLint($out))->toBe('ok')
+        // The method is public, returns nothing, and stands once.
+        ->and($class['methods']['boot']['modifiers'] ?? null)->toBe(['public'])
+        ->and($made->methodText($class, 'boot'))->toStartWith('public function boot(): void')
+        ->and(substr_count($out, 'function boot('))->toBe(1)
+        ->and(finProtectorSecondClassFor(finProtectorStaticCalls($out), 'Acme\\Ten'))->toBe('App\\Policies\\TenPolicy');
+})->with([
+    'F8: a class with another method: after it, with a blank line between' => [
+        "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\ServiceProvider;\n\nclass ProtectorPolicyServiceProvider extends ServiceProvider\n{\n    public function register(): void\n    {\n        //\n    }\n}\n",
+        ['\\Illuminate\\Support\\Facades\\Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);'],
+        ["    }\n\n    public function boot(): void\n    {\n        \\Illuminate\\Support\\Facades\\Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "    }\n}\n"],
+    ],
+    'F9: an empty class: the first line of its body' => [
+        "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\ServiceProvider;\n\nclass ProtectorPolicyServiceProvider extends ServiceProvider\n{\n}\n",
+        ['\\Illuminate\\Support\\Facades\\Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);'],
+        ["{\n    public function boot(): void\n    {\n        \\Illuminate\\Support\\Facades\\Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n    }\n}\n" => "{\n}\n"],
+    ],
+    'two statements make one method, in the order asked' => [
+        "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\ServiceProvider;\n\nclass ProtectorPolicyServiceProvider extends ServiceProvider\n{\n}\n",
+        [
+            '\\Illuminate\\Support\\Facades\\Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);',
+            "\\Illuminate\\Support\\Facades\\Gate::policy(\n    \\Acme\\Eleven::class,\n    \\App\\Policies\\ElevenPolicy::class,\n);",
+        ],
+        ["{\n    public function boot(): void\n    {\n        \\Illuminate\\Support\\Facades\\Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);\n        \\Illuminate\\Support\\Facades\\Gate::policy(\n            \\Acme\\Eleven::class,\n            \\App\\Policies\\ElevenPolicy::class,\n        );\n    }\n}\n" => "{\n}\n"],
+    ],
+    'a class with tabs and CRLF' => [
+        "<?php\r\n\r\nnamespace App\\Providers;\r\n\r\nclass ProtectorPolicyServiceProvider\r\n{\r\n\tpublic function register(): void\r\n\t{\r\n\t}\r\n}\r\n",
+        ["\\Illuminate\\Support\\Facades\\Gate::policy(\n    \\Acme\\Ten::class,\n    \\App\\Policies\\TenPolicy::class,\n);"],
+        ["\t}\r\n\r\n\tpublic function boot(): void\r\n\t{\r\n\t\t\\Illuminate\\Support\\Facades\\Gate::policy(\r\n\t\t\t\\Acme\\Ten::class,\r\n\t\t\t\\App\\Policies\\TenPolicy::class,\r\n\t\t);\r\n\t}\r\n}\r\n" => "\t}\r\n}\r\n"],
+    ],
+]);
+
+it('keeps the order in which methods were asked for when one of them is made for a statement', function (): void {
+    $file = PhpFile::read("<?php\n\nnamespace App\\Providers;\n\nclass ProtectorPolicyServiceProvider\n{\n}\n");
+    $class = $file->find(finProtectorEditedClass());
+
+    $file->addMethods($class, ["public function register(): void\n{\n    //\n}"]);
+
+    expect($file->addStatement($class, 'boot', '$this->first();'))->toBeNull();
+
+    $file->addMethods($class, ["public function provides(): array\n{\n    return [];\n}"]);
+
+    expect($file->addStatement($class, 'Boot', '$this->second();'))->toBeNull();
+
+    $out = $file->result();
+
+    expect($out)->toBe("<?php\n\nnamespace App\\Providers;\n\nclass ProtectorPolicyServiceProvider\n{\n    public function register(): void\n    {\n        //\n    }\n\n    public function boot(): void\n    {\n        \$this->first();\n        \$this->second();\n    }\n\n    public function provides(): array\n    {\n        return [];\n    }\n}\n")
+        ->and($file->result())->toBe($out)
+        ->and(finProtectorLint($out))->toBe('ok');
+});
+
+it('refuses a method that returns before its end, an abstract method, and a class it cannot find, with the reason', function (string $source, ?string $reason): void {
+    $statement = 'Gate::policy(\\Acme\\Ten::class, \\App\\Policies\\TenPolicy::class);';
+
+    // The editor does add to a method it can follow: a refusal below is the file's.
+    expect(finProtectorAddStatements(finProtectorWrittenProvider(), finProtectorEditedClass(), 'boot', [$statement])[1])->toBeNull();
+
+    $reason ??= 'does not parse: '.PhpFile::parses($source);
+
+    expect(finProtectorAddStatements($source, finProtectorEditedClass(), 'boot', [$statement]))->toBe([$source, $reason]);
+})->with([
+    'F12: a method that returns early, inside a condition' => [
+        str_replace("    {\n        Gate::policy(", "    {\n        if (! app()->runningInConsole()) {\n            return;\n        }\n\n        Gate::policy(", finProtectorWrittenProvider()),
+        'boot() returns before its end',
+    ],
+    'F14: an abstract method' => [
+        "<?php\n\nnamespace App\\Providers;\n\nabstract class ProtectorPolicyServiceProvider\n{\n    abstract public function boot(): void;\n}\n",
+        'boot() has no body',
+    ],
+    'F15: another class in the file' => [
+        "<?php\n\nnamespace App\\Providers;\n\nclass Something\n{\n}\n",
+        'no class App\\Providers\\ProtectorPolicyServiceProvider in the file',
+    ],
+    'F16: a file that does not parse' => [
+        "<?php\n\nclass ProtectorPolicyServiceProvider {\n",
+        null,
+    ],
+    'a return as the last statement: what follows it would never run' => [
+        finProtectorProviderWith("        \$this->ready();\n\n        return;\n"),
+        'boot() returns before its end',
+    ],
+    'a return in a loop' => [
+        finProtectorProviderWith("        foreach (\$this->models as \$model) {\n            if (\$model === null) {\n                return;\n            }\n        }\n"),
+        'boot() returns before its end',
+    ],
+    'the method\'s name as the class writes it' => [
+        "<?php\n\nnamespace App\\Providers;\n\nabstract class ProtectorPolicyServiceProvider\n{\n    abstract public function Boot(): void;\n}\n",
+        'Boot() has no body',
+    ],
+]);
+
+// ---- G. the classes a method's second parameter is typed as ---------------------------------------------------------
+
+it('gives the classes each public method that is not static types its second parameter as', function (string $code, array $types): void {
+    $file = PhpFile::read($code);
+
+    expect($file)->toBeInstanceOf(PhpFile::class)
+        ->and($file->secondParameterTypes($file->find('App\\Policies\\MediaPolicy')))->toBe($types)
+        // Read from the text: the class was never loaded.
+        ->and(class_exists('App\\Policies\\MediaPolicy', false))->toBeFalse();
+})->with([
+    'G1: by an import, in a file an earlier generator wrote; a method with one parameter gives an empty list' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\nuse Illuminate\\Auth\\Access\\HandlesAuthorization;\nuse Illuminate\\Foundation\\Auth\\User as AuthUser;\n", "    public function viewAny(AuthUser \$authUser): bool { return true; }\n    public function view(AuthUser \$authUser, Media \$media): bool { return true; }\n    public function update(AuthUser \$authUser, Media \$media): bool { return true; }\n"),
+        ['viewany' => [], 'view' => ['Acme\\Media\\Models\\Media'], 'update' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G2: by the full name' => [
+        finProtectorMediaPolicy('', "    public function view(\$user, \\Acme\\Media\\Models\\Media \$media): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G3: by an alias' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media as Item;\n", "    public function view(\$user, Item \$media): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G4: by a namespace alias' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models;\n", "    public function view(\$user, Models\\Media \$media): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G5: nullable' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\n", "    public function view(\$user, ?Media \$media = null): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G6: a union with null' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\n", "    public function view(\$user, Media|null \$media): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G7: another case of the name, resolved as written' => [
+        finProtectorMediaPolicy("use acme\\media\\models\\media;\n", "    public function view(\$user, media \$media): bool { return true; }\n"),
+        ['view' => ['acme\\media\\models\\media']],
+    ],
+    'G8: an attribute and a reference' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\n", "    public function view(#[SensitiveParameter] \$user, #[Other(Media::class)] Media &\$media): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G9: a third parameter does not count' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\nuse App\\Models\\Tag;\n", "    public function attachTag(\$user, Media \$media, Tag \$tag): bool { return true; }\n"),
+        ['attachtag' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G10: the first parameter does not count' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\nuse App\\Models\\User;\n", "    public function view(User \$user, Media \$media): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G11: a private and a static method are left out' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\nuse App\\Models\\Post;\n", "    public function view(\$user, Media \$media): bool { return true; }\n    private function helper(\$user, Post \$post): bool { return true; }\n    public static function make(\$user, Post \$post): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'G12: a class of the same short name from elsewhere' => [
+        finProtectorMediaPolicy("use App\\Models\\Media;\n", "    public function view(\$user, Media \$media): bool { return true; }\n"),
+        ['view' => ['App\\Models\\Media']],
+    ],
+    'G13: a short name with no import is a class of the file\'s own namespace' => [
+        finProtectorMediaPolicy('', "    public function view(\$user, Media \$media): bool { return true; }\n"),
+        ['view' => ['App\\Policies\\Media']],
+    ],
+    'G14: two methods that take two classes' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\nuse App\\Models\\Post;\n", "    public function view(\$user, Media \$media): bool { return true; }\n    public function update(\$user, Post \$post): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media'], 'update' => ['App\\Models\\Post']],
+    ],
+    'G15: a union of two classes gives both' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\nuse App\\Models\\Post;\n", "    public function view(\$user, Media|Post \$media): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media', 'App\\Models\\Post']],
+    ],
+    'G16: a base class is a class like any other' => [
+        finProtectorMediaPolicy("use Illuminate\\Database\\Eloquent\\Model;\n", "    public function view(\$user, Model \$record): bool { return true; }\n"),
+        ['view' => ['Illuminate\\Database\\Eloquent\\Model']],
+    ],
+    'G17: no type gives an empty list' => [
+        finProtectorMediaPolicy('', "    public function view(\$user, \$media): bool { return true; }\n"),
+        ['view' => []],
+    ],
+    'G18: methods with one parameter give empty lists' => [
+        finProtectorMediaPolicy('', "    public function viewAny(\$user): bool { return true; }\n    public function create(\$user): bool { return true; }\n"),
+        ['viewany' => [], 'create' => []],
+    ],
+    'G19: a built-in type gives an empty list' => [
+        finProtectorMediaPolicy('', "    public function view(\$user, object \$media): bool { return true; }\n"),
+        ['view' => []],
+    ],
+    'a nullable full name' => [
+        finProtectorMediaPolicy('', "    public function view(\$user, ?\\Acme\\Media\\Models\\Media \$media = null): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'an intersection gives both, and a type in brackets with null too' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\n", "    public function view(\$user, Media&\\Countable \$media): bool { return true; }\n    public function update(\$user, (Media&\\Countable)|null \$media): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media', 'Countable'], 'update' => ['Acme\\Media\\Models\\Media', 'Countable']],
+    ],
+    'a second parameter that takes the rest' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\n", "    public function view(\$user, Media ...\$media): bool { return true; }\n"),
+        ['view' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'a name relative to the namespace' => [
+        finProtectorMediaPolicy('', "    public function view(\$user, namespace\\Media \$media): bool { return true; }\n"),
+        ['view' => ['App\\Policies\\Media']],
+    ],
+    'self, array and callable name no class' => [
+        finProtectorMediaPolicy('', "    public function view(\$user, self \$other): bool { return true; }\n    public function update(\$user, array|callable \$rows): bool { return true; }\n"),
+        ['view' => [], 'update' => []],
+    ],
+    'a default that names a class is no type' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\n", "    public function view(\$user, \$media = Media::class): bool { return true; }\n    public function update(\$user, int \$limit = Media::LIMIT): bool { return true; }\n"),
+        ['view' => [], 'update' => []],
+    ],
+    'a method with no parameter, one with no visibility word, a protected one, a name in capitals' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\n", "    public function nothing(): bool { return true; }\n    function bare(\$user, Media \$media): bool { return true; }\n    protected function guarded(\$user, Media \$media): bool { return true; }\n    public function DELETE(\$user, Media \$media): bool { return true; }\n"),
+        ['nothing' => [], 'bare' => ['Acme\\Media\\Models\\Media'], 'delete' => ['Acme\\Media\\Models\\Media']],
+    ],
+    'a constructor that promotes its parameters' => [
+        finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\n", "    public function __construct(private \$user, protected readonly Media \$media) {}\n"),
+        ['__construct' => ['Acme\\Media\\Models\\Media']],
+    ],
+]);
+
+it('still gives the first parameter\'s type as written, beside the second\'s classes', function (): void {
+    $file = PhpFile::read(finProtectorMediaPolicy("use Acme\\Media\\Models\\Media;\nuse Illuminate\\Foundation\\Auth\\User as AuthUser;\n", "    public function view(AuthUser \$authUser, ?Media \$media = null): bool { return true; }\n"));
+    $class = $file->find('App\\Policies\\MediaPolicy');
+
+    expect($file->firstParameterTypes($class))->toBe(['view' => 'AuthUser'])
+        ->and($file->secondParameterTypes($class))->toBe(['view' => ['Acme\\Media\\Models\\Media']]);
 });

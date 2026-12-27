@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace FinityLabs\FinProtector\Generator;
 
 use FinityLabs\FinProtector\Enums\PlanAction;
+use FinityLabs\FinProtector\Enums\RegistrationState;
+use FinityLabs\FinProtector\Enums\RowsState;
 
 /**
  * A plan as the line a run prints for it, and the plans of a run as its
- * closing count. Plain text in English: nothing is written here, and no
+ * closing count: a model's policy plan, the registration plan, and a
+ * guard's row plan. Plain text in English: nothing is written here, and no
  * console is asked, so every sentence can be read as a string.
  *
  * A line has two columns. The left one is the first word and what the line
@@ -16,6 +19,11 @@ use FinityLabs\FinProtector\Enums\PlanAction;
  * about no file of the app. The right one is the detail, then what was
  * refused, then the notes, joined by a semicolon. No part ends with a full
  * stop: the console's two-column line drops one without a word.
+ *
+ * A policy that is written and that Laravel does not give for its model
+ * has a sentence of its own on the plan. Whether a line prints it, and how
+ * it ends, is settled here from what the run registers: a run that brings
+ * the policy into force does not also say that it is not in force.
  */
 final class PlanLines
 {
@@ -63,9 +71,107 @@ final class PlanLines
     private const TO_LOOK_AT = ' %d to look at.';
 
     /**
+     * What ends the sentence about a package's model whose written policy
+     * is not in force, where the run plans no call for it: registering is
+     * left to the host.
+     */
+    private const REGISTER_IT = ': register it with Gate::policy()';
+
+    private const NAMES_ANOTHER = '%s names %s for this model';
+
+    private const REGISTERED = 'Registered';
+
+    private const WOULD_REGISTER = 'Would register';
+
+    private const NOT_REGISTERED = 'Not registered';
+
+    private const LISTED = 'Listed';
+
+    private const WOULD_LIST = 'Would list';
+
+    private const NOT_LISTED = 'Not listed';
+
+    private const MISSING = 'Missing';
+
+    private const REGISTERED_IN = '%s in %s';
+
+    private const NOT_REGISTERED_IN_PRODUCTION = 'not registered in production: %s';
+
+    private const NOT_LISTED_IN_PRODUCTION = 'not listed in production';
+
+    private const CALL_TO_ADD = '%s: add Gate::policy(\\%s::class, \\%s::class); to a provider\'s boot()';
+
+    private const ENTRY_TO_ADD = '%s: add %s::class to %s';
+
+    private const ENTRY_FOR_THE_CONFIG = '%s: add %s::class to the providers list in config/app.php';
+
+    /**
+     * The app's provider list as a line names it where the plan holds no
+     * path for it.
+     */
+    private const PROVIDER_LIST = 'bootstrap/providers.php';
+
+    /**
      * What stands before every line of a method as it stands.
      */
     private const INDENT = '    ';
+
+    private const ROWS = 'Rows';
+
+    private const ROW = 'Row';
+
+    private const TWIN = 'Twin';
+
+    private const REFUSED = 'Refused';
+
+    private const ROWS_CREATED = '%d created';
+
+    private const ROWS_WOULD_BE_CREATED = '%d would be created';
+
+    private const ROWS_IN_ANOTHER_SPELLING = '%d stored in another spelling';
+
+    private const ROWS_REFUSED = '%d refused';
+
+    private const NOTHING_TO_CREATE = 'nothing to create';
+
+    private const ROWS_SKIPPED = 'skipped: %s';
+
+    private const ROWS_NOT_LOOKED_AT = 'not looked at: %s';
+
+    private const ROWS_NOT_CREATED = 'not created: %s';
+
+    private const TABLES_MISSING = 'the permission tables are missing';
+
+    private const ROW_CREATED = 'created on %s';
+
+    private const ROW_WOULD_BE_CREATED = 'would be created on %s';
+
+    private const TWIN_STORED = 'stored as %s on %s: a check for %s finds no row';
+
+    private const NO_ROW = 'no row on %s: %s';
+
+    /**
+     * Why a key gets no row, by the reason the editor draws its box
+     * disabled for. The detail goes where the sentence has a place for it:
+     * the limit, the other spelling.
+     */
+    private const REASONS = [
+        'empty' => 'the key is empty',
+        'digits' => 'the key is made of digits only',
+        'character' => 'the key holds *, a comma or |',
+        'length' => 'the key is longer than %s characters',
+        'case' => 'it differs from %s only by case',
+    ];
+
+    private const NO_ROWS_TO_CREATE = 'No rows to create.';
+
+    /**
+     * The count a row run closes on, for one row and for any other number.
+     */
+    private const ROWS_COUNTED = [
+        self::RUN => ['%d row created.', '%d rows created.'],
+        self::DRY_RUN => ['%d row to create.', '%d rows to create.'],
+    ];
 
     public function __construct(private readonly HostLayout $layout) {}
 
@@ -73,16 +179,28 @@ final class PlanLines
      * One plan as its line. In a real run the plan is the one the applier
      * handed back, so a plan that could not be written reads as skipped.
      *
+     * With the run's registration plan the line says of a written policy
+     * that is not in force what that plan leaves to say, and names what the
+     * model waits for where no line of the registration does. With none it
+     * says the sentence with the ending it had before a run registered
+     * anything. Either way it stands after what was refused and before the
+     * plan's other notes.
+     *
+     * For a run that asks for more the line ends with the plan's asides,
+     * then with what the registration plan notes about the model: that the
+     * host's policy guess could not be read, or could not be asked about
+     * it. A run that does not ask gets neither.
+     *
      * @return array{left: string, right: string, quiet: bool} quiet: the line is shown only to a run that asks for more
      */
-    public function line(PolicyPlan $plan, string $mode = self::RUN, bool $verbose = false): array
+    public function line(PolicyPlan $plan, string $mode = self::RUN, bool $verbose = false, ?RegistrationPlan $registration = null): array
     {
-        $said = [...$plan->refused, ...$plan->notes];
+        $said = [...$plan->refused, ...$this->report($plan, $mode, $registration), ...$plan->notes];
 
         $right = [
             ...$this->detail($plan, $mode, $said === []),
             ...$said,
-            ...($verbose ? $plan->asides : []),
+            ...($verbose ? [...$plan->asides, ...($registration?->asidesOf($plan->model) ?? [])] : []),
         ];
 
         return [
@@ -112,15 +230,118 @@ final class PlanLines
     }
 
     /**
+     * The lines of the registration, in the order the work is done: one
+     * per call that is written or cannot be, in the plan's order, then the
+     * entry. A call or an entry that is there has no line, and neither has
+     * a call that names another class: the model's own line says that.
+     *
+     * A call that is due reads as registered, as one a run would register,
+     * or in production as missing, and carries what its model waits for. A
+     * call or an entry that cannot be written reads the same in every kind
+     * of run: the reason, then what to add by hand.
+     *
+     * @return list<array{left: string, right: string, quiet: bool}> quiet is off for each: every line is always shown
+     */
+    public function registration(RegistrationPlan $plan, string $mode = self::RUN): array
+    {
+        $provider = $this->providerName($plan);
+        $lines = [];
+
+        foreach ($plan->registrations as $line) {
+            if ($line->state === RegistrationState::Blocked) {
+                $lines[] = [
+                    'left' => self::NOT_REGISTERED.' '.$line->model,
+                    'right' => sprintf(self::CALL_TO_ADD, (string) $line->reason, ltrim($line->model, '\\'), ltrim($line->policy, '\\')),
+                    'quiet' => false,
+                ];
+
+                continue;
+            }
+
+            if ($line->state !== RegistrationState::Due) {
+                continue;
+            }
+
+            if ($mode === self::PRODUCTION) {
+                $lines[] = ['left' => self::MISSING.' '.$provider, 'right' => sprintf(self::NOT_REGISTERED_IN_PRODUCTION, $line->model), 'quiet' => false];
+
+                continue;
+            }
+
+            $lines[] = [
+                'left' => ($mode === self::DRY_RUN ? self::WOULD_REGISTER : self::REGISTERED).' '.$line->model,
+                'right' => implode('; ', [sprintf(self::REGISTERED_IN, $line->policy, $provider), ...self::waits($plan, $line->model)]),
+                'quiet' => false,
+            ];
+        }
+
+        $list = $plan->listFile === null ? self::PROVIDER_LIST : $this->layout->relative($plan->listFile);
+        $entry = ltrim((string) $plan->providerClass, '\\');
+
+        if ($plan->entry === RegistrationState::Due) {
+            $lines[] = $mode === self::PRODUCTION
+                ? ['left' => self::MISSING.' '.$provider, 'right' => self::NOT_LISTED_IN_PRODUCTION, 'quiet' => false]
+                : ['left' => ($mode === self::DRY_RUN ? self::WOULD_LIST : self::LISTED).' '.$provider, 'right' => $list, 'quiet' => false];
+        }
+
+        if ($plan->entry === RegistrationState::Blocked) {
+            $lines[] = [
+                'left' => self::NOT_LISTED.' '.$provider,
+                'right' => $plan->noList()
+                    ? sprintf(self::ENTRY_FOR_THE_CONFIG, RegistrationPlan::NO_LIST, $entry)
+                    : sprintf(self::ENTRY_TO_ADD, (string) $plan->entryReason, $entry, $list),
+                'quiet' => false,
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * What ends the line the check after the write prints for a policy
+     * that is not in force, with its colon, or nothing.
+     *
+     * For a model the run holds a call for, the commands of what the model
+     * waits for: the run has registered the policy, or has said what to
+     * add. For a model it holds none for, the ending from before a run
+     * registered anything: that registering is left to the host for a
+     * package's model, and for an app model the command that builds the
+     * class map again where a class loader answers from its map alone.
+     */
+    public function afterNotInForce(PolicyPlan $plan, RegistrationPlan $registration, bool $classMapIsAuthoritative): string
+    {
+        if ($registration->of($plan->model) === null) {
+            if ($plan->package !== null) {
+                return self::REGISTER_IT;
+            }
+
+            return $classMapIsAuthoritative ? ': '.self::command(RegistrationPlan::WAITS_FOR_CLASS_MAP) : '';
+        }
+
+        $commands = array_map(self::command(...), self::waits($registration, $plan->model));
+
+        return $commands === [] ? '' : ': '.implode('; ', $commands);
+    }
+
+    /**
      * The closing count: every plan once, by its line's first word, so the
-     * numbers add up to the number of plans. Then how many models are to
-     * look at: each one whose line holds a note or a refusal, each one with
-     * a line above its own, and each one the check after the write named.
+     * numbers add up to the number of plans. Then how much is to look at:
+     * each model whose line holds a note or a refusal, each one with a line
+     * above its own, and each one the check after the write named; and of
+     * the run's rows each key whose row is stored in another spelling and
+     * each key that gets no row, on each guard.
+     *
+     * With the run's registration plan a model also counts where its line
+     * says that its policy is not in force or that the provider names
+     * another class, where it waits, and where its call cannot be written;
+     * and an entry that cannot be written counts one. A model counts once,
+     * whatever names it.
      *
      * @param  list<PolicyPlan>  $plans
      * @param  list<string>  $alsoToLookAt  models with a line of the check after the write
+     * @param  list<RowPlan>  $rows  the row plans of the same run
      */
-    public function count(array $plans, string $mode = self::RUN, array $alsoToLookAt = []): string
+    public function count(array $plans, string $mode = self::RUN, array $alsoToLookAt = [], array $rows = [], ?RegistrationPlan $registration = null): string
     {
         $named = array_map(self::named(...), $alsoToLookAt);
         $by = ['create' => 0, 'add' => 0, 'replace' => 0, 'keep' => 0, 'skip' => 0];
@@ -129,10 +350,22 @@ final class PlanLines
         foreach ($plans as $plan) {
             $by[$plan->action->value]++;
 
-            if ($plan->notes !== [] || $plan->refused !== [] || $plan->warnings !== [] || in_array(self::named($plan->model), $named, true)) {
+            if ($plan->notes !== []
+                || $plan->refused !== []
+                || $plan->warnings !== []
+                || in_array(self::named($plan->model), $named, true)
+                || $this->report($plan, $mode, $registration) !== []
+                || ($registration !== null && self::isHeldUp($registration, $plan->model))
+            ) {
                 $toLookAt++;
             }
         }
+
+        if ($registration?->entry === RegistrationState::Blocked) {
+            $toLookAt++;
+        }
+
+        $toLookAt += $this->rowsToLookAt($rows);
 
         $counted = $mode === self::PRODUCTION
             ? sprintf(self::COUNT_IN_PRODUCTION, $by['create'] + $by['add'] + $by['replace'], $by['keep'], $by['skip'])
@@ -169,6 +402,219 @@ final class PlanLines
         }
 
         return $lines;
+    }
+
+    /**
+     * One guard's rows as the lines a run prints for them, in this order:
+     * the guard's own line with the count, a line for each created key,
+     * a line for each key whose row is stored in another spelling, and a
+     * line for each key that gets no row. A dry run says what would be
+     * created; every other kind of run says what was, production included:
+     * rows are created there.
+     *
+     * The guard's line is shown only to a run that asks for more where
+     * nothing is due and no key is to name, and so is every created key's
+     * line. A key stored in another spelling and a refused key are named in
+     * every kind of run. Where the rows could not be looked at, or the
+     * write was not made, the guard's line says why.
+     *
+     * @return list<array{left: string, right: string, quiet: bool}> quiet: the line is shown only to a run that asks for more
+     */
+    public function rows(RowPlan $plan, string $mode = self::RUN): array
+    {
+        $dry = $mode === self::DRY_RUN;
+        $subject = self::ROWS.' '.$plan->guard;
+        $why = $this->whyNoRows($plan);
+
+        if ($why !== null) {
+            return [['left' => $subject, 'right' => sprintf($dry ? self::ROWS_NOT_LOOKED_AT : self::ROWS_SKIPPED, $why), 'quiet' => false]];
+        }
+
+        $made = $plan->failed !== null ? [] : ($dry ? $plan->due : $plan->created ?? []);
+        $nothing = $plan->failed === null && $plan->due === [] && $plan->twins === [] && $plan->refused === [];
+
+        $counted = [
+            sprintf($dry ? self::ROWS_WOULD_BE_CREATED : self::ROWS_CREATED, count($made)),
+            ...($plan->twins === [] ? [] : [sprintf(self::ROWS_IN_ANOTHER_SPELLING, count($plan->twins))]),
+            ...($plan->refused === [] ? [] : [sprintf(self::ROWS_REFUSED, count($plan->refused))]),
+        ];
+
+        $lines = [[
+            'left' => $subject,
+            'right' => match (true) {
+                $plan->failed !== null => sprintf(self::ROWS_NOT_CREATED, rtrim($plan->failed, '.')),
+                $nothing => self::NOTHING_TO_CREATE,
+                default => implode(', ', $counted),
+            },
+            'quiet' => $nothing,
+        ]];
+
+        foreach ($made as $key) {
+            $lines[] = ['left' => self::ROW.' '.$key, 'right' => sprintf($dry ? self::ROW_WOULD_BE_CREATED : self::ROW_CREATED, $plan->guard), 'quiet' => true];
+        }
+
+        foreach ($plan->twins as $key => $stored) {
+            $lines[] = ['left' => self::TWIN.' '.$key, 'right' => sprintf(self::TWIN_STORED, $stored, $plan->guard, $key), 'quiet' => false];
+        }
+
+        foreach ($plan->refused as $key => [$reason, $detail]) {
+            // PHP keeps a key made only of digits as a number. An ability whose key came out empty has no name to print.
+            $lines[] = [
+                'left' => (string) $key === '' ? self::REFUSED : self::REFUSED.' '.$key,
+                'right' => sprintf(self::NO_ROW, $plan->guard, isset(self::REASONS[$reason]) ? sprintf(self::REASONS[$reason], (string) $detail) : $reason),
+                'quiet' => false,
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Why a guard's rows could not be looked at, without a full stop, or
+     * null where they could: the permission tables are missing, or the
+     * database did not answer and said this.
+     */
+    public function whyNoRows(RowPlan $plan): ?string
+    {
+        return match ($plan->state) {
+            RowsState::Ready => null,
+            RowsState::NoTables => self::TABLES_MISSING,
+            RowsState::NoDatabase => rtrim((string) $plan->reason, '.'),
+        };
+    }
+
+    /**
+     * How many row lines are to look at: each key whose row is stored in
+     * another spelling and each key that gets no row, on each guard.
+     *
+     * @param  list<RowPlan>  $plans
+     */
+    public function rowsToLookAt(array $plans): int
+    {
+        return array_sum(array_map(static fn (RowPlan $plan): int => count($plan->twins) + count($plan->refused), $plans));
+    }
+
+    /**
+     * The sentence a row run closes on: how many rows were created, or
+     * after a dry run how many are to create, or that there are none to
+     * create. Then how many lines are to look at. Rows that were due and
+     * were not made count as none created.
+     *
+     * @param  list<RowPlan>  $plans
+     */
+    public function rowCount(array $plans, string $mode = self::RUN): string
+    {
+        $dry = $mode === self::DRY_RUN;
+        $due = 0;
+        $made = 0;
+
+        foreach ($plans as $plan) {
+            $due += count($plan->due);
+            $made += count($dry ? $plan->due : $plan->created ?? []);
+        }
+
+        $counted = $due === 0
+            ? self::NO_ROWS_TO_CREATE
+            : sprintf(self::ROWS_COUNTED[$dry ? self::DRY_RUN : self::RUN][$made === 1 ? 0 : 1], $made);
+
+        $toLookAt = $this->rowsToLookAt($plans);
+
+        return $counted.($toLookAt === 0 ? '' : sprintf(self::TO_LOOK_AT, $toLookAt));
+    }
+
+    /**
+     * What a model's own line reports beside its plan's notes: that its
+     * written policy is not in force, that the provider names another class
+     * for it, and what it waits for.
+     *
+     * With no registration plan: the sentence, with the hint for a
+     * package's model. With one, by what it says of the model. No call is
+     * planned: the sentence with that same ending. The run brings the
+     * policy into force: nothing. The provider names another class: the
+     * sentence, then the provider's, which stands alone where the plan has
+     * no sentence. Anything else (a call or an entry that cannot be
+     * written, a call and an entry that are both there): the sentence as it
+     * is.
+     *
+     * What the model waits for follows, but where the run prints a line
+     * for the model's call, which then carries it.
+     *
+     * @return list<string>
+     */
+    private function report(PolicyPlan $plan, string $mode, ?RegistrationPlan $registration): array
+    {
+        $note = $plan->notInForce === null ? [] : [$plan->notInForce];
+        $hinted = $plan->notInForce === null ? [] : [$plan->notInForce.($plan->package === null ? '' : self::REGISTER_IT)];
+
+        if ($registration === null) {
+            return $hinted;
+        }
+
+        $line = $registration->of($plan->model);
+        $waits = self::waits($registration, $plan->model);
+
+        if ($line === null) {
+            return [...$hinted, ...$waits];
+        }
+
+        if ($line->state === RegistrationState::Due && $mode !== self::PRODUCTION) {
+            $waits = [];
+        }
+
+        if ($line->state === RegistrationState::Another) {
+            return [...$note, sprintf(self::NAMES_ANOTHER, $this->providerName($registration), (string) $line->named), ...$waits];
+        }
+
+        if ($registration->bringsIntoForce($plan->model)) {
+            return $waits;
+        }
+
+        return [...$note, ...$waits];
+    }
+
+    /**
+     * The provider's file as a line names it: from the project root.
+     */
+    private function providerName(RegistrationPlan $plan): string
+    {
+        return $plan->providerFile === null ? '' : $this->layout->relative($plan->providerFile);
+    }
+
+    /**
+     * What a model waits for, in the order it is said. The plan holds it
+     * under the model's name as the policy plan spells it.
+     *
+     * @return list<string>
+     */
+    private static function waits(RegistrationPlan $registration, string $model): array
+    {
+        foreach ($registration->waiting as $waiting => $phrases) {
+            if (self::named((string) $waiting) === self::named($model)) {
+                return $phrases;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Whether the registration names a model as one to look at: it waits,
+     * or its call cannot be written.
+     */
+    private static function isHeldUp(RegistrationPlan $registration, string $model): bool
+    {
+        return self::waits($registration, $model) !== []
+            || $registration->of($model)?->state === RegistrationState::Blocked;
+    }
+
+    /**
+     * The command of a waiting phrase: what follows its colon.
+     */
+    private static function command(string $phrase): string
+    {
+        $at = strpos($phrase, ': ');
+
+        return $at === false ? $phrase : substr($phrase, $at + 2);
     }
 
     private function firstWord(PolicyPlan $plan, string $mode): string

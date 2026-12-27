@@ -21,6 +21,7 @@ use PhpToken;
  * @phpstan-type ClassMap array{namespace: string, kind: string, name: string, fqcn: string, modifiers: list<string>, extends: bool, implements: bool, keyword: int, open: int, close: int, methods: array<string, MethodMap>, traits: list<string>}
  * @phpstan-type NamespaceBlock array{imports: array<string, string>, aliases: array<string, string>, lastUse: int|null, statementEnd: int|null, bracketOpen: int|null}
  * @phpstan-type Splice array{0: int, 1: int, 2: string}
+ * @phpstan-type ListSpan array{return: int, open: int, close: int, elements: list<list<int>>, namespace: string}
  */
 final class PhpFile
 {
@@ -28,6 +29,11 @@ final class PhpFile
      * The type names that stand for no class.
      */
     private const BUILT_IN = ['array', 'bool', 'callable', 'false', 'float', 'int', 'iterable', 'mixed', 'never', 'null', 'object', 'parent', 'self', 'static', 'string', 'true', 'void'];
+
+    /**
+     * The tokens a class name is written as.
+     */
+    private const NAMES = [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_NAME_RELATIVE];
 
     /**
      * The line end the file uses: the more frequent one where it has both.
@@ -56,6 +62,15 @@ final class PhpFile
 
     /** @var array<string, array{class: ClassMap, span: MethodMap, method: string}> the methods to replace, by class and name */
     private array $replacements = [];
+
+    /** @var list<array{class: string, name: string}> the entries to add to the list the file returns, in the order they were asked for: each class with the name it is written under */
+    private array $newEntries = [];
+
+    /** @var array<string, array{class: ClassMap, span: MethodMap, statements: list<string>}> the statements to add at the end of a method, by class and name */
+    private array $newStatements = [];
+
+    /** @var array<string, array{name: string, at: int, statements: list<string>}> the methods made for a statement, by class and name: where each stands among its class's new methods */
+    private array $madeMethods = [];
 
     private function __construct(private readonly string $code)
     {
@@ -420,6 +435,209 @@ final class PhpFile
     }
 
     /**
+     * The classes each public method that is not static types its second
+     * parameter as, each in full as classFor() gives it, in the order
+     * written: one for a plain or a nullable type, each class of a union or
+     * of an intersection. An empty list where the parameter has no type or
+     * a built-in one, and where the method has fewer than two parameters.
+     *
+     * @param  ClassMap  $class  as find() gave it
+     *
+     * @return array<string, list<string>> by method name in lower case
+     */
+    public function secondParameterTypes(array $class): array
+    {
+        $types = [];
+
+        foreach ($class['methods'] as $name => $method) {
+            if (! $method['public'] || in_array('static', $method['modifiers'], true)) {
+                continue;
+            }
+
+            $types[$name] = $this->parameterClasses($class['namespace'], $method, 1);
+        }
+
+        return $types;
+    }
+
+    /**
+     * The static calls of one method on one of the classes given, anywhere
+     * in the class, in the order they stand: `Name::method(` where the name
+     * stands for one of the classes, by an import, an alias, a name whose
+     * first part is imported, or the full name with or without a leading
+     * backslash. A bare name with no import stands for a class of the
+     * file's namespace, so it is a global class only in a file that
+     * declares no namespace.
+     *
+     * Each call comes with the classes its arguments name, in the order
+     * written: `Name::class` in full, a constant string as the name without
+     * a leading backslash. A call with any other argument is listed as not
+     * read and with no classes: nothing is guessed. A call on an object, on
+     * a member, on self, static or parent is no call of the classes given.
+     *
+     * @param  ClassMap  $class  as find() gave it
+     * @param  list<string>  $targets  the full names the call's class may stand for
+     *
+     * @return list<array{read: bool, classes: list<string>}>
+     */
+    public function staticCalls(array $class, array $targets, string $method): array
+    {
+        $wanted = array_map(static fn (string $target): string => strtolower(ltrim($target, '\\')), $targets);
+        $calls = [];
+
+        for ($i = $class['open'] + 1; $i < $class['close']; $i++) {
+            if (! $this->tokens[$i]->is(T_STRING) || strcasecmp($this->tokens[$i]->text, $method) !== 0) {
+                continue;
+            }
+
+            $colons = $this->previousCode($i);
+            $open = $this->nextCode($i);
+
+            if ($colons === null || $open === null || ! $this->tokens[$colons]->is(T_DOUBLE_COLON) || $this->tokens[$open]->id !== ord('(')) {
+                continue;
+            }
+
+            $called = $this->calledClass($class['namespace'], $colons);
+
+            if ($called === null || ! in_array(strtolower($called), $wanted, true)) {
+                continue;
+            }
+
+            $classes = [];
+
+            foreach ($this->split($open, $this->closing($open)) as $argument) {
+                $named = $this->classNamed($class['namespace'], $argument);
+
+                if ($named === null) {
+                    $classes = null;
+
+                    break;
+                }
+
+                $classes[] = $named['class'];
+            }
+
+            $calls[] = ['read' => $classes !== null, 'classes' => $classes ?? []];
+        }
+
+        return $calls;
+    }
+
+    /**
+     * The classes the one list the file returns names, in the order they
+     * stand: an entry written `Name::class` in full, a constant string as
+     * the name without a leading backslash, and after them each entry asked
+     * for through addToList(). An entry under a key counts by its value. An
+     * entry that names no class this way is passed over: a spread, a call,
+     * a variable.
+     *
+     * The list is the value of the file's one return statement, written out
+     * in square brackets or with `array(`, with nothing around it and
+     * nothing after it. What a function in the file returns is the
+     * function's own.
+     *
+     * @return list<string>|string the classes, or the reason the list cannot be read
+     */
+    public function returnedList(): array|string
+    {
+        $list = $this->listSpan();
+
+        if (is_string($list)) {
+            return $list;
+        }
+
+        return [...array_column($this->namedIn($list), 'class'), ...array_column($this->newEntries, 'class')];
+    }
+
+    /**
+     * Asks for one more entry in the list the file returns, after the last
+     * one and written as the file writes its own: a short name, with a
+     * `use` line after the last one, where the entries are short names
+     * under `use` lines; the full name where they are full names, with a
+     * leading backslash where they have one. An empty list gets the full
+     * name. The full name with a leading backslash is written wherever
+     * another spelling could mean another class: entries in more than one
+     * style, a namespace line, an import that has the name's first part, a
+     * short name that is taken.
+     *
+     * The entry stands on a line of its own at the last entry's
+     * indentation, and the last entry gets a comma where it has none. In a
+     * list on one line it follows the last entry on that line. A class the
+     * list names already, in any spelling, is not added again.
+     *
+     * @return string|null null when the class is in the result, else the reason the list cannot be read
+     */
+    public function addToList(string $class): ?string
+    {
+        $class = ltrim($class, '\\');
+        $list = $this->listSpan();
+
+        if (is_string($list)) {
+            return $list;
+        }
+
+        $named = $this->namedIn($list);
+
+        foreach ([...array_column($named, 'class'), ...array_column($this->newEntries, 'class')] as $listed) {
+            if (strcasecmp($listed, $class) === 0) {
+                return null;
+            }
+        }
+
+        $this->newEntries[] = ['class' => $class, 'name' => $this->nameInList($list['namespace'], array_column($named, 'style'), $class)];
+
+        return null;
+    }
+
+    /**
+     * Asks for one statement at the end of a method's body, before its
+     * closing brace, at the indentation of the body's first line, or one
+     * level in from the method where the body is empty. Where the class
+     * writes no such method, the method is made, public and returning void,
+     * with the statement as its body, and goes where addMethods() puts a
+     * method. Several statements for one method follow each other in the
+     * order asked.
+     *
+     * A method with no body is refused, and so is one that returns anywhere
+     * in its own lines: what is added after a return may never run. A
+     * return inside a function the method holds is that function's own.
+     *
+     * @param  ClassMap  $class  as find() gave it
+     * @param  string  $statement  written from column 0 with "\n" and four blanks a level
+     *
+     * @return string|null null when the statement is in the result, else the reason
+     */
+    public function addStatement(array $class, string $method, string $statement): ?string
+    {
+        $key = $class['open'].':'.strtolower($method);
+        $span = $class['methods'][strtolower($method)] ?? null;
+
+        if ($span === null) {
+            $this->newMethods[$class['open']] ??= ['class' => $class, 'methods' => []];
+            $this->madeMethods[$key] ??= ['name' => $method, 'at' => count($this->newMethods[$class['open']]['methods']), 'statements' => []];
+            $this->madeMethods[$key]['statements'][] = $statement;
+
+            // The made method keeps its place among the class's new methods, and is written again with each statement.
+            $this->newMethods[$class['open']]['methods'][$this->madeMethods[$key]['at']] = self::madeMethod($this->madeMethods[$key]['name'], $this->madeMethods[$key]['statements']);
+
+            return null;
+        }
+
+        if ($this->tokens[$span['end']]->id === ord(';')) {
+            return $span['name'].'() has no body';
+        }
+
+        if ($this->returnsIn($this->bodyOpen($span['fn']), $span['end'])) {
+            return $span['name'].'() returns before its end';
+        }
+
+        $this->newStatements[$key] ??= ['class' => $class, 'span' => $span, 'statements' => []];
+        $this->newStatements[$key]['statements'][] = $statement;
+
+        return null;
+    }
+
+    /**
      * The text with everything asked for put in. Whether it still parses is
      * a question for parses(): this hands back what it made.
      */
@@ -441,6 +659,14 @@ final class PhpFile
 
         foreach ($this->newMethods as $added) {
             $splices[] = $this->methodsSplice($added['class'], $added['methods']);
+        }
+
+        foreach ($this->newStatements as $added) {
+            $splices[] = $this->statementsSplice($added['class'], $added['span'], $added['statements']);
+        }
+
+        foreach ($this->listSplices() as $splice) {
+            $splices[] = $splice;
         }
 
         // From the back, so that an offset is never moved by a change before it.
@@ -595,6 +821,85 @@ final class PhpFile
         }
 
         throw new LogicException('a class has no body');
+    }
+
+    /**
+     * Whether a token opens a pair of brackets of any kind. Told by what
+     * the token is and not by its text: a bracket that is text inside a
+     * string with a variable in it opens nothing.
+     */
+    private static function opens(PhpToken $token): bool
+    {
+        return self::opensBraces($token) || $token->id === ord('(') || $token->id === ord('[') || $token->is(T_ATTRIBUTE);
+    }
+
+    private static function closes(PhpToken $token): bool
+    {
+        return $token->id === ord('}') || $token->id === ord(')') || $token->id === ord(']');
+    }
+
+    /**
+     * The position of the bracket of any kind that closes the one at $open.
+     *
+     * @throws LogicException where there is none, which a text that parsed does not do
+     */
+    private function closing(int $open): int
+    {
+        $depth = 0;
+
+        for ($i = $open, $count = count($this->tokens); $i < $count; $i++) {
+            if (self::opens($this->tokens[$i])) {
+                $depth++;
+            } elseif (self::closes($this->tokens[$i]) && --$depth === 0) {
+                return $i;
+            }
+        }
+
+        throw new LogicException('its brackets do not pair up');
+    }
+
+    /**
+     * What stands between two brackets, cut at the commas of that level:
+     * each part as the positions of its code tokens. The entries of a list,
+     * the arguments of a call, the parameters of a method.
+     *
+     * @return list<list<int>>
+     */
+    private function split(int $open, int $close): array
+    {
+        $parts = [];
+        $part = [];
+        $depth = 0;
+
+        for ($i = $open + 1; $i < $close; $i++) {
+            $token = $this->tokens[$i];
+
+            if ($token->isIgnorable()) {
+                continue;
+            }
+
+            if (self::opens($token)) {
+                $depth++;
+            } elseif (self::closes($token)) {
+                $depth--;
+            } elseif ($depth === 0 && $token->id === ord(',')) {
+                if ($part !== []) {
+                    $parts[] = $part;
+                }
+
+                $part = [];
+
+                continue;
+            }
+
+            $part[] = $i;
+        }
+
+        if ($part !== []) {
+            $parts[] = $part;
+        }
+
+        return $parts;
     }
 
     /**
@@ -1201,5 +1506,443 @@ final class PhpFile
         }
 
         return false;
+    }
+
+    /**
+     * The classes one parameter of a method is typed as, in full, in the
+     * order written. What stands before the type is passed over: an
+     * attribute, a visibility word of a promoted parameter.
+     *
+     * @param  MethodMap  $method
+     *
+     * @return list<string>
+     */
+    private function parameterClasses(string $namespace, array $method, int $position): array
+    {
+        $open = $method['fn'];
+
+        while ($open < $method['end'] && $this->tokens[$open]->id !== ord('(')) {
+            $open++;
+        }
+
+        if ($open >= $method['end']) {
+            return [];
+        }
+
+        $classes = [];
+        $attributeEnd = -1;
+
+        foreach ($this->split($open, $this->closing($open))[$position] ?? [] as $index) {
+            $token = $this->tokens[$index];
+
+            if ($index <= $attributeEnd) {
+                continue;
+            }
+
+            if ($token->is(T_ATTRIBUTE)) {
+                $attributeEnd = $this->closing($index);
+
+                continue;
+            }
+
+            // The type ends at the parameter's name: what follows is its default.
+            if ($token->is(T_VARIABLE)) {
+                break;
+            }
+
+            $class = $token->is(self::NAMES) ? $this->classFor($namespace, $token->text) : null;
+
+            if ($class !== null) {
+                $classes[] = $class;
+            }
+        }
+
+        return $classes;
+    }
+
+    /**
+     * The class a static call is made on, from the two colons before the
+     * method's name. Null where no class name stands there, or where the
+     * name is a member of something else: what a member holds is not known.
+     */
+    private function calledClass(string $namespace, int $colons): ?string
+    {
+        $name = $this->previousCode($colons);
+
+        if ($name === null || ! $this->tokens[$name]->is(self::NAMES)) {
+            return null;
+        }
+
+        $before = $this->previousCode($name);
+
+        if ($before !== null && $this->tokens[$before]->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON])) {
+            return null;
+        }
+
+        return $this->classFor($namespace, $this->tokens[$name]->text);
+    }
+
+    /**
+     * The class an expression names, and how it is written: `Name::class`
+     * as `short`, `qualified` or `full` with its leading backslash, and
+     * `other` for a constant string and for a name relative to the
+     * namespace. Null for anything else. After two colons the word is
+     * compared by its text: the tokenizer gives it as a plain word.
+     *
+     * @param  list<int>  $indexes  the expression's code tokens
+     *
+     * @return array{class: string, style: string}|null
+     */
+    private function classNamed(string $namespace, array $indexes): ?array
+    {
+        if (count($indexes) === 1 && $this->tokens[$indexes[0]]->is(T_CONSTANT_ENCAPSED_STRING)) {
+            return ['class' => ltrim(self::literal($this->tokens[$indexes[0]]->text), '\\'), 'style' => 'other'];
+        }
+
+        if (count($indexes) !== 3 || ! $this->tokens[$indexes[1]]->is(T_DOUBLE_COLON) || strcasecmp($this->tokens[$indexes[2]]->text, 'class') !== 0) {
+            return null;
+        }
+
+        $name = $this->tokens[$indexes[0]];
+        $class = $name->is(self::NAMES) ? $this->classFor($namespace, $name->text) : null;
+
+        if ($class === null) {
+            return null;
+        }
+
+        return ['class' => $class, 'style' => match (true) {
+            $name->is(T_STRING) => 'short',
+            $name->is(T_NAME_QUALIFIED) => 'qualified',
+            $name->is(T_NAME_FULLY_QUALIFIED) => 'full',
+            default => 'other',
+        }];
+    }
+
+    /**
+     * An entry of a list without its key: what follows the entry's first
+     * arrow. The arrow of a short function is no key's, and such an entry
+     * is left whole.
+     *
+     * @param  list<int>  $element  the entry's code tokens
+     *
+     * @return list<int>
+     */
+    private function valueOf(array $element): array
+    {
+        foreach ($element as $at => $index) {
+            if ($this->tokens[$index]->is(T_FN)) {
+                break;
+            }
+
+            if ($this->tokens[$index]->is(T_DOUBLE_ARROW)) {
+                return array_slice($element, $at + 1);
+            }
+        }
+
+        return $element;
+    }
+
+    /**
+     * The namespace a token outside every pair of braces stands in: the one
+     * the last namespace line before it names.
+     */
+    private function namespaceAt(int $index): string
+    {
+        $namespace = '';
+
+        for ($i = 0; $i < $index; $i++) {
+            if ($this->tokens[$i]->is(T_NAMESPACE)) {
+                $name = $this->nextCode($i);
+                $namespace = $name !== null && $this->tokens[$name]->is([T_STRING, T_NAME_QUALIFIED]) ? $this->tokens[$name]->text : '';
+            }
+        }
+
+        return $namespace;
+    }
+
+    /**
+     * Where the list the file returns stands: its return statement, its two
+     * brackets, its entries as the positions of their code tokens, and the
+     * namespace it stands in. Or the reason the file has no one list that
+     * can be read.
+     *
+     * @return ListSpan|string
+     */
+    private function listSpan(): array|string
+    {
+        $returns = [];
+        $depth = 0;
+        $endsAfter = false;
+
+        for ($i = 0, $count = count($this->tokens); $i < $count; $i++) {
+            $token = $this->tokens[$i];
+
+            if ($token->is(T_FUNCTION)) {
+                // What a function returns is its own.
+                $i = $this->memberEnd($i, $count) ?? $i;
+            } elseif (self::opensBraces($token)) {
+                $depth++;
+            } elseif ($token->id === ord('}')) {
+                $depth--;
+            } elseif ($token->is(T_RETURN)) {
+                $returns[] = [$i, $depth];
+            } elseif ($token->is([T_ENDIF, T_ENDWHILE, T_ENDFOR, T_ENDFOREACH, T_ENDSWITCH, T_ENDDECLARE])) {
+                // A block written with a colon has no brace to count: one that ends after the return may hold it.
+                $endsAfter = $returns !== [];
+            }
+        }
+
+        if ($returns === []) {
+            return 'returns nothing';
+        }
+
+        if (count($returns) > 1) {
+            return 'returns in more than one place';
+        }
+
+        [$return, $depth] = $returns[0];
+
+        if ($depth !== 0 || $endsAfter) {
+            return 'returns from inside a block';
+        }
+
+        $open = $this->nextCode($return);
+
+        if ($open !== null && $this->tokens[$open]->is(T_ARRAY)) {
+            $open = $this->nextCode($open);
+        } elseif ($open !== null && $this->tokens[$open]->id !== ord('[')) {
+            $open = null;
+        }
+
+        if ($open === null) {
+            return 'does not return one plain list';
+        }
+
+        $close = $this->closing($open);
+        $after = $this->nextCode($close);
+
+        if ($after === null || $this->tokens[$after]->id !== ord(';')) {
+            return 'does not return one plain list';
+        }
+
+        return ['return' => $return, 'open' => $open, 'close' => $close, 'elements' => $this->split($open, $close), 'namespace' => $this->namespaceAt($return)];
+    }
+
+    /**
+     * The entries of a list that name a class, each with how it is written.
+     *
+     * @param  ListSpan  $list
+     *
+     * @return list<array{class: string, style: string}>
+     */
+    private function namedIn(array $list): array
+    {
+        $named = [];
+
+        foreach ($list['elements'] as $element) {
+            $entry = $this->classNamed($list['namespace'], $this->valueOf($element));
+
+            if ($entry !== null) {
+                $named[] = $entry;
+            }
+        }
+
+        return $named;
+    }
+
+    /**
+     * The name a new entry is written under, after the styles of the
+     * entries that are there. Anything but the full name with a leading
+     * backslash is written only where it cannot mean another class.
+     *
+     * @param  list<string>  $styles
+     */
+    private function nameInList(string $namespace, array $styles, string $class): string
+    {
+        $styles = array_values(array_unique($styles));
+        $style = match (true) {
+            $namespace !== '' => 'full',
+            $styles === [] => 'qualified',
+            count($styles) === 1 => $styles[0],
+            default => 'full',
+        };
+
+        if ($style === 'qualified' && ! isset($this->namespaces['']['imports'][strtolower(explode('\\', $class)[0])])) {
+            return $class;
+        }
+
+        if ($style === 'short') {
+            $name = $this->nameFor('', $class);
+            $short = self::shortName($class);
+
+            if ($name === null && $this->namespaces['']['lastUse'] !== null && $this->isFree('', $short)) {
+                $this->addImport('', $class);
+                $name = $short;
+            }
+
+            if ($name !== null) {
+                return $name;
+            }
+        }
+
+        return '\\'.$class;
+    }
+
+    /**
+     * The new entries of the returned list, and the comma the last entry
+     * lacks. On lines of their own above the closing bracket where the
+     * bracket starts its line; after the last thing in a list on one line;
+     * else in the place of the whitespace before the bracket, which then
+     * goes to a line of its own.
+     *
+     * @return list<Splice>
+     */
+    private function listSplices(): array
+    {
+        $list = $this->newEntries === [] ? null : $this->listSpan();
+
+        if ($list === null || is_string($list)) {
+            return [];
+        }
+
+        $entries = array_map(static fn (array $entry): string => $entry['name'].'::class', $this->newEntries);
+        $closeAt = $this->tokens[$list['close']]->pos;
+        $returnLead = $this->indentOfLine($this->tokens[$list['return']]->pos);
+        $lastEntry = $list['elements'] === [] ? null : $list['elements'][count($list['elements']) - 1];
+        $comma = null;
+        $indent = $returnLead.$this->unit();
+
+        if ($lastEntry !== null) {
+            $lastToken = $lastEntry[count($lastEntry) - 1];
+            $next = $this->nextCode($lastToken);
+            $lead = $this->lineBefore($this->tokens[$lastEntry[0]]->pos);
+
+            // The entries line up with the last one, where it starts its line.
+            $indent = trim($lead, " \t") === '' ? $lead : $indent;
+            $comma = $next !== null && $this->tokens[$next]->id === ord(',') ? null : $this->endOf($lastToken);
+        }
+
+        $bracketLead = $this->lineBefore($closeAt);
+
+        if (trim($bracketLead, " \t") === '') {
+            $lines = implode('', array_map(fn (string $entry): string => $indent.$entry.','.$this->eol, $entries));
+
+            return [...($comma === null ? [] : [[$comma, 0, ',']]), [$closeAt - strlen($bracketLead), 0, $lines]];
+        }
+
+        $last = $list['close'] - 1;
+
+        while ($last > $list['open'] && $this->tokens[$last]->is(T_WHITESPACE)) {
+            $last--;
+        }
+
+        $from = $this->endOf($last);
+        $openEnd = $this->endOf($list['open']);
+
+        if ($lastEntry !== null && ! str_contains(substr($this->code, $openEnd, $closeAt - $openEnd), "\n")) {
+            return [[$from, 0, $comma === null ? ' '.implode(', ', $entries).',' : ', '.implode(', ', $entries)]];
+        }
+
+        $lines = implode('', array_map(fn (string $entry): string => $this->eol.$indent.$entry.',', $entries)).$this->eol.$returnLead;
+
+        if ($comma === $from) {
+            return [[$from, $closeAt - $from, ','.$lines]];
+        }
+
+        return [...($comma === null ? [] : [[$comma, 0, ',']]), [$from, $closeAt - $from, $lines]];
+    }
+
+    /**
+     * Whether a body returns anywhere in its own lines. What a function
+     * inside it returns is that function's own.
+     */
+    private function returnsIn(int $open, int $close): bool
+    {
+        for ($i = $open + 1; $i < $close; $i++) {
+            if ($this->tokens[$i]->is(T_FUNCTION)) {
+                $i = $this->memberEnd($i, $close) ?? $i;
+            } elseif ($this->tokens[$i]->is(T_RETURN)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What the first thing in a body starts its line with: the body's
+     * indentation. Null for an empty body, and for one that starts on the
+     * line of its opening brace.
+     */
+    private function bodyLead(int $open, int $close): ?string
+    {
+        for ($i = $open + 1; $i < $close; $i++) {
+            if ($this->tokens[$i]->is(T_WHITESPACE)) {
+                continue;
+            }
+
+            $lead = $this->lineBefore($this->tokens[$i]->pos);
+
+            return trim($lead, " \t") === '' ? $lead : null;
+        }
+
+        return null;
+    }
+
+    /**
+     * A method made for statements: public, returning void, written from
+     * column 0 with "\n" and four blanks a level, as addMethods() takes it.
+     *
+     * @param  list<string>  $statements
+     */
+    private static function madeMethod(string $name, array $statements): string
+    {
+        $lines = [];
+
+        foreach ($statements as $statement) {
+            foreach (explode("\n", rtrim($statement)) as $line) {
+                $lines[] = $line === '' ? '' : '    '.$line;
+            }
+        }
+
+        return 'public function '.$name."(): void\n{\n".implode("\n", $lines)."\n}";
+    }
+
+    /**
+     * The new statements of one method. On lines of their own above the
+     * closing brace where the brace starts its line, so that nothing the
+     * body holds is touched; else in the place of the whitespace before the
+     * brace, which then goes to a line of its own.
+     *
+     * @param  ClassMap  $class
+     * @param  MethodMap  $span
+     * @param  list<string>  $statements
+     *
+     * @return Splice
+     */
+    private function statementsSplice(array $class, array $span, array $statements): array
+    {
+        $open = $this->bodyOpen($span['fn']);
+        $close = $span['end'];
+        $closeAt = $this->tokens[$close]->pos;
+        $unit = $this->indentOf($class)['unit'];
+        $methodLead = $this->indentOfLine($this->tokens[$span['start']]->pos);
+        $indent = $this->bodyLead($open, $close) ?? $methodLead.$unit;
+        $text = implode($this->eol, array_map(fn (string $statement): string => $this->shape($statement, $indent, $unit), $statements));
+        $braceLead = $this->lineBefore($closeAt);
+
+        if (trim($braceLead, " \t") === '') {
+            return [$closeAt - strlen($braceLead), 0, $text.$this->eol];
+        }
+
+        $last = $close - 1;
+
+        while ($last > $open && $this->tokens[$last]->is(T_WHITESPACE)) {
+            $last--;
+        }
+
+        $from = $this->endOf($last);
+
+        return [$from, $closeAt - $from, $this->eol.$text.$this->eol.$methodLead];
     }
 }

@@ -25,6 +25,28 @@ use Spatie\Permission\PermissionRegistrar;
  * A note reports and changes nothing. A refusal says what was due and is
  * not written. An aside is for a run that asks for more detail.
  */
+
+/**
+ * A resource of the app for the model, on the desk panel, whose attribute
+ * takes every default ability away and adds none: it declares no ability.
+ * $name is the class below Filament\Resources. Returns the class.
+ */
+function finProtectorReportsResourceWithNoAbility(HostTree $tree, string $model, string $name): string
+{
+    $class = $tree->root.'Filament\\Resources\\'.$name;
+    $cut = (int) strrpos($class, '\\');
+
+    $tree->policy($class, "<?php\n\nnamespace ".substr($class, 0, $cut).";\n\n"
+        ."use Filament\\Resources\\Resource;\nuse FinityLabs\\FinProtector\\Attributes\\Permissions;\n\n"
+        ."#[Permissions(except: ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'])]\n"
+        .'class '.substr($class, $cut + 1)." extends Resource\n{\n    protected static ?string \$model = \\{$model}::class;\n}\n");
+
+    Filament::getPanel('desk')->resources([$class]);
+    app(PermissionRegistry::class)->forget();
+
+    return $class;
+}
+
 it('says which methods do not name their key: one written in the file, one the class inherits, and one for an ability with a dash', function (): void {
     $tree = HostTree::make();
     $model = $tree->model('Models\\Post');
@@ -552,7 +574,7 @@ it('counts a trait\'s method as there, and does not take it for one written in t
         ->and(finProtectorLint((string) $plan->result))->toBe('ok');
 });
 
-it('says that a written policy is not in force where Laravel gives none, with the hint for a package\'s model and without it for the app\'s', function (): void {
+it('says that a written policy is not in force where Laravel gives none', function (): void {
     $tree = HostTree::make();
     $post = $tree->model('Models\\Post');
     $media = $tree->packageModel('acme/media', "Acme{$tree->id}\\Media\\", 'Models\\Media');
@@ -567,11 +589,14 @@ it('says that a written policy is not in force where Laravel gives none, with th
     $plans = finProtectorPlans($tree);
 
     expect(finProtectorActions($plans))->toBe([$post => PlanAction::Keep, $media => PlanAction::Keep])
-        ->and($plans[0]->notes)->toBe(["not in force: Laravel gives no policy for {$post}"])
-        ->and($plans[1]->notes)->toBe(["not in force: Laravel gives no policy for {$media}: register it with Gate::policy()"]);
+        // The sentence is the plan's own, apart from its notes and with no hint: a line ends it by what the run registers.
+        ->and($plans[0]->notes)->toBe([])
+        ->and($plans[0]->notInForce)->toBe("not in force: Laravel gives no policy for {$post}")
+        ->and($plans[1]->notes)->toBe([])
+        ->and($plans[1]->notInForce)->toBe("not in force: Laravel gives no policy for {$media}");
 });
 
-it('says that a written policy is not in force where Laravel gives another model\'s, with the hint for a package\'s model and without it for the app\'s', function (): void {
+it('says that a written policy is not in force where Laravel gives another model\'s', function (): void {
     $tree = HostTree::make();
     $flatPost = $tree->model('Models\\Post');
     $post = $tree->model('Models\\Blog\\Post');
@@ -600,9 +625,11 @@ it('says that a written policy is not in force where Laravel gives another model
         ->and(finProtectorActions($plans))->toBe([$post => PlanAction::Keep, $media => PlanAction::Keep])
         ->and($plans[0]->policy)->toBe($root.'Policies\\Blog\\PostPolicy')
         ->and($plans[0]->file)->toBe($tree->path('app/Policies/Blog/PostPolicy.php'))
-        ->and($plans[0]->notes)->toBe(["not in force: Laravel gives {$root}Policies\\PostPolicy for {$post}"])
+        ->and($plans[0]->notes)->toBe([])
+        ->and($plans[0]->notInForce)->toBe("not in force: Laravel gives {$root}Policies\\PostPolicy for {$post}")
         ->and($plans[1]->policy)->toBe($root.'Policies\\Vendor\\Media\\MediaPolicy')
-        ->and($plans[1]->notes)->toBe(["not in force: Laravel gives {$root}Policies\\MediaPolicy for {$media}: register it with Gate::policy()"]);
+        ->and($plans[1]->notes)->toBe([])
+        ->and($plans[1]->notInForce)->toBe("not in force: Laravel gives {$root}Policies\\MediaPolicy for {$media}");
 });
 
 it('says of the role model that the shipped policy decides, or names the host\'s own policy and what it lacks, while the option is on', function (): void {
@@ -630,4 +657,156 @@ it('says of the role model that the shipped policy decides, or names the host\'s
             'it lacks '.implode(', ', array_slice(array_keys($keys), 1)),
         ])
         ->and($plan->refused)->toBe([]);
+});
+
+it('says of a policy Laravel finds under a name of the host\'s own that it is in force under a name the run does not expect, and claims no second model', function (): void {
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $resource = $tree->resource($post, only: ['viewAny', 'view']);
+    $keys = finProtectorKeysOf($tree, $resource);
+
+    // The host's own naming rule: a model's policy is the class beside it whose name ends in Rules.
+    Gate::guessPolicyNamesUsing(static fn (string $class): string => $class.'Rules');
+
+    $rules = $tree->root.'Models\\PostRules';
+    $source = finProtectorPolicyCode($rules, finProtectorMethods(['viewAny' => $keys['viewAny']]), [User::class]);
+    $file = $tree->policy('Models\\PostRules', $source);
+
+    $plan = finProtectorPlanFor($tree, $post);
+
+    // Laravel gives the class for this model. It is registered for nothing, and the host has no second model.
+    expect(Gate::getPolicyFor($post))->toBeInstanceOf($rules)
+        ->and(in_array($rules, Gate::policies(), true))->toBeFalse()
+        ->and(array_keys(app(PolicyPlanner::class)->models()))->toBe([$post])
+        ->and($plan->action)->toBe(PlanAction::Skip)
+        ->and($plan->policy)->toBe($rules)
+        ->and($plan->file)->toBeNull()
+        ->and($plan->notes)->toBe([
+            "{$rules} is in force for this model under a name the run does not expect, and is not edited",
+            'it lacks view',
+        ])
+        ->and(implode('; ', $plan->notes))->not->toContain('answers for more than this model')
+        ->and($plan->refused)->toBe([])
+        ->and($plan->writes())->toBeFalse()
+        ->and(file_get_contents($file))->toBe($source);
+});
+
+it('keeps saying that a policy answers for more than this model where two models share it', function (): void {
+    $tree = HostTree::make();
+    $invoice = $tree->model('Models\\Invoice');
+    $receipt = $tree->model('Models\\Receipt');
+
+    $tree->resource($invoice, only: ['viewAny']);
+    $tree->resource($receipt, only: ['viewAny']);
+
+    $rules = $tree->root.'Access\\LedgerRules';
+
+    $tree->policy('Access\\LedgerRules', finProtectorPolicyCode($rules, ''));
+
+    Gate::policy($invoice, $rules);
+    Gate::policy($receipt, $rules);
+
+    $plans = finProtectorPlans($tree);
+
+    expect(finProtectorActions($plans))->toBe([$invoice => PlanAction::Skip, $receipt => PlanAction::Skip]);
+
+    foreach ($plans as $plan) {
+        expect($plan->notes)->toBe(["{$rules} answers for more than this model and is not edited", 'it lacks viewAny'])
+            ->and(implode('; ', $plan->notes))->not->toContain('under a name the run does not expect')
+            ->and($plan->refused)->toBe([])
+            ->and($plan->writes())->toBeFalse();
+    }
+});
+
+it('keeps saying that a policy answers for more than this model where a host\'s callback gives one class for two models', function (): void {
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $comment = $tree->model('Models\\Blog\\Comment');
+
+    $tree->resource($post, only: ['viewAny']);
+    $tree->resource($comment, only: ['viewAny']);
+
+    // One class of the tree, named for neither model and registered for nothing: the host's rule gives it for every model.
+    $everything = $tree->root.'Rules\\Everything';
+
+    $tree->policy('Rules\\Everything', finProtectorPolicyCode($everything, ''));
+
+    Gate::guessPolicyNamesUsing(static fn (string $class): string => $everything);
+
+    $plans = finProtectorPlans($tree);
+
+    expect(Gate::getPolicyFor($post))->toBeInstanceOf($everything)
+        ->and(Gate::getPolicyFor($comment))->toBeInstanceOf($everything)
+        ->and(in_array($everything, Gate::policies(), true))->toBeFalse()
+        ->and(finProtectorActions($plans))->toBe([$post => PlanAction::Skip, $comment => PlanAction::Skip]);
+
+    // Of two models the sentence is true, so it stays.
+    foreach ($plans as $plan) {
+        expect($plan->notes)->toBe(["{$everything} answers for more than this model and is not edited", 'it lacks viewAny'])
+            ->and(implode('; ', $plan->notes))->not->toContain('under a name the run does not expect')
+            ->and($plan->refused)->toBe([])
+            ->and($plan->writes())->toBeFalse();
+    }
+});
+
+it('skips a resource that declares no ability and has no policy, with a note that the resource stays open', function (): void {
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $resource = finProtectorReportsResourceWithNoAbility($tree, $post, 'PostResource');
+
+    $plan = finProtectorPlanFor($tree, $post);
+
+    expect(finProtectorEntry($resource, 'desk')?->entity->abilities)->toBe([])
+        ->and(Gate::getPolicyFor($post))->toBeNull()
+        ->and($plan->action)->toBe(PlanAction::Skip)
+        ->and($plan->notes)->toBe(['no ability is declared, so no policy is written and the resource stays open'])
+        ->and($plan->refused)->toBe([])
+        ->and($plan->policy)->toBeNull()
+        ->and($plan->file)->toBeNull()
+        ->and($plan->result)->toBeNull()
+        ->and($plan->writes())->toBeFalse();
+});
+
+it('keeps a model that declares no ability where a policy is in force for it', function (): void {
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $resource = finProtectorReportsResourceWithNoAbility($tree, $post, 'PostResource');
+
+    $policy = $tree->root.'Policies\\PostPolicy';
+    $file = $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($policy, ''));
+
+    $plan = finProtectorPlanFor($tree, $post);
+
+    expect(finProtectorEntry($resource, 'desk')?->entity->abilities)->toBe([])
+        ->and(Gate::getPolicyFor($post))->toBeInstanceOf($policy)
+        ->and($plan->action)->toBe(PlanAction::Keep)
+        ->and($plan->policy)->toBe($policy)
+        ->and($plan->file)->toBe($file)
+        ->and($plan->notes)->toBe([])
+        ->and($plan->refused)->toBe([]);
+});
+
+it('does not say the resource stays open where another model\'s policy answers for the model', function (): void {
+    $tree = HostTree::make();
+    $flat = $tree->model('Models\\Post');
+    $nested = $tree->model('Models\\Blog\\Post');
+    $resource = finProtectorReportsResourceWithNoAbility($tree, $nested, 'Blog\\PostResource');
+
+    // The flat model's policy: Laravel's guess gives it for the model in the folder too.
+    $policy = $tree->root.'Policies\\PostPolicy';
+
+    $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($policy, finProtectorMethods(['viewAny' => 'post.viewAny']), [User::class]));
+
+    $plans = finProtectorPlans($tree);
+
+    expect(finProtectorEntry($resource, 'desk')?->entity->abilities)->toBe([])
+        ->and(class_exists($flat))->toBeTrue()
+        ->and(Gate::getPolicyFor($nested))->toBeInstanceOf($policy)
+        ->and($plans)->toHaveCount(1)
+        ->and($plans[0]->model)->toBe($nested)
+        // The resource is not open: the other model's policy decides. Nothing is due, and nothing is said.
+        ->and($plans[0]->action)->toBe(PlanAction::Keep)
+        ->and($plans[0]->notes)->toBe([])
+        ->and(implode('; ', $plans[0]->notes))->not->toContain('the resource stays open')
+        ->and($plans[0]->refused)->toBe([]);
 });

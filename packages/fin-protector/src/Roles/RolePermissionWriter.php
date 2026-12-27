@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace FinityLabs\FinProtector\Roles;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\UniqueConstraintViolationException;
 use InvalidArgumentException;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -18,6 +17,7 @@ final class RolePermissionWriter
 {
     public function __construct(
         private readonly PermissionRegistrar $registrar,
+        private readonly PermissionRows $permissionRows,
     ) {}
 
     /**
@@ -105,9 +105,10 @@ final class RolePermissionWriter
     }
 
     /**
-     * The permission row of each key, created on the role's guard where
-     * there is none. Matched by exact name: spatie's own lookup compares
-     * loosely, so "1e1" would find a row named "10".
+     * The permission row of each key, in the keys' order, made on the role's
+     * guard where there is none. The row service finds or makes them, inside
+     * the transaction around this call. A key whose row is stored in another
+     * spelling gets that row: for the database the two are one name.
      *
      * @param  list<string>  $keys
      *
@@ -115,39 +116,6 @@ final class RolePermissionWriter
      */
     private function rows(array $keys, string $guard): array
     {
-        if ($keys === []) {
-            return [];
-        }
-
-        $permissionClass = $this->registrar->getPermissionClass();
-        $existing = [];
-
-        foreach ($permissionClass::query()->where('guard_name', $guard)->whereIn('name', $keys)->get() as $row) {
-            $existing[(string) $row->getAttribute('name')] = $row;
-        }
-
-        $rows = [];
-
-        foreach ($keys as $key) {
-            $rows[] = $existing[$key] ?? $this->create($permissionClass, $key, $guard);
-        }
-
-        return $rows;
-    }
-
-    /**
-     * @param  class-string<Model>  $permissionClass
-     */
-    private function create(string $permissionClass, string $key, string $guard): Model
-    {
-        $query = $permissionClass::query();
-
-        try {
-            // A savepoint of its own, so a refused insert does not spoil the transaction around it.
-            return $query->getConnection()->transaction(fn (): Model => $permissionClass::query()->create(['name' => $key, 'guard_name' => $guard]));
-        } catch (UniqueConstraintViolationException $exception) {
-            // The row is there after all: the database compares names without case, or another request created it a moment ago. A locking read, because a plain one inside a transaction that reads from a snapshot, as on MySQL, does not see a row committed since.
-            return $permissionClass::query()->where('guard_name', $guard)->where('name', $key)->sharedLock()->first() ?? throw $exception;
-        }
+        return array_values($this->permissionRows->ensure($keys, $guard)['rows']);
     }
 }

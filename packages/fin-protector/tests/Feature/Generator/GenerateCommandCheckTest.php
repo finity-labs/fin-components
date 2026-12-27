@@ -50,6 +50,8 @@ function finProtectorTwoCreated(): array
 it('says one sentence where Laravel has every written policy in force, and names none of them', function (): void {
     finProtectorHostWithTwoToWrite();
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
     [$exit, $lines] = finProtectorGenerate();
@@ -58,12 +60,16 @@ it('says one sentence where Laravel has every written policy in force, and names
         ->and($lines)->toBe([
             ...finProtectorTwoCreated(),
             'Laravel resolves the written policy for 2 of 2 models.',
+            'This run closes 2 resources that were open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ]);
 });
 
 it('names every written policy that is in force, with its class, for a run that asks for more', function (): void {
     [, $post, $order, $postPolicy, $orderPolicy] = finProtectorHostWithTwoToWrite();
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
 
@@ -72,15 +78,21 @@ it('names every written policy that is in force, with its class, for a run that 
     expect($exit)->toBe(0)
         ->and($lines)->toBe([
             ...finProtectorTwoCreated(),
+            'Rows web nothing to create',
+            'Rows counter nothing to create',
             "In force app/Policies/PostPolicy.php {$postPolicy} for {$post}",
             "In force app/Policies/OrderPolicy.php {$orderPolicy} for {$order}",
             'Laravel resolves the written policy for 2 of 2 models.',
+            'This run closes 2 resources that were open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ]);
 });
 
 it('takes a policy for the written one by its class and by where its file really is, however the fresh process writes the two', function (): void {
     [$tree, $post, $order, $postPolicy, $orderPolicy] = finProtectorHostWithTwoToWrite();
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(static fn (): string => finProtectorStateFor($post, '\\'.strtolower($postPolicy), $tree->path('app/Models/../Policies/PostPolicy.php'), ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'])
         .finProtectorStateFor($order, $orderPolicy, $tree->path('app/./Policies/OrderPolicy.php'))
@@ -92,12 +104,16 @@ it('takes a policy for the written one by its class and by where its file really
         ->and($lines)->toBe([
             ...finProtectorTwoCreated(),
             'Laravel resolves the written policy for 2 of 2 models.',
+            'This run closes 2 resources that were open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ]);
 });
 
 it('says where Laravel gives no policy for a written model, counts the model to look at, and still exits 0', function (): void {
     [$tree, $post, $order] = finProtectorHostWithTwoToWrite();
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace([$order => finProtectorStateFor($order)]));
 
@@ -109,6 +125,8 @@ it('says where Laravel gives no policy for a written model, counts the model to 
             ...finProtectorTwoCreated(),
             "Not in force app/Policies/OrderPolicy.php Laravel gives no policy for {$order}",
             'Laravel resolves the written policy for 1 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ])
         ->and(is_file($tree->path('app/Policies/OrderPolicy.php')))->toBeTrue();
@@ -117,6 +135,8 @@ it('says where Laravel gives no policy for a written model, counts the model to 
 it('names the policy that is in force above the one that is not, for a run that asks for more', function (): void {
     [, $post, $order, $postPolicy] = finProtectorHostWithTwoToWrite();
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace([$order => finProtectorStateFor($order)]));
 
     [$exit, $lines] = finProtectorGenerate(['-v' => true]);
@@ -124,15 +144,21 @@ it('names the policy that is in force above the one that is not, for a run that 
     expect($exit)->toBe(0)
         ->and($lines)->toBe([
             ...finProtectorTwoCreated(),
+            'Rows web nothing to create',
+            'Rows counter nothing to create',
             "In force app/Policies/PostPolicy.php {$postPolicy} for {$post}",
             "Not in force app/Policies/OrderPolicy.php Laravel gives no policy for {$order}",
             'Laravel resolves the written policy for 1 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ]);
 });
 
 it('says which class Laravel gives where it is another one, in the order of the models and not of the answers', function (): void {
     [$tree, $post, $order] = finProtectorHostWithTwoToWrite();
+
+    finProtectorRowsInPlace();
 
     // The fresh process answers for the second model first.
     finProtectorFreshProcess(static fn (): string => finProtectorStateFor($order, 'Billing\\Policies\\OrderPolicy', '/opt/billing/src/Policies/OrderPolicy.php', ['viewAny'])
@@ -156,6 +182,8 @@ it('says from which file Laravel loads the class where that is not the written f
 
     $methods = ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'];
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(static fn (): string => finProtectorStateFor($post, $postPolicy, $tree->path('modules/blog/PostPolicy.php'), $methods)
         .finProtectorStateFor($order, $orderPolicy, '/opt/billing/OrderPolicy.php', $methods)
         .finProtectorStateDone());
@@ -175,6 +203,8 @@ it('says from which file Laravel loads the class where that is not the written f
 it('says that Laravel loads the class from no file where the fresh process names the written class and no file for it', function (): void {
     [, , $order, , $orderPolicy] = finProtectorHostWithTwoToWrite();
 
+    finProtectorRowsInPlace();
+
     // The class is there for PHP and no file gave it, so the written file is not what answers.
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace([
         $order => finProtectorStateFor($order, $orderPolicy, null, ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny']),
@@ -187,11 +217,13 @@ it('says that Laravel loads the class from no file where the fresh process names
             ...finProtectorTwoCreated(),
             "Not in force app/Policies/OrderPolicy.php Laravel loads {$orderPolicy} from no file",
             'Laravel resolves the written policy for 1 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ]);
 });
 
-it('ends the line of a package\'s model with how to register its policy, and the line of an app\'s model with nothing', function (): void {
+it('ends the line of a package\'s model with nothing once the run registers its policy, as it ends the line of an app\'s model', function (): void {
     $tree = HostTree::make();
     $post = $tree->model('Models\\Post');
     $media = $tree->packageModel('acme/media', "Acme{$tree->id}\\Media\\", 'Models\\Media');
@@ -205,6 +237,9 @@ it('ends the line of a package\'s model with how to register its policy, and the
 
     $written = 'a policy that only a panel registers is not seen from the console';
     $albumPolicy = $tree->root.'Policies\\Vendor\\Media\\AlbumPolicy';
+    $provider = 'app/Providers/ProtectorPolicyServiceProvider.php';
+
+    finProtectorRowsInPlace();
 
     // No policy for the app's model and for the first of the package's, another class for the second, the written class from another file for the third.
     finProtectorFreshProcess(static fn (): string => finProtectorStateFor($post)
@@ -221,22 +256,30 @@ it('ends the line of a package\'s model with how to register its policy, and the
             "Created app/Policies/Vendor/Media/MediaPolicy.php 6 methods; {$written}",
             "Created app/Policies/Vendor/Media/FolderPolicy.php 6 methods; {$written}",
             "Created app/Policies/Vendor/Media/AlbumPolicy.php 6 methods; {$written}",
+            // The run registers the three policies of the package's models itself, and lists its provider.
+            "Registered {$media} {$tree->root}Policies\\Vendor\\Media\\MediaPolicy in {$provider}",
+            "Registered {$folder} {$tree->root}Policies\\Vendor\\Media\\FolderPolicy in {$provider}",
+            "Registered {$album} {$albumPolicy} in {$provider}",
+            "Listed {$provider} bootstrap/providers.php",
+            // So no line tells the developer to register one by hand: each ends where its reason ends.
             "Not in force app/Policies/PostPolicy.php Laravel gives no policy for {$post}",
-            "Not in force app/Policies/Vendor/Media/MediaPolicy.php Laravel gives no policy for {$media}: register it with Gate::policy()",
-            "Not in force app/Policies/Vendor/Media/FolderPolicy.php Laravel gives Acme\\Media\\Policies\\FolderPolicy for {$folder}: register it with Gate::policy()",
-            "Not in force app/Policies/Vendor/Media/AlbumPolicy.php Laravel loads {$albumPolicy} from /opt/acme/AlbumPolicy.php: register it with Gate::policy()",
+            "Not in force app/Policies/Vendor/Media/MediaPolicy.php Laravel gives no policy for {$media}",
+            "Not in force app/Policies/Vendor/Media/FolderPolicy.php Laravel gives Acme\\Media\\Policies\\FolderPolicy for {$folder}",
+            "Not in force app/Policies/Vendor/Media/AlbumPolicy.php Laravel loads {$albumPolicy} from /opt/acme/AlbumPolicy.php",
             'Laravel resolves the written policy for 0 of 4 models.',
             '4 models: 4 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 4 to look at.',
         ]);
 });
 
-it('ends the line with "run composer dump-autoload" where a class loader answers from its class map alone, but for a package\'s model', function (): void {
+it('ends the line with "run composer dump-autoload" where a class loader answers from its class map alone', function (): void {
     $tree = HostTree::make();
     $post = $tree->model('Models\\Post');
     $media = $tree->packageModel('acme/media', "Acme{$tree->id}\\Media\\", 'Models\\Media');
 
     $tree->resource($post);
     $tree->resource($media);
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(static fn (): string => finProtectorStateFor($post).finProtectorStateFor($media).finProtectorStateDone());
 
@@ -251,12 +294,18 @@ it('ends the line with "run composer dump-autoload" where a class loader answers
         $authoritative->unregister();
     }
 
+    $provider = 'app/Providers/ProtectorPolicyServiceProvider.php';
+    $waits = 'the class map is authoritative: run composer dump-autoload';
+
+    // Both models wait for the class map: the app model for its policy's class, the package's model for that and for the provider's.
     expect($exit)->toBe(0)
         ->and($lines)->toBe([
-            'Created app/Policies/PostPolicy.php 6 methods',
+            "Created app/Policies/PostPolicy.php 6 methods; {$waits}",
             'Created app/Policies/Vendor/Media/MediaPolicy.php 6 methods; a policy that only a panel registers is not seen from the console',
+            "Registered {$media} {$tree->root}Policies\\Vendor\\Media\\MediaPolicy in {$provider}; {$waits}",
+            "Listed {$provider} bootstrap/providers.php",
             "Not in force app/Policies/PostPolicy.php Laravel gives no policy for {$post}: run composer dump-autoload",
-            "Not in force app/Policies/Vendor/Media/MediaPolicy.php Laravel gives no policy for {$media}: register it with Gate::policy()",
+            "Not in force app/Policies/Vendor/Media/MediaPolicy.php Laravel gives no policy for {$media}: run composer dump-autoload",
             'Laravel resolves the written policy for 0 of 2 models.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 2 to look at.',
         ]);
@@ -267,6 +316,8 @@ it('says "Does not load" with what PHP said where a written policy ends the fres
 
     $message = "Declaration of {$postPolicy}::view(object \$user): bool must be compatible with {$tree->root}Policies\\BasePolicy::view(object \$user, object \$record): bool";
     $started = 0;
+
+    finProtectorRowsInPlace();
 
     // The first process ends on the first model. The second is told to leave that model out, and reaches its end.
     finProtectorFreshProcess(static function () use ($tree, $post, $order, $orderPolicy, $message, &$started): string {
@@ -288,6 +339,8 @@ it('says "Does not load" with what PHP said where a written policy ends the fres
             ...finProtectorTwoCreated(),
             "Does not load app/Policies/PostPolicy.php {$message}",
             'Laravel resolves the written policy for 1 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ])
         // The file stays: the run wrote it, and the line says what is wrong with it.
@@ -299,6 +352,8 @@ it('prints what PHP said word for word, also where a console would read it as fo
 
     $message = 'syntax error, unexpected token "<", expecting <info>function</info> or <fg=red>const</>';
     $started = 0;
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(static function () use ($tree, $post, $order, $orderPolicy, $message, &$started): string {
         $started++;
@@ -322,6 +377,8 @@ it('says "Does not load" with whatever the fresh process printed last where PHP 
 
     $started = 0;
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(static function () use ($tree, $post, $order, $orderPolicy, &$started): string {
         $started++;
 
@@ -337,11 +394,13 @@ it('says "Does not load" with whatever the fresh process printed last where PHP 
 
     // The line's component drops a colon at the end of a column on some versions of Laravel, so the line is read up to there.
     expect($exit)->toBe(1)
-        ->and($lines)->toHaveCount(5)
+        ->and($lines)->toHaveCount(7)
         ->and(array_slice($lines, 0, 2))->toBe(finProtectorTwoCreated())
         ->and($lines[2])->toStartWith('Does not load app/Policies/PostPolicy.php In PostPolicy.php line 7')
         ->and(array_slice($lines, 3))->toBe([
             'Laravel resolves the written policy for 1 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ]);
 });
@@ -357,6 +416,8 @@ it('says "Not callable" with the names where Laravel cannot call a method the ru
     $class = $tree->root.'Policies\\PostPolicy';
     $file = $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($class, finProtectorMethods(['viewAny' => $keys['viewAny'], 'view' => $keys['view']]), [User::class]));
 
+    finProtectorRowsInPlace();
+
     // view is not callable either, and the run did not write it: only what was written is the run's to answer for.
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace([$post => finProtectorStateFor($post, $class, $file, ['viewAny'])]));
 
@@ -368,6 +429,8 @@ it('says "Not callable" with the names where Laravel cannot call a method the ru
             'Created app/Policies/OrderPolicy.php 1 method',
             'Not callable app/Policies/PostPolicy.php update, delete',
             'Laravel resolves the written policy for 1 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 1 created, 1 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ]);
 
@@ -379,6 +442,8 @@ it('names only the written method Laravel cannot call where it can call another 
     $keys = finProtectorKeysOf($tree, $tree->resource($post, only: ['viewAny', 'view', 'update', 'delete']));
     $class = $tree->root.'Policies\\PostPolicy';
     $file = $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($class, finProtectorMethods(['viewAny' => $keys['viewAny'], 'view' => $keys['view']]), [User::class]));
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace([$post => finProtectorStateFor($post, $class, $file, ['viewAny', 'view', 'update'])]));
 
@@ -410,6 +475,8 @@ it('says "Not callable" for a method a forced run replaced, and for a method of 
 
     $orderPolicy = $tree->root.'Policies\\OrderPolicy';
 
+    finProtectorRowsInPlace();
+
     finProtectorFreshProcess(static fn (): string => finProtectorStateFor($post, $class, $file, ['viewAny'])
         .finProtectorStateFor($order, $orderPolicy, $tree->path('app/Policies/OrderPolicy.php'), ['view'])
         .finProtectorStateDone());
@@ -423,6 +490,8 @@ it('says "Not callable" for a method a forced run replaced, and for a method of 
             'Not callable app/Policies/PostPolicy.php view',
             'Not callable app/Policies/OrderPolicy.php viewAny',
             'Laravel resolves the written policy for 0 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '2 methods replaced in 1 file.',
             '2 models: 1 created, 0 added to, 1 replaced, 0 kept, 0 skipped. 2 to look at.',
         ]);
@@ -430,6 +499,8 @@ it('says "Not callable" for a method a forced run replaced, and for a method of 
 
 it('says in one sentence that nothing could be checked where the fresh process cannot be read, names no file, and exits 0', function (): void {
     [$tree] = finProtectorHostWithTwoToWrite();
+
+    finProtectorRowsInPlace();
 
     finProtectorFreshProcess("PHP Warning: Module \"redis\" is already loaded in Unknown on line 0\n", 255, 'Could not open input file: artisan');
 
@@ -439,7 +510,10 @@ it('says in one sentence that nothing could be checked where the fresh process c
     expect($exit)->toBe(0)
         ->and($lines)->toBe([
             ...finProtectorTwoCreated(),
+            'Rows web nothing to create',
+            'Rows counter nothing to create',
             'The written policies could not be checked: the process ended with exit code 255 and without its closing line: PHP Warning: Module "redis" is already loaded in Unknown on line 0.',
+            'What this run closes could not be counted: the process ended with exit code 255 and without its closing line: PHP Warning: Module "redis" is already loaded in Unknown on line 0.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ])
         ->and(is_file($tree->path('app/Policies/PostPolicy.php')))->toBeTrue()
@@ -451,6 +525,8 @@ it('says in one sentence that nothing could be checked where the fresh process c
 it('says of a written model the fresh process never answered for that it was not checked', function (): void {
     [$tree, $post, $order, $postPolicy] = finProtectorHostWithTwoToWrite();
 
+    finProtectorRowsInPlace();
+
     // The process reached its end and said nothing of the second model.
     finProtectorFreshProcess(static fn (): string => finProtectorStateFor($post, $postPolicy, $tree->path('app/Policies/PostPolicy.php')).finProtectorStateDone());
 
@@ -461,6 +537,8 @@ it('says of a written model the fresh process never answered for that it was not
             ...finProtectorTwoCreated(),
             "Not checked app/Policies/OrderPolicy.php the fresh process gave no answer for {$order}",
             'Laravel resolves the written policy for 1 of 2 models.',
+            'This run closes 1 resource that was open to every panel user.',
+            'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
         ]);
 });
@@ -475,6 +553,8 @@ it('starts no process in a run that wrote nothing: a second run, and a run of re
     // One policy as a run writes it, and one that is complete and has a method that does not name its key.
     $tree->policy('Policies\\PostPolicy', app(PolicyText::class)->newFile($tree->root.'Policies\\PostPolicy', $post, BaseUser::class, $postKeys));
     $tree->policy('Policies\\OrderPolicy', finProtectorPolicyCode($tree->root.'Policies\\OrderPolicy', finProtectorMethods([...$orderKeys, 'view' => 'order.read']), [User::class]));
+
+    finProtectorRowsInPlace();
 
     // Every process is faked, so the count below would see a lint too.
     Process::fake(['*' => static fn () => Process::result('')]);

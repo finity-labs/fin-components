@@ -41,7 +41,9 @@ use Throwable;
  *
  * A policy class is never loaded here. A class Laravel gave is loaded
  * already, so what it inherits can be asked. A policy file that is on disk
- * and not in force is read as text alone.
+ * and not in force is read as text alone: what such a class inherits is
+ * known only where it extends nothing and uses no trait but Laravel's own
+ * for policies, whose methods are fixed.
  *
  * @phpstan-import-type ClassMap from PhpFile
  *
@@ -82,6 +84,10 @@ final class PolicyPlanner
 
     private const ANSWERS_FOR_MORE = '%s answers for more than this model and is not edited';
 
+    private const UNPLACED = '%s is in force for this model under a name the run does not expect, and is not edited';
+
+    private const STAYS_OPEN = 'no ability is declared, so no policy is written and the resource stays open';
+
     private const SHIPPED_ROLE_POLICY = 'the shipped role policy decides (registerRolePolicy)';
 
     private const HOST_ROLE_POLICY = 'registerRolePolicy() is on, and %s is in force';
@@ -90,8 +96,6 @@ final class PolicyPlanner
 
     private const ANOTHER_IN_FORCE = 'not in force: Laravel gives %s for %s';
 
-    private const REGISTER_IT = ': register it with Gate::policy()';
-
     private const NOT_READ_WHOLE = '%s is not in force and extends a class or uses a trait, so what it inherits cannot be read: nothing is added';
 
     private const ONE_FILE = '%d models would write %s';
@@ -99,6 +103,8 @@ final class PolicyPlanner
     private const NOT_SEEN_FROM_THE_CONSOLE = 'a policy that only a panel registers is not seen from the console';
 
     private const LEFT_BEHIND = '%s looks like this model\'s policy from before a move';
+
+    private const SEVERAL_TAKE = '%s each take this model, so none is registered: register the one you want with Gate::policy()';
 
     private const HAS_BEFORE = 'it has a before() method, which may answer first';
 
@@ -130,6 +136,20 @@ final class PolicyPlanner
      * Laravel's attribute that names a model's policy, read by this name.
      */
     private const USE_POLICY = 'Illuminate\\Database\\Eloquent\\Attributes\\UsePolicy';
+
+    /**
+     * Laravel's own trait for policies, read by this name. A class that is
+     * not loaded and uses this trait alone can still be read whole: what
+     * the trait brings is fixed.
+     */
+    private const LARAVELS_TRAIT = 'Illuminate\\Auth\\Access\\HandlesAuthorization';
+
+    /**
+     * The methods that trait brings, by name in lower case, each with
+     * whether it is public, so that Laravel can call it: allow and deny are
+     * protected, denyWithStatus and denyAsNotFound are public.
+     */
+    private const LARAVELS_TRAIT_METHODS = ['allow' => false, 'deny' => false, 'denywithstatus' => true, 'denyasnotfound' => true];
 
     private ?BuildsPermissionKeys $builder = null;
 
@@ -163,7 +183,8 @@ final class PolicyPlanner
 
     /**
      * One plan per model, in the registry's order, then one skipped plan per
-     * resource whose model class does not exist.
+     * resource whose model class does not exist. Each model's plan carries
+     * the class Laravel gave for the model, or null.
      *
      * The plans are made for every model and narrowed afterwards, so a name
      * cannot hide a second model that would write the same file. A name is
@@ -188,10 +209,13 @@ final class PolicyPlanner
         $plans = [];
 
         foreach ($all as $model => $entries) {
+            // What the Gate was asked once, before any plan: every plan carries it, so nobody asks a second time.
+            $gave = $given['policies'][$model] ?? null;
+
             try {
-                $plans[] = $this->planOf((string) $model, $entries, $given, in_array(strtolower(ltrim((string) $model, '\\')), $forced, true));
+                $plans[] = $this->planOf((string) $model, $entries, $given, in_array(strtolower(ltrim((string) $model, '\\')), $forced, true))->with(gave: $gave);
             } catch (Throwable $thrown) {
-                $plans[] = new PolicyPlan((string) $model, PlanAction::Skip, refused: [sprintf(self::NOT_PLANNED, $thrown->getMessage())]);
+                $plans[] = new PolicyPlan((string) $model, PlanAction::Skip, refused: [sprintf(self::NOT_PLANNED, $thrown->getMessage())], gave: $gave);
             }
         }
 
@@ -281,6 +305,7 @@ final class PolicyPlanner
             PolicyOwnership::StillAnswering => $this->inForce($subject, true, $forced),
             PolicyOwnership::Parent => $this->reported($subject, sprintf(self::A_PARENTS, (string) $subject['policy'], $this->parentAnsweredFor($model, (string) $subject['policy'])), false),
             PolicyOwnership::Shared => $this->reported($subject, sprintf(self::ANSWERS_FOR_MORE, (string) $subject['policy']), false),
+            PolicyOwnership::Unplaced => $this->reported($subject, sprintf(self::UNPLACED, (string) $subject['policy']), false),
         };
     }
 
@@ -416,8 +441,15 @@ final class PolicyPlanner
     /**
      * A model Laravel gives no policy of its own for: none at all, or a
      * namesake's. A file that is at the target already is a policy that is
-     * written and not in force, and is added to or kept. Anything else
-     * there is left alone. With no file there, a new policy is planned.
+     * written and not in force, and is added to or kept. The plan carries
+     * that sentence on its own, apart from its notes: whether a run prints
+     * it depends on what the run registers. Anything else there is left
+     * alone. With no file there, a new policy is planned, unless no policy
+     * answers at all and a file left behind for the model is its policy.
+     *
+     * A file left behind is looked for here and nowhere else: a file at the
+     * target wins over it, so a run never turns from a policy it wrote to
+     * an older one.
      *
      * @param  Subject  $subject
      * @param  string|null  $namesake  the other model's policy that answers, or null where none does
@@ -431,7 +463,7 @@ final class PolicyPlanner
         }
 
         if (! file_exists($target->file)) {
-            return $this->created($subject, $namesake, $forced);
+            return $namesake === null ? $this->leftOrCreated($subject, $forced) : $this->created($subject, $namesake, $forced);
         }
 
         $opened = $this->open($target->class, $target->file);
@@ -444,10 +476,62 @@ final class PolicyPlanner
             return $this->skipped($subject, $opened['problem']);
         }
 
-        $note = ($namesake === null ? sprintf(self::NOT_IN_FORCE, $subject['model']) : sprintf(self::ANOTHER_IN_FORCE, $namesake, $subject['model']))
-            .($target->package === null ? '' : self::REGISTER_IT);
+        $note = $namesake === null ? sprintf(self::NOT_IN_FORCE, $subject['model']) : sprintf(self::ANOTHER_IN_FORCE, $namesake, $subject['model']);
 
-        return $this->addedTo($subject, $target->class, $target->file, $opened, [$note], $forced);
+        return $this->addedTo($subject, $target->class, $target->file, $opened, [], $forced)->with(notInForce: $note);
+    }
+
+    /**
+     * A model Laravel gives no policy for, with no file at its target. A
+     * file left behind for the model may be its policy as an earlier
+     * generator wrote it, which nothing registers any more. Every such file
+     * is asked whose policy it is, not the first alone.
+     *
+     * Where exactly one takes the model, that file is the model's policy.
+     * It is planned as the model's own policy that sits elsewhere: added to
+     * in place, or kept. Nothing is planned at the target. The run
+     * registers the class, so the plan says nothing about where the policy
+     * would sit, and carries the sentence of a policy that is written and
+     * not in force.
+     *
+     * Where none takes it, a new policy is planned with a warning that
+     * names the first file. Where more than one takes it, nothing tells
+     * which is the model's: a new policy is planned with a warning that
+     * names each, and none of them is registered or touched.
+     *
+     * @param  Subject  $subject
+     */
+    private function leftOrCreated(array $subject, bool $forced): PolicyPlan
+    {
+        $model = $subject['model'];
+        $files = $this->owner->leftBehindAll($model, $subject['target']);
+
+        if ($files === []) {
+            return $this->created($subject, null, $forced);
+        }
+
+        $taking = [];
+
+        foreach ($files as $file) {
+            $class = $this->owner->classLeftIn($file, $model);
+
+            if ($class !== null && $this->owner->takes($file, $class, $model) === PolicyOwner::TAKES) {
+                $taking[$file] = $class;
+            }
+        }
+
+        if (count($taking) === 1) {
+            $file = (string) array_key_first($taking);
+            $class = $taking[$file];
+
+            return $this->addedTo($subject, $class, $file, $this->open($class, $file), [], $forced)->with(notInForce: sprintf(self::NOT_IN_FORCE, $model));
+        }
+
+        $warning = $taking === []
+            ? sprintf(self::LEFT_BEHIND, $this->layout->relative($files[0]))
+            : sprintf(self::SEVERAL_TAKE, implode(', ', array_map(fn (string $file): string => $this->layout->relative($file), array_map('strval', array_keys($taking)))));
+
+        return $this->created($subject, null, $forced, [$warning]);
     }
 
     /**
@@ -455,14 +539,25 @@ final class PolicyPlanner
      * model with no policy gets it as in any run, and the plan says that
      * nothing was there to replace.
      *
+     * A model with no ability that could have a method gets no file. Where
+     * nothing was refused either and no policy answers for the model, the
+     * plan is skipped with a note, so a run names it: nothing guards that
+     * resource. Where a namesake's policy answers, that policy decides and
+     * the plan is kept without a word.
+     *
      * @param  Subject  $subject
      * @param  string|null  $namesake  the other model's policy that answered until now
+     * @param  list<string>  $warnings  what the files left behind for the model gave to say
      */
-    private function created(array $subject, ?string $namesake, bool $forced): PolicyPlan
+    private function created(array $subject, ?string $namesake, bool $forced, array $warnings = []): PolicyPlan
     {
         $model = $subject['model'];
         $target = $subject['target'];
         $class = (string) $target->class;
+
+        if ($subject['wanted'] === [] && $subject['refused'] === [] && $namesake === null) {
+            return new PolicyPlan($model, PlanAction::Skip, notes: [self::STAYS_OPEN], package: $target->package);
+        }
 
         if ($subject['wanted'] === []) {
             return new PolicyPlan($model, $subject['refused'] === [] ? PlanAction::Keep : PlanAction::Skip, refused: $subject['refused'], package: $target->package);
@@ -508,8 +603,6 @@ final class PolicyPlanner
             $notes[] = self::NOTHING_TO_REPLACE;
         }
 
-        $leftBehind = $namesake === null ? $this->owner->leftBehind($model, $target) : null;
-
         return new PolicyPlan(
             $model,
             PlanAction::Create,
@@ -517,7 +610,7 @@ final class PolicyPlanner
             file: $target->file,
             add: $add,
             notes: $notes,
-            warnings: $leftBehind === null ? [] : [sprintf(self::LEFT_BEHIND, $this->layout->relative($leftBehind))],
+            warnings: $warnings,
             asides: $type['note'] === null ? [] : [$type['note']],
             refused: $subject['refused'],
             result: $result,
@@ -557,10 +650,10 @@ final class PolicyPlanner
 
     /**
      * A policy the run does not edit: one in a package, a parent's, one
-     * that answers for more than this model. The plan says what it lacks
-     * for this model, what Laravel cannot call and what does not name its
-     * key. Its file is not read: a loaded class says what it has, and the
-     * registry has read what its methods name.
+     * that answers for more than this model, one that no rule can place.
+     * The plan says what it lacks for this model, what Laravel cannot call
+     * and what does not name its key. Its file is not read: a loaded class
+     * says what it has, and the registry has read what its methods name.
      *
      * @param  Subject  $subject
      * @param  string  $lead  the sentence that says why it is not edited
@@ -603,7 +696,7 @@ final class PolicyPlanner
      * @param  Subject  $subject
      * @param  string|null  $file  the class's file, or null where it has none
      * @param  Opened  $opened
-     * @param  list<string>  $lead  what the plan says first: that the policy is not in force, or where it would sit
+     * @param  list<string>  $lead  what the plan says first: where the policy would sit
      */
     private function addedTo(array $subject, string $class, ?string $file, array $opened, array $lead, bool $forced): PolicyPlan
     {
@@ -628,9 +721,9 @@ final class PolicyPlanner
 
         $stale = $this->methodsForNoAbility($subject, $php, $map);
 
-        // This refusal comes before anything a forced run does, and stands as it is.
-        if ($reading['missing'] !== [] && $this->cannotBeReadWhole($class, $map)) {
-            return $this->skipped($subject, sprintf(self::NOT_READ_WHOLE, $class), $class, [...$lead, ...$this->notesOf($reading), ...$stale]);
+        // This refusal comes before anything a forced run does, and stands as it is. It is about the add alone: the plan keeps the file, so a run can still register the policy.
+        if ($reading['missing'] !== [] && $this->cannotBeReadWhole($class, $php, $map)) {
+            return $this->skipped($subject, sprintf(self::NOT_READ_WHOLE, $class), $class, [...$lead, ...$this->notesOf($reading), ...$stale], $file);
         }
 
         $forcing = $forced ? $this->forcing($subject, $class, $code, $php, $map) : null;
@@ -724,6 +817,7 @@ final class PolicyPlanner
         $names = $this->freshNames($subject, $code, $map['namespace']);
         $record = $this->text->recordVariable($subject['model']);
         $loaded = class_exists($class, false);
+        $taken = $this->takenAsRead($class, $php, $map);
         $replace = [];
         $old = [];
         $refused = [];
@@ -734,7 +828,7 @@ final class PolicyPlanner
             $name = (string) $name;
 
             if (! isset($map['methods'][strtolower($name)])) {
-                if ($loaded && method_exists($class, $name)) {
+                if (($loaded && method_exists($class, $name)) || isset($taken[strtolower($name)])) {
                     $inherited[] = $name;
                 }
 
@@ -921,11 +1015,13 @@ final class PolicyPlanner
      * What a class has of the methods the model needs. "Written in the
      * file" is the editor's map. "There" is the map, or what the loaded
      * class answers, so a method it inherits or takes from a trait counts.
-     * A class that is not loaded is asked nothing, and is not loaded here.
+     * A class that is not loaded is asked nothing, and is not loaded here:
+     * for it, "there" is the map and what Laravel's own trait for policies
+     * brings, where the class uses that trait alone.
      *
      * A method that is there is read for its key: its own strings where the
      * file holds it, else what the registry read of the method Laravel
-     * calls.
+     * calls. A method of Laravel's trait names no key.
      *
      * @param  Subject  $subject
      * @param  ClassMap|null  $map
@@ -935,6 +1031,7 @@ final class PolicyPlanner
     private function reading(array $subject, string $class, ?PhpFile $php, ?array $map): array
     {
         $loaded = class_exists($class, false);
+        $taken = $php === null || $map === null ? [] : $this->takenAsRead($class, $php, $map);
         $missing = [];
         $notPublic = [];
         $notNaming = [];
@@ -942,14 +1039,15 @@ final class PolicyPlanner
         foreach ($subject['wanted'] as $name => $key) {
             $name = (string) $name;
             $written = $map['methods'][strtolower($name)] ?? null;
+            $brought = $written === null ? ($taken[strtolower($name)] ?? null) : null;
 
-            if ($written === null && ! ($loaded && method_exists($class, $name))) {
+            if ($written === null && $brought === null && ! ($loaded && method_exists($class, $name))) {
                 $missing[] = $name;
 
                 continue;
             }
 
-            if ($written === null ? ! self::isPublic($class, $name) : ! $written['public']) {
+            if (! ($written['public'] ?? $brought ?? self::isPublic($class, $name))) {
                 $notPublic[] = $name;
 
                 continue;
@@ -957,7 +1055,7 @@ final class PolicyPlanner
 
             $names = $written !== null && $php !== null && $map !== null
                 ? in_array($key, $php->strings($map, $name), true)
-                : ! $this->registryReadsAsNotNaming($subject['entries'], $class, $subject['abilities'][$name]);
+                : $brought === null && ! $this->registryReadsAsNotNaming($subject['entries'], $class, $subject['abilities'][$name]);
 
             if (! $names) {
                 $notNaming[$name] = $key;
@@ -1030,11 +1128,51 @@ final class PolicyPlanner
      * its own text lacks may still be there. Asked only where a method is
      * missing from the text.
      *
+     * One trait is known: a class that extends nothing and uses Laravel's
+     * own trait for policies, and no other, can be read whole.
+     *
      * @param  ClassMap  $map
      */
-    private function cannotBeReadWhole(string $class, array $map): bool
+    private function cannotBeReadWhole(string $class, PhpFile $php, array $map): bool
     {
-        return ! class_exists($class, false) && ($map['extends'] || $map['traits'] !== []);
+        if (class_exists($class, false)) {
+            return false;
+        }
+
+        return ($map['extends'] || $map['traits'] !== []) && ! $this->usesLaravelsTraitAlone($php, $map);
+    }
+
+    /**
+     * The methods a class that is not loaded has beside the ones its file
+     * writes: the four of Laravel's own trait for policies, where the class
+     * extends nothing and uses that trait alone. None for a loaded class,
+     * which answers for itself, and none for any other class.
+     *
+     * @param  ClassMap  $map
+     *
+     * @return array<string, bool> by name in lower case, whether the method is public
+     */
+    private function takenAsRead(string $class, PhpFile $php, array $map): array
+    {
+        return ! class_exists($class, false) && $this->usesLaravelsTraitAlone($php, $map) ? self::LARAVELS_TRAIT_METHODS : [];
+    }
+
+    /**
+     * Whether a class extends nothing and uses exactly one trait, Laravel's
+     * own for policies. The trait's name is read as the file writes it: by
+     * an import, an alias or in full.
+     *
+     * @param  ClassMap  $map
+     */
+    private function usesLaravelsTraitAlone(PhpFile $php, array $map): bool
+    {
+        if ($map['extends'] || count($map['traits']) !== 1) {
+            return false;
+        }
+
+        $trait = $php->classFor($map['namespace'], $map['traits'][0]);
+
+        return $trait !== null && self::same($trait, self::LARAVELS_TRAIT);
     }
 
     /**
@@ -1221,15 +1359,20 @@ final class PolicyPlanner
      * A plan that writes nothing, with the reason first and then what the
      * model's abilities themselves could not be given.
      *
+     * It carries the policy's file only where the refusal is about adding
+     * to a policy that was read and is left as it is: such a policy can
+     * still be registered. Every other skipped plan carries none.
+     *
      * @param  Subject  $subject
      * @param  list<string>  $notes
      */
-    private function skipped(array $subject, string $reason, ?string $policy = null, array $notes = []): PolicyPlan
+    private function skipped(array $subject, string $reason, ?string $policy = null, array $notes = [], ?string $file = null): PolicyPlan
     {
         return new PolicyPlan(
             $subject['model'],
             PlanAction::Skip,
             policy: $policy,
+            file: $file,
             notes: $notes,
             refused: [$reason, ...$subject['refused']],
             package: $subject['target']->package,
