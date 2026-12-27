@@ -269,7 +269,7 @@ The findings of `php artisan fin-protector:check` you have looked at and want as
 
 An accepted finding no longer fails the command. It is counted, and listed under `-v`. What the subject is for each type stands in the tables of [Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#what-it-finds): the model, the key, or what the line prints after the level.
 
-An entry that names nothing found is a warning of `check`, and so is a type that does not exist, a note's type, a value that is no list and a subject that is no text. None of them throws. Only `check` acts on the list. `fin-protector:generate` reads it for the line about what is still open, and writes a policy for an accepted model all the same.
+An entry that names nothing found is a warning of `check`, and so is a type that does not exist, a note's type, a value that is no list, a subject that is no text and a key of the block that is not `accept`. None of them throws. Only `check` acts on the list. `fin-protector:generate` reads it for the line about what is still open, and writes a policy for an accepted model all the same.
 
 A file with no `check` block accepts nothing, with no finding.
 

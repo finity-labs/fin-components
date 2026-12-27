@@ -191,11 +191,19 @@ it('warns of a mistake in the list and throws nothing', function (mixed $check, 
 })->with(function (): array {
     $remove = 'remove it from check.accept in config/fin-protector.php';
     $correct = 'write the subject as check prints it, or remove it';
+    $unknown = 'correct the name to accept in config/fin-protector.php, or remove it';
+    $move = 'move it under check.accept in config/fin-protector.php';
+    $gone = 'remove it from check in config/fin-protector.php';
     $of = static fn (mixed $subject): array => ['accept' => ['no-policy' => [$subject]]];
 
     return [
         'the block is a string' => ['no-policy', 'check.accept', 'check is no array, so no entry is read', FIN_PROTECTOR_ACCEPT_FORM],
         'the block is false' => [false, 'check.accept', 'check is no array, so no entry is read', FIN_PROTECTOR_ACCEPT_FORM],
+        'a misspelled accept' => [['acept' => ['no-policy' => ['App\Models\Tag']]], 'check.acept', 'is not known, so nothing under it is read', $unknown],
+        'a type straight under the block' => [['no-policy' => ['App\Models\Tag']], 'check.no-policy', 'is not known, so nothing under it is read', $move],
+        'a note\'s type straight under the block' => [['custom-rule' => ['PostPolicy::view']], 'check.custom-rule', 'is not known, so nothing under it is read', $gone],
+        'a type under the block with no name' => [['no-policy'], 'check.0', 'is not known, so nothing under it is read', $gone],
+        'the list\'s own type straight under the block' => [['unmatched-accept-entry' => []], 'check.unmatched-accept-entry', 'is not known, so nothing under it is read', $gone],
         'the list is a string' => [['accept' => 'no-policy'], 'check.accept', 'check.accept is no array, so no entry is read', FIN_PROTECTOR_ACCEPT_FORM],
         'a bare type' => [['accept' => ['no-policy']], 'check.accept', 'an entry names no type (no-policy)', FIN_PROTECTOR_ACCEPT_FORM],
         'a bare list' => [['accept' => [['no-policy']]], 'check.accept', 'an entry names no type', FIN_PROTECTOR_ACCEPT_FORM],
@@ -231,6 +239,73 @@ it('reads the entries beside a mistake, and counts the subjects from one', funct
         [CheckType::InvalidAcceptEntry, 'stale-key', false],
         [CheckType::InvalidAcceptEntry, 'no-policy', false],
     ])->and($applied[3]->text)->toBe('its subject 2 is no text');
+});
+
+it('names each key of the block that is not accept, and reads the list beside it', function (): void {
+    $finding = finProtectorAcceptFinding(CheckType::NoPolicy, FIN_PROTECTOR_ACCEPT_POST, model: FIN_PROTECTOR_ACCEPT_POST);
+
+    config()->set('fin-protector.check', [
+        'acept' => ['stale-key' => ['post.view']],
+        'accept' => ['no-policy' => [FIN_PROTECTOR_ACCEPT_POST]],
+        'no-method' => ['post.publish'],
+        'Accept' => null,
+    ]);
+
+    $applied = app(AcceptList::class)->apply([$finding], false);
+
+    // Nothing under the three is read as an entry, so none of it is called unmatched.
+    expect(finProtectorAcceptList($applied))->toBe([
+        [CheckType::NoPolicy, FIN_PROTECTOR_ACCEPT_POST, true],
+        [CheckType::InvalidAcceptEntry, 'check.acept', false],
+        [CheckType::InvalidAcceptEntry, 'check.no-method', false],
+        [CheckType::InvalidAcceptEntry, 'check.Accept', false],
+    ]);
+});
+
+it('sends no list where a second key of its name would drop one', function (array $check, array $wayOuts): void {
+    config()->set('fin-protector.check', $check);
+
+    $mistakes = array_values(array_filter(app(AcceptList::class)->apply([], false), static fn (CheckFinding $finding): bool => $finding->type === CheckType::InvalidAcceptEntry));
+
+    expect(array_map(static fn (CheckFinding $finding): string => $finding->wayOut, $mistakes))->toBe($wayOuts);
+})->with(static function (): array {
+    $rename = 'correct the name to accept in config/fin-protector.php, or remove it';
+    $entries = 'move its entries under check.accept in config/fin-protector.php, or remove it';
+    $move = 'move it under check.accept in config/fin-protector.php';
+    $lists = ['no-policy' => ['App\Models\Tag']];
+
+    return [
+        'accept stands after it' => [['acept' => $lists, 'accept' => $lists], [$entries]],
+        'accept stands before it' => [['accept' => $lists, 'acept' => $lists], [$entries]],
+        'accept is null' => [['acept' => $lists, 'accept' => null], [$entries]],
+        'two misspelled ones' => [['acept' => $lists, 'acccept' => $lists], [$rename, $entries]],
+        'a type accept does not have' => [['accept' => $lists, 'no-method' => ['post.publish']], [$move]],
+        'a type accept has' => [['accept' => $lists, 'no-policy' => ['App\Models\Post']], ['move its entries to no-policy under check.accept in config/fin-protector.php']],
+    ];
+});
+
+it('names an unknown key beside a list of the wrong form too', function (): void {
+    expect(finProtectorAcceptList((static function (): array {
+        config()->set('fin-protector.check', ['acept' => [], 'accept' => 'no-policy']);
+
+        return app(AcceptList::class)->apply([], false);
+    })()))->toBe([[CheckType::InvalidAcceptEntry, 'check.acept', false], [CheckType::InvalidAcceptEntry, 'check.accept', false]]);
+});
+
+it('fails a strict run on a misspelled accept, whose finding stays open', function (): void {
+    $model = finProtectorAcceptHost();
+    config()->set('fin-protector.check', ['acept' => ['no-policy' => [$model]]]);
+
+    $result = app(Checker::class)->result();
+
+    expect([$result->errors(), $result->warnings(), $result->accepted()])->toBe([1, 1, 0]);
+
+    config()->set('fin-protector.check', ['accept' => ['no-policy' => [$model]], 'acept' => []]);
+
+    $result = app(Checker::class)->result();
+
+    expect([$result->errors(), $result->warnings(), $result->accepted()])->toBe([0, 1, 1])
+        ->and([$result->exitCode(false), $result->exitCode(true)])->toBe([0, 1]);
 });
 
 it('takes a missing or empty list for no entry, and says nothing of it', function (mixed $check): void {

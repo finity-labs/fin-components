@@ -20,6 +20,18 @@ final class AcceptList
 {
     private const PLACE = 'check.accept';
 
+    private const NOT_KNOWN = 'is not known, so nothing under it is read';
+
+    private const MOVE_IT = 'move it under check.accept in config/fin-protector.php';
+
+    private const MOVE_TO_THE_TYPE = 'move its entries to %s under check.accept in config/fin-protector.php';
+
+    private const MOVE_THE_ENTRIES = 'move its entries under check.accept in config/fin-protector.php, or remove it';
+
+    private const REMOVE_THE_KEY = 'remove it from check in config/fin-protector.php';
+
+    private const NAME_IT_ACCEPT = 'correct the name to accept in config/fin-protector.php, or remove it';
+
     private const NO_ARRAY = '%s is no array, so no entry is read';
 
     private const NO_TYPE = 'an entry names no type';
@@ -93,7 +105,9 @@ final class AcceptList
     /**
      * The entries that can be read, and a finding for each that cannot. A
      * block that is missing, null or empty has neither: a config published
-     * or cached before the block existed is no mistake.
+     * or cached before the block existed is no mistake. A key beside accept
+     * is one: what stands under it accepts nothing. Its way out never makes
+     * a second key of one name, of which PHP would keep the last alone.
      *
      * @return array{entries: list<array{type: CheckType, subject: string}>, mistakes: list<CheckFinding>}
      */
@@ -105,13 +119,33 @@ final class AcceptList
             return ['entries' => [], 'mistakes' => [self::mistake(self::PLACE, sprintf(self::NO_ARRAY, 'check'), self::WRITE_IT_AS)]];
         }
 
+        $entries = $mistakes = [];
         $accept = $check['accept'] ?? [];
+        $hasAccept = array_key_exists('accept', $check);
 
-        if (! is_array($accept)) {
-            return ['entries' => [], 'mistakes' => [self::mistake(self::PLACE, sprintf(self::NO_ARRAY, self::PLACE), self::WRITE_IT_AS)]];
+        foreach (array_keys($check) as $key) {
+            if ($key === 'accept') {
+                continue;
+            }
+
+            $type = CheckType::tryFrom((string) $key);
+
+            if (is_int($key) || $type?->canBeAccepted() === false) {
+                $wayOut = self::REMOVE_THE_KEY;
+            } elseif ($type !== null) {
+                $wayOut = is_array($accept) && array_key_exists($key, $accept) ? sprintf(self::MOVE_TO_THE_TYPE, $key) : self::MOVE_IT;
+            } else {
+                $wayOut = $hasAccept ? self::MOVE_THE_ENTRIES : self::NAME_IT_ACCEPT;
+                // The first one takes the name.
+                $hasAccept = true;
+            }
+
+            $mistakes[] = self::mistake('check.'.$key, self::NOT_KNOWN, $wayOut);
         }
 
-        $entries = $mistakes = [];
+        if (! is_array($accept)) {
+            return ['entries' => [], 'mistakes' => [...$mistakes, self::mistake(self::PLACE, sprintf(self::NO_ARRAY, self::PLACE), self::WRITE_IT_AS)]];
+        }
 
         foreach ($accept as $name => $subjects) {
             if (is_int($name) || $name === '') {

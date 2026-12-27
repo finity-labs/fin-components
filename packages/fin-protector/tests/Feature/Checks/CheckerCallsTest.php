@@ -312,22 +312,116 @@ it('says to register a package\'s model by hand where no call is planned for it,
         ->and($found[0]->wayOut)->toBe('run composer dump-autoload');
 })->with(['a package\'s model', 'an app model']);
 
-it('says nothing of a call for a model no resource shows, or of one in a provider that is not loaded', function (): void {
+it('finds a call whose policy class is gone for a model no resource shows, and says nothing of one whose class is there', function (): void {
     $tree = HostTree::make();
     $hidden = $tree->model('Models\\Hidden');
-    $gone = $tree->model('Models\\Forgotten');
+    $forgotten = $tree->model('Models\\Forgotten');
     $policy = $tree->root.'Policies\\HiddenPolicy';
+    $gone = $tree->root.'Policies\\GonePolicy';
     $tree->policy($policy, finProtectorPolicyCode($policy, ''));
-    finProtectorCallProvider($tree, [$hidden => $policy, $gone => $tree->root.'Policies\\GonePolicy'], loaded: false);
+    finProtectorCallProvider($tree, [$hidden => $policy, $forgotten => $gone], loaded: false);
 
     // Another registration stands for the first, so its call is outranked. No resource shows either model.
     Gate::policy($hidden, BaseUser::class);
 
-    expect(finProtectorCallFound())->toBe([]);
+    $found = finProtectorCallFound();
 
-    // Once a resource shows the two, the outranked call is found, and the one in the provider that is not loaded still says nothing.
+    expect(finProtectorCallList($found))->toBe([['policy-class-gone', $forgotten]])
+        ->and($found[0]->level())->toBe(CheckLevel::Error)
+        ->and($found[0]->text)->toBe(FIN_PROTECTOR_PROVIDER." registers {$gone} for it, and that class does not exist")
+        ->and($found[0]->wayOut)->toBe('take the line out of '.FIN_PROTECTOR_PROVIDER)
+        ->and($found[0]->file)->toBe(FIN_PROTECTOR_PROVIDER)
+        ->and($found[0]->model)->toBe($forgotten);
+
+    // Once a resource shows the two, the outranked call is found. The provider is not loaded, so Laravel gives the other model no policy: that is a second thing, and the line in the provider stays one.
     $tree->resource($hidden, only: ['viewAny']);
-    $tree->resource($gone, only: ['viewAny']);
+    $tree->resource($forgotten, only: ['viewAny']);
 
-    expect(finProtectorCallList(finProtectorCallFound()))->toContain(['call-outranked', $hidden])->toContain(['no-policy', $gone])->not->toContain(['policy-class-gone', $gone]);
+    expect(finProtectorCallList(finProtectorCallFound()))->toContain(['call-outranked', $hidden])->toContain(['no-policy', $forgotten])->toContain(['policy-class-gone', $forgotten]);
+});
+
+it('finds a call whose policy class is gone for a model that has another policy in force, with the line alone as the way out', function (): void {
+    [$tree, $model, $policy] = finProtectorCallMedia();
+    $other = $tree->root.'Policies\\Listening\\MediaPolicy';
+    finProtectorCallWritten($tree, $model, $other);
+    finProtectorCallProvider($tree, [$model => $policy]);
+    Gate::policy($model, $other);
+    finProtectorNewProcess($tree);
+
+    $found = finProtectorCallFound();
+
+    expect(finProtectorCallList($found))->toBe([['policy-class-gone', $model]])
+        ->and($found[0]->wayOut)->toBe('take the line out of '.FIN_PROTECTOR_PROVIDER);
+});
+
+it('finds one line for a gone class the provider names twice, and leaves it to the policy that is not in force where there is one', function (): void {
+    [$tree, $model, $policy] = finProtectorCallMedia();
+    $gone = $tree->root.'Policies\\EarlierPolicy';
+    $forgotten = $tree->root.'Models\\Forgotten';
+    $line = "        Gate::policy(\\{$forgotten}::class, \\{$gone}::class);\n";
+    finProtectorCallWritten($tree, $model, $policy);
+    finProtectorCallProvider($tree, [$model => $gone], loaded: false, before: $line.$line);
+    finProtectorNewProcess($tree);
+
+    expect(finProtectorCallList(finProtectorCallFound()))->toEqualCanonicalizing([['policy-not-in-force', $model], ['policy-class-gone', $forgotten]]);
+});
+
+it('leaves the call to a package\'s model with no policy whose own policy waits for that line to go', function (): void {
+    [$tree, $model] = finProtectorCallMedia();
+    finProtectorCallProvider($tree, [$model => $tree->root.'Policies\\EarlierPolicy'], loaded: false);
+
+    expect(finProtectorCallList(finProtectorCallFound()))->toBe([['no-policy', $model]]);
+});
+
+it('says nothing of a call that names the policy the run writes for the model: the missing policy is the one finding', function (bool $isPackages): void {
+    [$tree, $model, $policy] = finProtectorCallMedia();
+
+    if (! $isPackages) {
+        $tree = HostTree::make();
+        $model = $tree->model('Models\\Post');
+        $policy = $tree->root.'Policies\\PostPolicy';
+        $tree->resource($model, only: ['viewAny']);
+    }
+
+    // The call is right, in whatever case it writes the class, and the file is not there. A call to another class for the model is still one to take out.
+    finProtectorCallProvider($tree, [$model => $policy, strtolower($model) => strtolower($policy)], loaded: false);
+
+    expect(finProtectorCallList(array_values(array_filter(finProtectorCallFound(), static fn (CheckFinding $finding): bool => $finding->model === $model || strtolower((string) $finding->model) === strtolower($model)))))->toBe([['no-policy', $model]]);
+
+    finProtectorCallProvider($tree, [$model => $policy, strtolower($model) => $tree->root.'Policies\\EarlierPolicy'], loaded: false);
+
+    expect(finProtectorCallList(array_values(array_filter(finProtectorCallFound(), static fn (CheckFinding $finding): bool => strtolower((string) $finding->model) === strtolower($model)))))->toBe([['no-policy', $model], ['policy-class-gone', strtolower($model)]]);
+})->with(['a package\'s model' => [true], 'an app\'s model' => [false]]);
+
+it('finds one thing about a model whose gone class Laravel met, also where the provider writes the model in another case', function (): void {
+    [$tree, $model, $policy] = finProtectorCallMedia();
+    finProtectorCallProvider($tree, [strtolower($model) => $policy]);
+    Gate::policy($model, $policy);
+
+    $found = finProtectorCallFound();
+
+    expect(finProtectorCallList($found))->toBe([['policy-class-gone', $model]])
+        ->and($found[0]->wayOut)->toBe('take the line out of '.FIN_PROTECTOR_PROVIDER.', then run php artisan fin-protector:generate Media');
+});
+
+it('fails a run on such a call, accepts it by the model the call names, and has it in --json', function (): void {
+    $tree = HostTree::make();
+    $forgotten = $tree->root.'Models\\Forgotten';
+    finProtectorCallProvider($tree, [$forgotten => $tree->root.'Policies\\GonePolicy']);
+
+    [$exit, $lines] = finProtectorCheck();
+    [, , $json] = finProtectorCheck(['--json' => true]);
+    $said = json_decode($json, true, flags: JSON_THROW_ON_ERROR)['findings'];
+
+    expect($exit)->toBe(1)
+        ->and($lines[0])->toStartWith("Error {$forgotten} ")
+        ->and(end($lines))->toBe('1 error, 0 warnings, 0 notes.')
+        ->and($said)->toHaveCount(1)
+        ->and([$said[0]['level'], $said[0]['type'], $said[0]['subject'], $said[0]['file'], $said[0]['way_out']])->toBe(['error', 'policy-class-gone', $forgotten, FIN_PROTECTOR_PROVIDER, 'take the line out of '.FIN_PROTECTOR_PROVIDER]);
+
+    config()->set('fin-protector.check.accept', ['policy-class-gone' => ['\\'.strtolower($forgotten)]]);
+
+    [$exit, $lines] = finProtectorCheck(['--strict' => true]);
+
+    expect($exit)->toBe(0)->and(end($lines))->toBe('0 errors, 0 warnings, 0 notes. 1 accepted.');
 });

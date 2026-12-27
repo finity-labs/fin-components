@@ -117,7 +117,7 @@ An error is an open door, or a policy that cannot do its work. It exits 1.
 | `no-method` | The policy has no method for a declared ability, or the ability can get none: it has no key, several keys, or a name that cannot be a method. | the ability's key; `<model>::<ability>` where it has no key or several | In a policy of your app: `php artisan fin-protector:generate <Name>`. In a policy the app cannot edit: stop declaring the ability, register a policy of your own for the model, or accept the finding. For an ability that can get none: correct the declaration. |
 | `policy-method-not-public` | The method is there and is not public, so Laravel does not call it. | the ability's key | Make the method public, in the file the line names. |
 | `policy-not-in-force` | A written policy is not the one Laravel gives for the model. | the model | What the line names: `php artisan fin-protector:generate`, the call or the entry to add, `php artisan config:cache` or `composer dump-autoload`. |
-| `policy-class-gone` | A policy class is registered for the model and does not exist. | the model | Take the line out of the provider, then run `php artisan fin-protector:generate <Name>`. For a call that is not in that provider: take the call out, or restore the class. |
+| `policy-class-gone` | A policy class is registered for the model and does not exist. A `Gate::policy()` call in the provider `generate` writes is reported for a model no resource shows too. What is not reported is under [What it does not see](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#what-it-does-not-see). | the model | Take the line out of the provider. Where the line also names `php artisan fin-protector:generate <Name>`, run that afterwards. For a call that is not in that provider: take the call out, or restore the class. |
 | `policy-not-made` | Laravel has a policy for the model and could not make it: the file does not parse, or the constructor throws. The line gives PHP's message. | the model | Mend the policy. The line names the file where it is known, as it is for a file that does not parse. |
 | `same-key` | Two sources have the same key, so they are one permission. | the key | Pin a key of its own on one of them, with `key` or `keys`, or rename the custom key. |
 | `case-only` | Two keys differ only in case. | the key, in any of its spellings | Pin one spelling on both, or another key on one, or rename the custom key. |
@@ -137,14 +137,14 @@ A warning is a mistake that leaves something closed or unlisted, a method that d
 
 | Type | What is wrong | Subject | What settles it |
 |---|---|---|---|
-| `stale-key` | A policy method checks another key than the editor shows. | the key the editor shows | `php artisan fin-protector:generate --force <Name>`, where a forced run changes nothing but old keys. Otherwise the line names the two keys and the file to change. For a policy the app cannot edit: pin the key it checks, or accept the finding. |
+| `stale-key` | A policy method checks another key than the editor shows. | the key the editor shows | Change the key in the method: the line names the two keys and the file. Where the other key is meant, accept the finding. For a policy the app cannot edit: pin the key it checks, or accept the finding. |
 | `answers-yes` | The whole method is `return true;`, so it answers yes to everyone. | the key the editor shows | Check the key in the method, or accept the finding. For a policy the app cannot edit: register one of your own, or accept. |
 | `no-row` | A key has no permission row on a panel's guard. | the key | `php artisan fin-protector:generate --rows` |
 | `row-in-another-spelling` | A key's row is stored in another spelling, so a check for the key finds no row. | the key | Pin the stored spelling with `key` or `keys`, or correct the row's name in the database. |
 | `call-outranked` | A call in the provider names a policy, and another registration decides for the model. | the model | Take the line out of the provider. |
 | `not-checked` | The model's policy could not be read or planned, so nothing is said of its methods. | the model | The line gives the reason, or names `php artisan fin-protector:generate --dry-run`, which gives it. |
 | `unmatched-accept-entry` | An accept entry names nothing that was found. | `<type>: <subject>` | Remove the entry. |
-| `invalid-accept-entry` | An accept entry is written wrong. | the type as written, or `check.accept` | Correct the entry. |
+| `invalid-accept-entry` | An accept entry is written wrong, or the `check` block has a key other than `accept`. | the type as written, `check.accept`, or `check.<key>` for such a key | Correct the entry. For a key: rename it to `accept`, move its entries under `accept`, or remove it, as the line says. |
 
 The other fifteen are the mistakes the registry finds while it reads the declarations and the config:
 
@@ -210,7 +210,7 @@ Every error and warning can be accepted but the two about the list itself, `unma
 - **What an accepted finding does.** It does not change the exit code, with `--strict` either. The count says how many there are, `-v` lists them, and `--json` marks them.
 - **How an entry matches.** A class name matches in any case, with or without a leading backslash. A key has to be exact. One entry accepts every finding of that type on that subject, so a `no-row` entry covers the key on every guard.
 - **An entry that names nothing found** is an `unmatched-accept-entry` warning, so an old entry does not stay unseen.
-- **A mistake in the list** is an `invalid-accept-entry` warning and never an exception: a type that does not exist, the type of a note, a value that is no list, a subject that is no text. A list under a misspelled name in place of `accept` is not read, and nothing says so.
+- **A mistake in the list** is an `invalid-accept-entry` warning and never an exception: a type that does not exist, the type of a note, a value that is no list, a subject that is no text. A key in the `check` block that is not `accept` is one too, named as `check.<key>`: a misspelled `accept`, or a type written straight under `check`. Nothing under such a key is read. Where `accept` is there already, move the entries under it: of two keys with one name PHP keeps only the last.
 
 `generate` does not read the list when it decides what to write. A model whose `no-policy` you accepted still gets its policy from the next full run of `fin-protector:generate`. The entry then names nothing found, and is a warning. For a resource the package is to leave alone, use [`exclude`](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md#exclude).
 
@@ -273,7 +273,7 @@ A finding has these keys:
 
 - `level`: `error`, `warning` or `note`.
 - `type` and `subject`: what an accept entry names.
-- `guard` and `file`: `null` where the finding has none. The file is given from the project's root.
+- `guard` and `file`: `null` where the finding has none. The file is given from the project's root, or as a full path where it lies outside the project, as in a package installed through a link.
 - `text` and `way_out`: the two parts of the right column. `way_out` is empty where there is nothing to do.
 - `accepted`: `true` or `false`.
 
@@ -313,6 +313,9 @@ Run it where the database is migrated. It fails the job on an open door or a bro
 - **A policy that only a panel registers** ([above](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#the-consoles-view)).
 - **A policy method for an ability no resource declares.**
 - **A call in a provider of your own.** Only the provider `generate` writes is read for calls that do nothing.
+- **A call in that provider for a model no resource shows,** as long as its policy class exists.
+- **A call in that provider that does not name its two classes in place,** as with a variable or in a loop, or that is made on the Gate contract and not the facade. A policy class of such a call that is gone is found only where Laravel has it for a resource's model.
+- **A call in that provider whose policy class is gone, while the provider is not loaded,** where the model has a line of its own. For a policy the next run of `generate` writes, the call is right and the line is `no-policy`. For a package's model with no policy, and for a model whose written policy is not in force, the call can name another class: the model's `no-policy` or `policy-not-in-force` is then the one line. For a package's model a run of `generate` names the call too.
 - **A row on a guard no panel uses.**
 
 ## It reads only

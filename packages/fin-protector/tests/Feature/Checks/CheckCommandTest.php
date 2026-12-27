@@ -174,6 +174,27 @@ it('prints what the check found, in the order and the words of its lines, and cl
     }
 })->with(['a plain run' => [false], 'with -v' => [true]]);
 
+it('never names a forced run: :dataset', function (string $host, array $parameters): void {
+    if ($host === 'every finding') {
+        EveryFinding::make();
+    } else {
+        ['tree' => $tree, 'keys' => $keys] = finProtectorCheckCmdHost();
+
+        // Each method is one check of one old key and nothing more.
+        $tree->policy('Policies\\InvoicePolicy', finProtectorPolicyCode($tree->root.'Policies\\InvoicePolicy', finProtectorMethods(['viewAny' => 'view_any_invoice', 'view' => 'view_invoice']), [User::class]));
+        finProtectorNewProcess($tree);
+    }
+
+    [, , $printed] = finProtectorCheckCmdRun($parameters);
+
+    expect($printed)->toContain($host === 'every finding' ? 'php artisan fin-protector:generate' : "change view_invoice to {$keys['view']} in app/Policies/InvoicePolicy.php")
+        ->and($printed)->not->toContain('--force');
+})->with(['every finding', 'old keys only'])->with([
+    'a plain run' => [[]],
+    'with -v' => [['-v' => true]],
+    'with --json' => [['--json' => true]],
+]);
+
 it('stands apart from what is above and below it, and sets the count apart from the lines', function (string $case, string $closing): void {
     match ($case) {
         'every finding' => EveryFinding::make(),

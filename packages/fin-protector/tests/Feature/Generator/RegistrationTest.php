@@ -466,6 +466,8 @@ it('adds one line for a new policy and keeps every line that was there, a develo
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 1 created, 0 added to, 0 replaced, 1 kept, 0 skipped.',
+            // The two kept calls that name a policy class that does not exist. No resource shows either model.
+            'Still open: 2 errors, 0 warnings. Run php artisan fin-protector:check.',
         ])
         // The new call stands after every line that was there, and no other byte changed.
         ->and(file_get_contents($tree->path($provider)))->toBe(str_replace($kept, $kept.finProtectorRegCall($video, $videoPolicy), $source))

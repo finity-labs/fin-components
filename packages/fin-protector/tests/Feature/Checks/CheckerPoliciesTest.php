@@ -539,7 +539,7 @@ it('says of a method that is not public that it refuses everyone, and names the 
         ->and($found)->toHaveCount(1);
 });
 
-it('names --force for a stale key only where a forced run replaces nothing of the developer\'s own', function (bool $besideARule): void {
+it('names the edit for a stale key: the two keys and the file', function (bool $besideARule): void {
     $tree = HostTree::make();
     $model = $tree->model('Models\\Post');
     $keys = finProtectorKeysOf($tree, $tree->resource($model, only: ['viewAny', 'view', 'create']));
@@ -551,14 +551,63 @@ it('names --force for a stale key only where a forced run replaces nothing of th
     $line = finProtectorPolicyOne($found, CheckType::StaleKey, $keys['viewAny'], CheckLevel::Warning);
 
     expect($line->text)->toBe("{$class}::viewAny() checks view_any_post, and the editor shows {$keys['viewAny']}")
-        ->and($line->wayOut)->toBe($besideARule
-            ? "change view_any_post to {$keys['viewAny']} in app/Policies/PostPolicy.php"
-            : 'php artisan fin-protector:generate --force Post')
+        ->and($line->wayOut)->toBe("change view_any_post to {$keys['viewAny']} in app/Policies/PostPolicy.php")
         // A rule of the developer's own is no error and no warning.
         ->and(finProtectorPolicyList($found))->toEqualCanonicalizing($besideARule
             ? [['stale-key', $keys['viewAny']]]
             : [['stale-key', $keys['viewAny']], ['stale-key', $keys['view']]]);
 })->with(['every method is one check' => [false], 'beside a rule of the developer\'s own' => [true]]);
+
+it('names the edit for a stale key where a forced run would take a rule out of :dataset, and the edit settles it', function (string $method, string $line, string $visibility): void {
+    $tree = HostTree::make();
+    $model = $tree->model('Models\\Post');
+    $keys = finProtectorKeysOf($tree, $tree->resource($model, only: ['viewAny', 'view', 'create']));
+    $methods = [
+        'viewAny' => finProtectorPolicyMethodText('viewAny', "return \$user->can('view_any_post');"),
+        'view' => finProtectorPolicyMethodText('view', "return \$user->can('{$keys['view']}');"),
+        'create' => finProtectorPolicyMethodText('create', "return \$user->can('{$keys['create']}');"),
+    ];
+    $methods[$method] = finProtectorPolicyMethodText($method, str_replace('<key>', $keys[$method], $line), $visibility);
+    finProtectorPolicyFile($tree, 'Policies\\PostPolicy', implode('', $methods));
+    $file = $tree->path('app/Policies/PostPolicy.php');
+
+    // What the line spares: a forced run would replace the method with the rule.
+    expect(app(PolicyPlanner::class)->plan(null, [$model])[0]->replace)->toHaveKey($method);
+
+    $stale = finProtectorPolicyOne(finProtectorPolicyFound(), CheckType::StaleKey, $keys['viewAny'], CheckLevel::Warning);
+
+    expect($stale->wayOut)->toBe("change view_any_post to {$keys['viewAny']} in app/Policies/PostPolicy.php");
+
+    // The edit the line names, made as it says.
+    file_put_contents($file, str_replace('view_any_post', $keys['viewAny'], (string) file_get_contents($file)));
+    finProtectorNewProcess($tree);
+
+    expect(finProtectorPolicyOf(finProtectorPolicyFound(), CheckType::StaleKey))->toBe([])
+        ->and(file_get_contents($file))->toContain(rtrim($methods[$method]));
+})->with([
+    'a method that names its key too' => ['view', "return \$user->can('<key>') && \$user->id === 1;", 'public'],
+    'the method for another ability' => ['create', "return \$user->can('<key>') && \$user->id === 1;", 'public'],
+    'a method with a statement before the check' => ['view', "if (\$user->id !== 1) {\n            return false;\n        }\n\n        return \$user->can('<key>');", 'public'],
+    'a method that is not public' => ['view', "return \$user->can('<key>') && \$user->id === 1;", 'protected'],
+]);
+
+it('names the edit for a stale key in a method that overrides its parent\'s, and in the one beside it', function (): void {
+    $tree = HostTree::make();
+    $model = $tree->model('Models\\Post');
+    $keys = finProtectorKeysOf($tree, $tree->resource($model, only: ['viewAny', 'view']));
+    finProtectorPolicyFile($tree, 'Policies\\BasePolicy', finProtectorPolicyMethodText('viewAny', 'return false;'));
+    $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode(
+        $tree->root.'Policies\\PostPolicy',
+        finProtectorPolicyMethodText('viewAny', "return \$user->can('view_any_post');").finProtectorPolicyMethodText('view', "return \$user->can('view_post');"),
+        [User::class],
+        'extends BasePolicy',
+    ));
+
+    $found = finProtectorPolicyFound();
+
+    expect(finProtectorPolicyOne($found, CheckType::StaleKey, $keys['viewAny'], CheckLevel::Warning)->wayOut)->toBe("change view_any_post to {$keys['viewAny']} in app/Policies/PostPolicy.php")
+        ->and(finProtectorPolicyOne($found, CheckType::StaleKey, $keys['view'], CheckLevel::Warning)->wayOut)->toBe("change view_post to {$keys['view']} in app/Policies/PostPolicy.php");
+});
 
 it('offers to pin the key a package\'s policy checks, and names neither --force nor a file to edit', function (): void {
     $tree = HostTree::make();

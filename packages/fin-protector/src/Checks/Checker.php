@@ -57,8 +57,6 @@ final class Checker
 
     private const GENERATE_FOR = self::GENERATE.' %s';
 
-    private const GENERATE_FORCED = self::GENERATE.' --force %s';
-
     private const GENERATE_ROWS = self::GENERATE.' --rows';
 
     private const OR_ACCEPT = ', or accept the finding';
@@ -278,7 +276,7 @@ final class Checker
             );
         }
 
-        array_push($findings, ...$this->outranked($calls, $plans), ...$this->rowsOf($rowPlans));
+        array_push($findings, ...$this->goneCalls($calls, $plans, $registration), ...$this->outranked($calls, $plans), ...$this->rowsOf($rowPlans));
 
         return self::eachOnce($findings);
     }
@@ -484,17 +482,14 @@ final class Checker
             $findings[] = $finding(CheckType::PolicyMethodNotPublic, $method, $facts->abilities[$method][0] ?? $method, sprintf(self::NOT_PUBLIC, $policy, $method).self::NOT_CALLED, sprintf(self::MAKE_PUBLIC, $where).$byHand);
         }
 
-        // A forced run replaces every method that is not the generated one, so it is named only where that is nothing but old keys.
-        $isAllOldKeys = $facts->editable && array_filter($facts->notNaming, static fn (array $not): bool => $not['shape'] !== MethodShape::OneCheck) === [];
-
         foreach ($facts->notNaming as $method => $not) {
             $method = (string) $method;
             $checks = (string) $not['checks'];
 
             if ($not['shape'] === MethodShape::OneCheck) {
+                // The edit, and never a forced run: a check of another key can be meant, and nothing read here tells.
                 $findings[] = $finding(CheckType::StaleKey, $method, $not['key'], sprintf(self::STALE, $policy, $method, $checks, $not['key']), match (true) {
                     $facts->isRoleModel => sprintf(self::CHANGE_THE_KEY, $checks, $not['key'], $where).self::OR_ACCEPT,
-                    $isAllOldKeys => sprintf(self::GENERATE_FORCED, $this->nameOf($plan)),
                     $facts->editable => sprintf(self::CHANGE_THE_KEY, $checks, $not['key'], $where),
                     default => sprintf(self::PIN_THE_KEY, $checks),
                 });
@@ -537,6 +532,56 @@ final class Checker
                 model: $plan->model,
                 method: $ability,
             );
+        }
+
+        return $findings;
+    }
+
+    /**
+     * The calls of the provider whose policy class does not exist, for any
+     * model, also one no resource shows. Left out is a model whose own
+     * finding stands for the call: Laravel met the class there, or the
+     * model's policy, written or due, waits for that line to go. Left out
+     * too is a call that names the very class a run writes for the model: it
+     * is right, and the model has no policy until the run has written it.
+     *
+     * @param  list<ProviderCall>  $calls
+     * @param  list<PolicyPlan>  $plans
+     *
+     * @return list<CheckFinding>
+     */
+    private function goneCalls(array $calls, array $plans, RegistrationPlan $registration): array
+    {
+        $said = $toCome = [];
+
+        foreach ($plans as $plan) {
+            if ($plan->action === PlanAction::Create) {
+                $toCome[ModelNames::spelled($plan->model)] = ModelNames::spelled((string) $plan->policy);
+            }
+
+            if ($plan->facts?->gone === true || $plan->notInForce !== null || $registration->of($plan->model)?->state === RegistrationState::Another) {
+                $said[ModelNames::spelled($plan->model)] = true;
+            }
+        }
+
+        $findings = [];
+
+        foreach ($calls as $call) {
+            $model = ModelNames::spelled($call->model);
+            $isToCome = ($toCome[$model] ?? null) === ModelNames::spelled($call->policy);
+
+            if ($call->gone() && ! $isToCome && ! isset($said[$model])) {
+                $provider = $this->layout->relative($call->file);
+
+                $findings[] = new CheckFinding(
+                    CheckType::PolicyClassGone,
+                    $call->model,
+                    sprintf(self::GONE_IN_THE_PROVIDER, $provider, $call->policy),
+                    sprintf(self::TAKE_THE_LINE_OUT, $provider),
+                    file: $provider,
+                    model: $call->model,
+                );
+            }
         }
 
         return $findings;
