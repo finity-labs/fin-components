@@ -295,7 +295,7 @@ it('never deletes or changes a row', function (): void {
     $after = $rows();
 
     expect($exit)->toBe(0)
-        ->and($lines)->toBe(['Rows web 5 created', '5 rows created.'])
+        ->and($lines)->toBe(['Rows web 5 created', '1 row that nothing declares: php artisan fin-protector:check -v lists them.', '5 rows created.'])
         ->and($before)->toHaveCount(3)
         // The rows before the run are the first rows after it, each as it was.
         ->and(array_slice($after, 0, 3))->toBe($before)

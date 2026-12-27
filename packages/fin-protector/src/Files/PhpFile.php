@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FinityLabs\FinProtector\Files;
 
 use CompileError;
+use FinityLabs\FinProtector\Enums\MethodShape;
 use LogicException;
 use PhpToken;
 
@@ -403,6 +404,62 @@ final class PhpFile
         }
 
         return $strings;
+    }
+
+    /**
+     * What a method does, told from its tokens: one check of one constant
+     * key on its first parameter, an answer of true, or anything else.
+     * Blanks, comments and docblocks play no part. The first two are the
+     * whole body or they are not that shape: a condition, a second argument
+     * or a second statement makes it anything else, and so does a method
+     * with no body. `checks` is the key of a single check, as PHP reads the
+     * literal. Null for a method the class does not write itself.
+     *
+     * @param  ClassMap  $class  as find() gave it
+     *
+     * @return array{shape: MethodShape, checks: string|null}|null
+     */
+    public function shapeOf(array $class, string $name): ?array
+    {
+        $span = $class['methods'][strtolower($name)] ?? null;
+
+        if ($span === null) {
+            return null;
+        }
+
+        $other = ['shape' => MethodShape::Other, 'checks' => null];
+
+        if ($this->tokens[$span['end']]->text !== '}') {
+            return $other;
+        }
+
+        $open = $this->bodyOpen($span['fn']);
+        $body = [];
+
+        for ($i = $open + 1; $i < $span['end']; $i++) {
+            if (! $this->tokens[$i]->isIgnorable()) {
+                $body[] = $this->tokens[$i];
+            }
+        }
+
+        if (count($body) === 3 && $body[0]->is(T_RETURN) && strcasecmp($body[1]->text, 'true') === 0 && $body[2]->text === ';') {
+            return ['shape' => MethodShape::Yes, 'checks' => null];
+        }
+
+        $user = $this->firstParameterName($span['fn'], $open);
+
+        $isOneCheck = $user !== null
+            && count($body) === 8
+            && $body[0]->is(T_RETURN)
+            && $body[1]->is(T_VARIABLE) && $body[1]->text === $user
+            && $body[2]->is(T_OBJECT_OPERATOR)
+            && $body[3]->is(T_STRING) && strcasecmp($body[3]->text, 'can') === 0
+            && $body[4]->text === '('
+            && $body[5]->is(T_CONSTANT_ENCAPSED_STRING)
+            && $body[6]->text === ')'
+            && $body[7]->text === ';';
+
+        return $isOneCheck ? ['shape' => MethodShape::OneCheck, 'checks' => self::literal($body[5]->text)] : $other;
     }
 
     /**
@@ -1506,6 +1563,22 @@ final class PhpFile
         }
 
         return false;
+    }
+
+    /**
+     * The first parameter of a method as its variable is written, between
+     * the function keyword and the brace that opens the body, or null where
+     * the method has no parameter.
+     */
+    private function firstParameterName(int $from, int $open): ?string
+    {
+        for ($i = $from; $i < $open; $i++) {
+            if ($this->tokens[$i]->is(T_VARIABLE)) {
+                return $this->tokens[$i]->text;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -128,6 +128,7 @@ it('says where Laravel gives no policy for a written model, counts the model to 
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(is_file($tree->path('app/Policies/OrderPolicy.php')))->toBeTrue();
 });
@@ -152,6 +153,7 @@ it('names the policy that is in force above the one that is not, for a run that 
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 });
 
@@ -174,6 +176,7 @@ it('says which class Laravel gives where it is another one, in the order of the 
             "Not in force app/Policies/OrderPolicy.php Laravel gives Billing\\Policies\\OrderPolicy for {$order}",
             'Laravel resolves the written policy for 0 of 2 models.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 2 to look at.',
+            'Still open: 2 errors, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 });
 
@@ -197,6 +200,7 @@ it('says from which file Laravel loads the class where that is not the written f
             "Not in force app/Policies/OrderPolicy.php Laravel loads {$orderPolicy} from /opt/billing/OrderPolicy.php",
             'Laravel resolves the written policy for 0 of 2 models.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 2 to look at.',
+            'Still open: 2 errors, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 });
 
@@ -220,6 +224,7 @@ it('says that Laravel loads the class from no file where the fresh process names
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 });
 
@@ -268,6 +273,7 @@ it('ends the line of a package\'s model with nothing once the run registers its 
             "Not in force app/Policies/Vendor/Media/AlbumPolicy.php Laravel loads {$albumPolicy} from /opt/acme/AlbumPolicy.php",
             'Laravel resolves the written policy for 0 of 4 models.',
             '4 models: 4 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 4 to look at.',
+            'Still open: 4 errors, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 });
 
@@ -308,6 +314,7 @@ it('ends the line with "run composer dump-autoload" where a class loader answers
             "Not in force app/Policies/Vendor/Media/MediaPolicy.php Laravel gives no policy for {$media}: run composer dump-autoload",
             'Laravel resolves the written policy for 0 of 2 models.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 2 to look at.',
+            'Still open: 2 errors, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 });
 
@@ -342,6 +349,7 @@ it('says "Does not load" with what PHP said where a written policy ends the fres
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         // The file stays: the run wrote it, and the line says what is wrong with it.
         ->and(is_file($tree->path('app/Policies/PostPolicy.php')))->toBeTrue();
@@ -394,7 +402,7 @@ it('says "Does not load" with whatever the fresh process printed last where PHP 
 
     // The line's component drops a colon at the end of a column on some versions of Laravel, so the line is read up to there.
     expect($exit)->toBe(1)
-        ->and($lines)->toHaveCount(7)
+        ->and($lines)->toHaveCount(8)
         ->and(array_slice($lines, 0, 2))->toBe(finProtectorTwoCreated())
         ->and($lines[2])->toStartWith('Does not load app/Policies/PostPolicy.php In PostPolicy.php line 7')
         ->and(array_slice($lines, 3))->toBe([
@@ -402,6 +410,7 @@ it('says "Does not load" with whatever the fresh process printed last where PHP 
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 });
 
@@ -432,6 +441,7 @@ it('says "Not callable" with the names where Laravel cannot call a method the ru
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 1 created, 1 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 2 errors, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 
 });
@@ -455,6 +465,7 @@ it('names only the written method Laravel cannot call where it can call another 
             'Not callable app/Policies/PostPolicy.php delete',
             'Laravel resolves the written policy for 0 of 1 models.',
             '1 model: 0 created, 1 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 });
 
@@ -515,6 +526,7 @@ it('says in one sentence that nothing could be checked where the fresh process c
             'The written policies could not be checked: the process ended with exit code 255 and without its closing line: PHP Warning: Module "redis" is already loaded in Unknown on line 0.',
             'What this run closes could not be counted: the process ended with exit code 255 and without its closing line: PHP Warning: Module "redis" is already loaded in Unknown on line 0.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
+            'Still open: 2 errors, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(is_file($tree->path('app/Policies/PostPolicy.php')))->toBeTrue()
         ->and(is_file($tree->path('app/Policies/OrderPolicy.php')))->toBeTrue();
@@ -540,6 +552,7 @@ it('says of a written model the fresh process never answered for that it was not
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 });
 
@@ -568,6 +581,7 @@ it('starts no process in a run that wrote nothing: a second run, and a run of re
             "Kept app/Policies/OrderPolicy.php view does not name {$orderKeys['view']}",
             'Nothing to generate.',
             '2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped. 1 to look at.',
+            'Still open: 0 errors, 1 warning. Run php artisan fin-protector:check.',
         ])
         ->and($tree->hash())->toBe($before);
 

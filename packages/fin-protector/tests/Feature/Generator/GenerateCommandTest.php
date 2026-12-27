@@ -308,6 +308,7 @@ it('is run by these tests as in a process of its own: a run that does not ask fo
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '4 models: 1 created, 1 added to, 0 replaced, 1 kept, 1 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 })->with([
     'that of -v' => [1],
@@ -343,6 +344,7 @@ it('says on every later run that a written policy is not in force, counts it to 
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 
     $written = $tree->hash();
@@ -357,6 +359,7 @@ it('says on every later run that a written policy is not in force, counts it to 
             "Kept {$file} not in force: Laravel gives no policy for {$media}",
             'Nothing to generate.',
             '2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and($tree->hash())->toBe($written);
 
@@ -394,6 +397,7 @@ it('closes with a count that adds up to the number of models: one created, one a
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '4 models: 1 created, 1 added to, 0 replaced, 1 kept, 1 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(finProtectorPolicyFiles($tree))->toBe(['app/Policies/InvoicePolicy.php', 'app/Policies/PostPolicy.php', 'app/Policies/Shop/OrderPolicy.php']);
 });
@@ -454,6 +458,7 @@ it('prints a dry run in its "Would" forms, writes no file and starts no process'
             'No role holds any of their permissions.',
             'Dry run: nothing was written.',
             '4 models: 1 to create, 1 to add to, 0 to replace in, 1 kept, 1 skipped. 1 to look at.',
+            'A run would leave open: 1 error, 0 warnings.',
         ])
         ->and($tree->hash())->toBe($before);
 
@@ -478,8 +483,8 @@ it('exits 0 for a dry run of what a real run fails on: a policy that does not pa
     expect($exit)->toBe(0)
         ->and($lines)->toHaveCount(3)
         ->and($lines[0])->toStartWith("Skipped {$model} ")->toContain('syntax error')
-        ->and($lines[1])->toBe('Nothing to generate.')
-        ->and($lines[2])->toBe('1 model: 0 to create, 0 to add to, 0 to replace in, 0 kept, 1 skipped. 1 to look at.')
+        ->and($lines[1])->toBe('1 model: 0 to create, 0 to add to, 0 to replace in, 0 kept, 1 skipped. 1 to look at.')
+        ->and($lines[2])->toBe('A run would leave open: 1 error, 0 warnings.')
         ->and($tree->hash())->toBe($before);
 
     $dry = $lines[0];
@@ -490,11 +495,55 @@ it('exits 0 for a dry run of what a real run fails on: a policy that does not pa
 
     // The real run says the same of the model, writes nothing either, and fails.
     expect($exit)->toBe(1)
-        ->and($lines)->toBe([$dry, 'Nothing to generate.', '1 model: 0 created, 0 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.'])
+        ->and($lines)->toBe([$dry, '1 model: 0 created, 0 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.', 'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.'])
         ->and($tree->hash())->toBe($before);
 
     Process::assertNothingRan();
 });
+
+it('does not say that there is nothing to generate where a model\'s policy could not be made: it exits 0 for a dry run and 1 for the real run', function (string $case): void {
+    $tree = HostTree::make();
+    $model = $tree->model('Models\\Post');
+    $policy = $tree->root.'Policies\\'.($case === 'gone' ? 'GonePolicy' : 'PostPolicy');
+
+    $tree->resource($model);
+
+    if ($case === 'throws') {
+        $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($policy, "    public function __construct()\n    {\n        throw new \\RuntimeException('the ledger is closed');\n    }\n"));
+    }
+
+    Gate::policy($model, $policy);
+
+    finProtectorRowsInPlace();
+
+    finProtectorFakeEveryProcess();
+
+    $before = $tree->hash();
+
+    [$exit, $lines] = finProtectorGenerate(['--dry-run' => true]);
+
+    expect($exit)->toBe(0)
+        ->and($lines)->toHaveCount(3)
+        ->and($lines[0])->toStartWith("Skipped {$model} its policy could not be made: ")->toContain($case === 'gone' ? $policy : 'the ledger is closed')
+        ->and($lines[1])->toBe('1 model: 0 to create, 0 to add to, 0 to replace in, 0 kept, 1 skipped. 1 to look at.')
+        ->and($lines[2])->toBe('A run would leave open: 1 error, 0 warnings.')
+        ->and($tree->hash())->toBe($before);
+
+    $dry = $lines[0];
+
+    finProtectorNewProcess($tree);
+
+    [$exit, $lines] = finProtectorGenerate();
+
+    expect($exit)->toBe(1)
+        ->and($lines)->toBe([$dry, '1 model: 0 created, 0 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.', 'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.'])
+        ->and($tree->hash())->toBe($before);
+
+    Process::assertNothingRan();
+})->with([
+    'its class is gone' => ['gone'],
+    'its constructor throws' => ['throws'],
+]);
 
 it('narrows the run to the one model a name stands for', function (string $spelling): void {
     $tree = HostTree::make();
@@ -942,6 +991,7 @@ it('reports what it never changes on the model\'s line and exits 0: a method tha
             "Skipped {$media} policy {$mediaPolicy} is in a package (acme/media) and is not edited; it lacks deleteAny",
             'Nothing to generate.',
             '3 models: 0 created, 0 added to, 0 replaced, 2 kept, 1 skipped. 3 to look at.',
+            'Still open: 1 error, 1 warning. Run php artisan fin-protector:check.',
         ])
         ->and($tree->hash())->toBe($before);
 
@@ -978,7 +1028,8 @@ it('names a resource that declares no ability and has no policy without -v, coun
     // The model's line is printed to a run that asks for no more, above the two closing lines.
     expect($exit)->toBe(0)
         ->and(array_values(array_intersect($lines, [$line, 'Nothing to generate.', $count])))->toBe([$line, 'Nothing to generate.', $count])
-        ->and(end($lines))->toEndWith(' 1 to look at.')
+        ->and($lines[count($lines) - 2])->toEndWith(' 1 to look at.')
+        ->and(end($lines))->toBe('Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.')
         ->and($tree->hash())->toBe($before);
 
     Process::assertNothingRan();
@@ -1004,6 +1055,7 @@ it('writes no file in production: each write that is due is a "Missing" line, an
             $skipped,
             'Production: no file was written.',
             '4 models: 2 missing, 1 kept, 1 skipped. 1 to look at.',
+            'Still open: 4 errors, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and($tree->hash())->toBe($before);
 
@@ -1021,6 +1073,7 @@ it('writes no file in production: each write that is due is a "Missing" line, an
             'No role holds any of their permissions.',
             'Dry run: nothing was written.',
             '4 models: 1 to create, 1 to add to, 0 to replace in, 1 kept, 1 skipped. 1 to look at.',
+            'A run would leave open: 1 error, 0 warnings.',
         ])
         ->and($tree->hash())->toBe($before);
 
@@ -1075,6 +1128,7 @@ it('exits 0 in production where no write is due, and 1 where something is refuse
             "Skipped {$ghost} its model class does not exist",
             'Nothing to generate.',
             '2 models: 0 missing, 1 kept, 1 skipped. 1 to look at.',
+            'Still open: 0 errors, 1 warning. Run php artisan fin-protector:check.',
         ])
         ->and($tree->hash())->toBe($before);
 
@@ -1144,6 +1198,7 @@ it('exits 1 where a policy file cannot be written, says why on the model\'s line
         ->and($lines)->toBe([
             "Skipped {$model} not written: the file is not writable",
             '1 model: 0 created, 0 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(file_get_contents($file))->toBe($source);
 
@@ -1175,6 +1230,7 @@ it('exits 1 where two models would write one file, and writes for neither', func
             "Skipped {$other} 2 models would write app/Policies/Vendor/Media/MediaPolicy.php; {$noted}",
             'Nothing to generate.',
             '2 models: 0 created, 0 added to, 0 replaced, 0 kept, 2 skipped. 2 to look at.',
+            'Still open: 8 errors, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and($tree->hash())->toBe($before);
 
@@ -1201,6 +1257,7 @@ it('writes the other methods and exits 1 where two resources give one ability tw
             'This run closes 2 resources that were open to every panel user.',
             'No role holds any of their permissions.',
             '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(file_get_contents($tree->path('app/Policies/PostPolicy.php')))->toContain('public function view(')->not->toContain('publish');
 });
@@ -1239,6 +1296,7 @@ it('exits 1, leaves the file alone and registers it as it is where a policy at t
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '1 model: 0 created, 0 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and([(string) file_get_contents($base), (string) file_get_contents($file)])->toBe($before)
         ->and(file_get_contents($tree->path($provider)))->toContain("\\{$model}::class")->toContain("\\{$class}::class")
@@ -1284,6 +1342,7 @@ it('leaves a file alone that changed after the plan was made, says so, still wri
             "Skipped {$order} not written: app/Policies/OrderPolicy.php changed since the plan was made",
             'Laravel resolves the written policy for 1 of 1 models.',
             '2 models: 0 created, 1 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(file_get_contents($postFile))->toContain('public function view(')
         ->and(file_get_contents($orderFile))->toBe($orderSource."\n// saved by hand, in the middle of the run\n");
@@ -1363,6 +1422,8 @@ it('prints the "Looks moved" line above the model\'s line in a run that writes n
             ...($mode === 'production' ? [] : ['A run would close 1 resource that is open to every panel user.', 'No role holds any of their permissions.']),
             $closing,
             $count,
+            // Production writes no policy, so the model still has none.
+            ...($mode === 'production' ? ['Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.'] : []),
         ])
         ->and($tree->hash())->toBe($before);
 
@@ -1393,4 +1454,12 @@ it('is registered under its name, is not hidden, and describes itself in one sen
         ->and($command->getDefinition()->getArgument('name')->getDescription())->not->toBe('')
         ->and($command->getDefinition()->getOption('dry-run')->getDescription())->not->toBe('')
         ->and($command->getDefinition()->getOption('force')->getDescription())->not->toBe('');
+});
+
+it('names the registration and the rows in its description', function (): void {
+    expect(Artisan::all()['fin-protector:generate']->getDescription())
+        ->toMatch('/^[A-Z][a-z]+( [^\s.!?]+)+$/')
+        ->toContain('policy')
+        ->toContain('register')
+        ->toContain('rows');
 });

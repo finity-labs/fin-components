@@ -10,6 +10,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -578,7 +579,7 @@ it('has no way to delete or change a row', function (): void {
         }
     }
 
-    expect($methods)->toBe(['state', 'read', 'sameRow', 'look', 'ensure', 'create']);
+    expect($methods)->toBe(['state', 'read', 'sameRow', 'look', 'all', 'ensure', 'create']);
 
     // The source as text, comments included: none of the calls that take a row away, change one, or make one past the service's own insert.
     $source = (string) file_get_contents((string) $class->getFileName());
@@ -619,3 +620,83 @@ it('tells an accent twin and a twin of ß and ss from the key\'s own row on a co
         ->and($made['rows']['póst.view']->getKey())->toBe($post->getKey())
         ->and(finProtectorRowsStored())->toBe(['post.view@web', 'strasse.view@web', 'résumé.view@web']);
 })->skip(fn (): bool => getenv('FIN_PROTECTOR_TEST_DB') !== 'mysql', 'needs MySQL with a collation that folds accents');
+
+it('gives every row of a guard with its id, its name and how many roles hold it, in the order of the ids', function (): void {
+    $view = Permission::create(['name' => 'thing.view', 'guard_name' => 'web']);
+    $update = Permission::create(['name' => 'thing.update', 'guard_name' => 'web']);
+    $onApi = Permission::create(['name' => 'thing.view', 'guard_name' => 'api']);
+    $delete = Permission::create(['name' => 'thing.delete', 'guard_name' => 'web']);
+
+    Role::create(['name' => 'editor', 'guard_name' => 'web'])->permissions()->attach([$view->getKey(), $update->getKey()]);
+    Role::create(['name' => 'author', 'guard_name' => 'web'])->permissions()->attach([$view->getKey()]);
+    Role::create(['name' => 'client', 'guard_name' => 'api'])->permissions()->attach([$onApi->getKey()]);
+
+    $rows = app(PermissionRows::class);
+
+    expect($rows->all('web'))->toBe([
+        ['id' => $view->getKey(), 'name' => 'thing.view', 'roles' => 2],
+        ['id' => $update->getKey(), 'name' => 'thing.update', 'roles' => 1],
+        ['id' => $delete->getKey(), 'name' => 'thing.delete', 'roles' => 0],
+    ])
+        ->and($rows->all('api'))->toBe([['id' => $onApi->getKey(), 'name' => 'thing.view', 'roles' => 1]]);
+});
+
+it('gives each name as it is stored', function (): void {
+    foreach (['ViewAny:Invoice', 'INVOICE.VIEW', 'résumé.view', '10'] as $name) {
+        Permission::create(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    expect(array_column(app(PermissionRows::class)->all('web'), 'name'))->toBe(['ViewAny:Invoice', 'INVOICE.VIEW', 'résumé.view', '10']);
+});
+
+it('asks for all rows in one select, whatever their number', function (): void {
+    foreach (['thing.view', 'thing.update', 'thing.delete'] as $name) {
+        Permission::create(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $rows = app(PermissionRows::class);
+    $sent = [];
+    finProtectorRowsRecordsStatements($sent);
+
+    $three = $rows->all('web');
+    $sentForThree = $sent;
+    $sent = [];
+    $none = $rows->all('backoffice');
+
+    expect($three)->toHaveCount(3)
+        ->and($sentForThree)->toBe(['select'])
+        ->and($none)->toBe([])
+        ->and($sent)->toBe(['select']);
+});
+
+it('does not ask spatie\'s cached permissions for the rows, and leaves them unloaded', function (): void {
+    Permission::create(['name' => 'thing.view', 'guard_name' => 'web']);
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->forgetCachedPermissions();
+    $registrar->clearPermissionsCollection();
+    $loaded = new ReflectionProperty(PermissionRegistrar::class, 'permissions');
+
+    expect($loaded->getValue($registrar))->toBeNull()
+        ->and(app(PermissionRows::class)->all('web'))->toHaveCount(1)
+        ->and($loaded->getValue($registrar))->toBeNull()
+        ->and($registrar->getCacheRepository()->has($registrar->cacheKey))->toBeFalse();
+});
+
+it('asks the host\'s own permission model for the rows', function (): void {
+    Permission::create(['name' => 'thing.view', 'guard_name' => 'web']);
+    Permission::create(['name' => 'hidden.view', 'guard_name' => 'web']);
+
+    // A host's model with a scope of its own on every query.
+    $own = new class extends Permission
+    {
+        public function newQuery()
+        {
+            return parent::newQuery()->where('name', 'not like', 'hidden.%');
+        }
+    };
+
+    app(PermissionRegistrar::class)->setPermissionClass($own::class);
+
+    expect(array_column(app(PermissionRows::class)->all('web'), 'name'))->toBe(['thing.view']);
+});

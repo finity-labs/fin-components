@@ -730,3 +730,128 @@ it('tells a model whose target is not handed over by its other rows, and throws 
 
     expect(finProtectorOwnerValues(app(PolicyOwner::class)->among([$post => $rules], [])))->toBe([$post => 'own']);
 });
+
+it('lists a policy of the app that is in force for no model, as a full path', function (): void {
+    $tree = HostTree::make();
+    finProtectorOwnerPolicy($tree, 'Policies\\OrphanPolicy');
+
+    expect(app(PolicyOwner::class)->unused([]))->toBe([$tree->path('app/Policies/OrphanPolicy.php')]);
+});
+
+it('does not list a policy handed over as in force, in whatever case and with or without a leading backslash', function (): void {
+    $tree = HostTree::make();
+    $policy = finProtectorOwnerPolicy($tree, 'Policies\\OrphanPolicy');
+
+    foreach ([$policy, '\\'.$policy, strtoupper($policy), '\\'.strtolower($policy)] as $inForce) {
+        expect(app(PolicyOwner::class)->unused([$inForce]))->toBe([], $inForce);
+    }
+});
+
+it('does not list a policy registered for a class that exists, a model or an interface, and lists one registered for a class that does not', function (): void {
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $ofModel = finProtectorOwnerPolicy($tree, 'Policies\\ArticlePolicy');
+    $ofContract = finProtectorOwnerPolicy($tree, 'Policies\\ContractPolicy');
+    $ofNothing = finProtectorOwnerPolicy($tree, 'Policies\\GhostPolicy');
+
+    // Laravel answers with an interface's policy for every model that implements it.
+    Gate::policy($post, '\\'.strtoupper($ofModel));
+    Gate::policy(Stringable::class, $ofContract);
+    Gate::policy($tree->root.'Models\\Gone', $ofNothing);
+
+    expect(app(PolicyOwner::class)->unused([]))->toBe([$tree->path('app/Policies/GhostPolicy.php')]);
+});
+
+it('does not list a policy Laravel finds for a model no resource shows, and lists it while another policy is registered for that model', function (): void {
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    finProtectorOwnerPolicy($tree, 'Policies\\PostPolicy');
+    $rules = finProtectorOwnerPolicy($tree, 'Rules\\PostRules');
+
+    expect(app(PolicyOwner::class)->unused([]))->toBe([]);
+
+    Gate::policy($post, $rules);
+
+    expect(app(PolicyOwner::class)->unused([]))->toBe([$tree->path('app/Policies/PostPolicy.php')]);
+});
+
+it('does not list a file with two classes of which one is in force', function (): void {
+    $tree = HostTree::make();
+    $tree->policy('Policies\\OrphanPolicy', "<?php\n\nnamespace {$tree->root}Policies;\n\nclass FirstPolicy\n{\n}\n\nclass SecondPolicy\n{\n}\n");
+
+    expect(app(PolicyOwner::class)->unused([$tree->root.'Policies\\SecondPolicy']))->toBe([])
+        ->and(app(PolicyOwner::class)->unused([$tree->root.'Policies\\ThirdPolicy']))->toBe([$tree->path('app/Policies/OrphanPolicy.php')]);
+});
+
+it('lists the policy of a model whose policy cannot be made, and throws nothing', function (): void {
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $tree->policy('Policies\\PostPolicy', finProtectorPolicyCode($tree->root.'Policies\\PostPolicy', "    public function __construct()\n    {\n        throw new \\RuntimeException('not today');\n    }\n"));
+
+    expect(fn () => Gate::getPolicyFor($post))->toThrow(RuntimeException::class, 'not today')
+        ->and(app(PolicyOwner::class)->unused([]))->toBe([$tree->path('app/Policies/PostPolicy.php')]);
+});
+
+it('gives the unused files as full paths, sorted as bytes over the whole list', function (): void {
+    $tree = HostTree::make();
+
+    foreach (['Policies\\ZebraPolicy', 'Policies\\Blog\\AlphaPolicy', 'Domain\\Policies\\ZebraPolicy', 'Policies\\AlphaPolicy', 'Policies\\blog\\ZebraPolicy'] as $name) {
+        finProtectorOwnerPolicy($tree, $name);
+    }
+
+    // By file name first, the two Alphas would stand before the Zebras.
+    expect(app(PolicyOwner::class)->unused([]))->toBe(array_map($tree->path(...), [
+        'app/Domain/Policies/ZebraPolicy.php',
+        'app/Policies/AlphaPolicy.php',
+        'app/Policies/Blog/AlphaPolicy.php',
+        'app/Policies/ZebraPolicy.php',
+        'app/Policies/blog/ZebraPolicy.php',
+    ]));
+});
+
+it('never lists a file that is no policy of the app\'s own, or of which nothing can be said', function (string $file, string $code): void {
+    $tree = HostTree::make();
+    finProtectorOwnerPolicy($tree, 'Policies\\OrphanPolicy');
+    $tree->source($tree->root.'Billing\\', 'vendor/acme-like/billing/src');
+    $tree->file($file, str_replace('{root}', $tree->root, $code));
+
+    // The orphan beside it is listed, so the reading ran.
+    expect(app(PolicyOwner::class)->unused([]))->toBe([$tree->path('app/Policies/OrphanPolicy.php')]);
+})->with([
+    'a file under vendor' => ['vendor/acme-like/billing/src/Policies/InvoicePolicy.php', "<?php\n\nnamespace {root}Billing\\Policies;\n\nclass InvoicePolicy\n{\n}\n"],
+    'a file with no Policies folder above it' => ['app/Domain/InvoicePolicy.php', "<?php\n\nnamespace {root}Domain;\n\nclass InvoicePolicy\n{\n}\n"],
+    'a file that is not named as a policy' => ['app/Policies/InvoiceRules.php', "<?php\n\nnamespace {root}Policies;\n\nclass InvoiceRules\n{\n}\n"],
+    'a file that does not parse' => ['app/Policies/InvoicePolicy.php', "<?php\n\nnamespace {root}Policies;\n\nclass InvoicePolicy {\n"],
+    'an interface' => ['app/Policies/InvoicePolicy.php', "<?php\n\nnamespace {root}Policies;\n\ninterface InvoicePolicy\n{\n}\n"],
+    'a trait' => ['app/Policies/InvoicePolicy.php', "<?php\n\nnamespace {root}Policies;\n\ntrait InvoicePolicy\n{\n}\n"],
+    'an abstract class' => ['app/Policies/InvoicePolicy.php', "<?php\n\nnamespace {root}Policies;\n\nabstract class InvoicePolicy\n{\n}\n"],
+]);
+
+it('never lists a policy file that cannot be read', function (): void {
+    $tree = HostTree::make();
+    finProtectorOwnerPolicy($tree, 'Policies\\OrphanPolicy');
+
+    // A link to a file that is not there: named like a policy, and nothing opens it, whoever runs the test.
+    symlink($tree->path('outside/gone.php'), $tree->path('app/Policies/InvoicePolicy.php'));
+
+    expect(app(PolicyOwner::class)->unused([]))->toBe([$tree->path('app/Policies/OrphanPolicy.php')]);
+});
+
+it('lists a file that holds an abstract class and one that is not', function (): void {
+    $tree = HostTree::make();
+    $tree->policy('Policies\\OrphanPolicy', "<?php\n\nnamespace {$tree->root}Policies;\n\nabstract class BasePolicy\n{\n}\n\nfinal class OrphanPolicy extends BasePolicy\n{\n}\n");
+
+    expect(app(PolicyOwner::class)->unused([]))->toBe([$tree->path('app/Policies/OrphanPolicy.php')])
+        // The abstract one alone does not settle the file.
+        ->and(app(PolicyOwner::class)->unused([$tree->root.'Policies\\BasePolicy']))->toBe([$tree->path('app/Policies/OrphanPolicy.php')]);
+});
+
+it('loads no policy class to list a file that is named for no model, and changes no file', function (): void {
+    $tree = HostTree::make();
+    $policy = finProtectorOwnerPolicy($tree, 'Policies\\OrphanPolicy');
+    $before = $tree->hash();
+
+    expect(app(PolicyOwner::class)->unused([]))->toBe([$tree->path('app/Policies/OrphanPolicy.php')])
+        ->and(class_exists($policy, false))->toBeFalse()
+        ->and($tree->hash())->toBe($before);
+});

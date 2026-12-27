@@ -162,4 +162,37 @@ return [
         'layout' => 'matrix',
         'compact' => false,
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Check
+    |--------------------------------------------------------------------------
+    |
+    | Findings of fin-protector:check that you have looked at and want so, by
+    | type and subject. An accepted finding no longer fails the command and
+    | is listed under -v. Any error or warning can be accepted, but for the
+    | two about this list: an entry that matches nothing is a warning, and
+    | so is an entry written wrong. A PHP comment beside an entry is the
+    | place for the reason.
+    |
+    | The subject is what the command prints after the level. A key with no
+    | row is named under -v, before its guard. The types are below, and
+    | --json prints the type with each finding.
+    |
+    |   the model       no-policy, policy-not-in-force, policy-class-gone,
+    |                   policy-not-made, call-outranked, not-checked
+    |   the key         no-method, policy-method-not-public, stale-key,
+    |                   answers-yes, no-row, row-in-another-spelling,
+    |                   same-key, case-only, ability-name
+    |   model::ability  no-method, for an ability with no key or several
+    |   as it is        every declaration mistake: the class, the key or
+    |   printed         whatever else stands after the level
+    |
+    */
+    'check' => [
+        'accept' => [
+            // 'no-policy' => [App\Models\Draft::class], // only the import writes these
+            // 'no-method' => ['media.replicate'],
+        ],
+    ],
 ];

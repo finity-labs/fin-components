@@ -1,6 +1,6 @@
 # Configuration
 
-Every key of `config/fin-protector.php`: the abilities every resource starts with, what to leave out, custom permissions, overrides for classes you can't edit, how keys are built, ability labels, your own resolvers, and the editor's layout and spacing.
+Every key of `config/fin-protector.php`: the abilities every resource starts with, what to leave out, custom permissions, overrides for classes you can't edit, how keys are built, ability labels, your own resolvers, the editor's layout and spacing, and the findings `fin-protector:check` accepts.
 
 ## Publishing
 
@@ -12,7 +12,7 @@ Laravel merges the package's file under yours by top-level key. A key your file 
 
 Class names may be written in full or imported with `use`. Pint's Laravel preset turns full names into imports; both read the same.
 
-A mistake in the file never throws. It is a finding, shown with `app.debug` on in the role editor, in a box above the tree, and listed by `FinProtector::findings()` ([The registry](https://github.com/finity-labs/fin-protector/blob/main/docs/registry.md#findings)). The setting it concerns is read as if it were left out.
+A mistake in the file never throws. It is a finding, shown with `app.debug` on in the role editor, in a box above the tree. `php artisan fin-protector:check` lists it on the console ([Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#warnings)), and `FinProtector::findings()` in code ([The registry](https://github.com/finity-labs/fin-protector/blob/main/docs/registry.md#findings)). The setting it concerns is read as if it were left out.
 
 ## default_abilities
 
@@ -56,7 +56,7 @@ Panel ids to leave out whole. Nothing on a listed panel is read, so it gets no r
 ],
 ```
 
-Permissions that belong to no resource, page or widget, by key. The key is stored exactly as written. Each entry takes `label`, `group` and `description`. An entry with the same key as one a plugin declares replaces that plugin's label, group or description. A key from the config alone sits under the editor's last tab, General. See [Declaring permissions](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#custom-permissions).
+Permissions that belong to no resource, page or widget, by key. The key is stored exactly as written. Each entry takes `label`, `group` and `description`. An entry with the same key as one a plugin declares replaces that plugin's label, group or description. A key from the config alone sits under the editor's last tab, General. A permission row nothing declares is declared by listing its key here, which ends the note `fin-protector:check` has for it. See [Declaring permissions](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#custom-permissions).
 
 ## overrides
 
@@ -243,6 +243,35 @@ How the role editor draws the permissions. Pictures of each layout and spacing a
 A value either setting does not know is a finding, shown with debug on in the editor, and the matrix or Filament's spacing is drawn. A name under `editor` other than the two is a finding too, and so is an `editor` that is not an array. A file with no `editor` block gets the matrix and Filament's spacing, with no finding.
 
 On a panel that carries the plugin, its `->editorLayout()` and `->compactEditor()` win over these two ([The role editor](https://github.com/finity-labs/fin-protector/blob/main/docs/editor.md#per-panel)).
+
+## check
+
+```php
+'check' => [
+    'accept' => [
+        // 'no-policy' => [App\Models\Draft::class], // only the import writes these
+        // 'no-method' => ['media.replicate'],
+    ],
+],
+```
+
+The findings of `php artisan fin-protector:check` you have looked at and want as they are, by type and subject. A PHP comment beside an entry is the place for the reason:
+
+```php
+'check' => [
+    'accept' => [
+        // Only the import writes these.
+        'no-policy' => [App\Models\Draft::class],
+        'no-method' => ['media.replicate'],
+    ],
+],
+```
+
+An accepted finding no longer fails the command. It is counted, and listed under `-v`. What the subject is for each type stands in the tables of [Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#what-it-finds): the model, the key, or what the line prints after the level.
+
+An entry that names nothing found is a warning of `check`, and so is a type that does not exist, a note's type, a value that is no list and a subject that is no text. None of them throws. Only `check` acts on the list. `fin-protector:generate` reads it for the line about what is still open, and writes a policy for an accepted model all the same.
+
+A file with no `check` block accepts nothing, with no finding.
 
 ## After a change
 

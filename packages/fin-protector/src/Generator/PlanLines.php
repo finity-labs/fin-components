@@ -173,6 +173,15 @@ final class PlanLines
         self::DRY_RUN => ['%d row to create.', '%d rows to create.'],
     ];
 
+    /**
+     * Said before a run's count, for one row and for any other number. The
+     * check's own list names the rows.
+     */
+    private const UNDECLARED = [
+        '%d row that nothing declares: php artisan fin-protector:check -v lists them.',
+        '%d rows that nothing declares: php artisan fin-protector:check -v lists them.',
+    ];
+
     public function __construct(private readonly HostLayout $layout) {}
 
     /**
@@ -337,6 +346,11 @@ final class PlanLines
      * and an entry that cannot be written counts one. A model counts once,
      * whatever names it.
      *
+     * The note about the console alone does not count a model whose policy
+     * the run brings into force: the run settled what the note warns of. It
+     * stays on the model's line. In production nothing is registered, so
+     * there it counts.
+     *
      * @param  list<PolicyPlan>  $plans
      * @param  list<string>  $alsoToLookAt  models with a line of the check after the write
      * @param  list<RowPlan>  $rows  the row plans of the same run
@@ -350,7 +364,12 @@ final class PlanLines
         foreach ($plans as $plan) {
             $by[$plan->action->value]++;
 
-            if ($plan->notes !== []
+            $settled = $mode !== self::PRODUCTION && ($registration?->bringsIntoForce($plan->model) ?? false);
+            $notes = $settled
+                ? array_filter($plan->notes, static fn (string $note): bool => ! PolicyPlanner::isAboutTheConsole($note))
+                : $plan->notes;
+
+            if ($notes !== []
                 || $plan->refused !== []
                 || $plan->warnings !== []
                 || in_array(self::named($plan->model), $named, true)
@@ -520,6 +539,16 @@ final class PlanLines
         $toLookAt = $this->rowsToLookAt($plans);
 
         return $counted.($toLookAt === 0 ? '' : sprintf(self::TO_LOOK_AT, $toLookAt));
+    }
+
+    /**
+     * The sentence about the rows nothing declares, on every guard of the
+     * app together, or null where there is none. It is no line to look at:
+     * a row may be a host's own.
+     */
+    public function undeclared(int $rows): ?string
+    {
+        return $rows === 0 ? null : sprintf(self::UNDECLARED[$rows === 1 ? 0 : 1], $rows);
     }
 
     /**

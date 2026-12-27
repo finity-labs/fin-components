@@ -39,6 +39,17 @@ it('translates a text, and keeps it as written when the translator does not hand
         ->and(Text::translate(''))->toBe('');
 });
 
+it('puts a text of someone else\'s on one line', function (string $given, string $line): void {
+    expect(Text::oneLine($given))->toBe($line);
+})->with([
+    'line ends' => ["the ledger\nis\r\nclosed", 'the ledger is closed'],
+    'tabs and runs of blanks' => ["the\t\tledger   is \t closed", 'the ledger is closed'],
+    'blanks at both ends' => ["\n  the ledger is closed \t\n", 'the ledger is closed'],
+    'one line already' => ['the ledger is closed.', 'the ledger is closed.'],
+    'an empty string' => ['', ''],
+    'nothing but blanks' => [" \n\t ", ''],
+]);
+
 it('tells a name made only of digits, or one PHP keeps as a number in an array, from any other', function (mixed $name, bool $isNumber): void {
     expect(Text::isNumber($name))->toBe($isNumber);
 })->with([

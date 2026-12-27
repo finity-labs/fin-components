@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FinityLabs\FinProtector\Roles;
 
 use FinityLabs\FinProtector\Enums\RowsState;
+use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Spatie\Permission\PermissionRegistrar;
@@ -41,7 +42,7 @@ final class PermissionRows
 
             return [$model->getConnection()->getSchemaBuilder()->hasTable($model->getTable()) ? RowsState::Ready : RowsState::NoTables, null];
         } catch (Throwable $thrown) {
-            return [RowsState::NoDatabase, trim((string) preg_replace('/\s+/', ' ', $thrown->getMessage()))];
+            return [RowsState::NoDatabase, Text::oneLine($thrown->getMessage())];
         }
     }
 
@@ -133,6 +134,31 @@ final class PermissionRows
         }
 
         return $found;
+    }
+
+    /**
+     * Every row of the guard, by the order of their ids: its id, its name as
+     * it is stored, and how many roles hold it, the roles of every team
+     * among them. One statement, whatever the number of rows.
+     *
+     * The rows are asked of the database and not of spatie's cached
+     * permissions: reading those fills the cache.
+     *
+     * @return list<array{id: int|string, name: string, roles: int}>
+     */
+    public function all(string $guard): array
+    {
+        $rows = [];
+
+        foreach ($this->registrar->getPermissionClass()::query()->where('guard_name', $guard)->withCount('roles')->orderBy($this->model()->getKeyName())->get() as $row) {
+            $rows[] = [
+                'id' => $row->getKey(),
+                'name' => (string) $row->getAttribute('name'),
+                'roles' => (int) $row->getAttribute('roles_count'),
+            ];
+        }
+
+        return $rows;
     }
 
     /**

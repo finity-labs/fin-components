@@ -8,6 +8,7 @@ use FinityLabs\FinProtector\Enums\PlanAction;
 use FinityLabs\FinProtector\Enums\RegistrationState;
 use FinityLabs\FinProtector\Files\FileWriter;
 use FinityLabs\FinProtector\Files\PhpFile;
+use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Auth\Access\Gate as LaravelGate;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
@@ -127,7 +128,7 @@ final class RegistrationPlanner
             $about = $guess['read'] ? array_slice($asides, $said) : [self::GUESS_NOT_READ];
 
             if ($about !== []) {
-                $asidesByModel[$plan->model] = array_map(static fn (string $aside): string => trim((string) preg_replace('/\s+/', ' ', $aside)), $about);
+                $asidesByModel[$plan->model] = array_map(static fn (string $aside): string => Text::oneLine($aside), $about);
             }
 
             if ($needed === true) {

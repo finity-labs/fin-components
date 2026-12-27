@@ -104,7 +104,7 @@ The place is worked out from the model's own file. A model whose file does not s
 
 Laravel does not find a policy under `Policies/Vendor` by itself. The run registers the policy of a package's model in the run that writes it ([Bringing a policy into force](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#bringing-a-policy-into-force)).
 
-The line that creates such a policy also says `a policy that only a panel registers is not seen from the console`, and the model counts as one to look at. A policy that a panel's plugin registers when the panel boots is not there for a command, so the run cannot tell whether the model has one. [Who wins later](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#who-wins-later) says which policy then decides.
+The line that creates such a policy also says `a policy that only a panel registers is not seen from the console`. A policy that a panel's plugin registers when the panel boots is not there for a command, so the run cannot tell whether the model has one. [Who wins later](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#who-wins-later) says which policy then decides. Where the run registers the policy, that note alone does not make the model one to look at. The model counts where the run does not register it: in production, where the call or the entry could not be written, or where the provider's call names another class. It also counts where its line has something else to say.
 
 ## Bringing a policy into force
 
@@ -184,7 +184,7 @@ Where the run cannot read your naming rule, or the rule throws for a model, an a
 - A run with nothing to add changes no byte of the provider or the list, and prints nothing about them.
 - A provider file that is there and not listed gets its entry on the next run that needs one of its calls in force.
 - A call you delete comes back on the next run. Nothing is stored that tells a deleted call from one never written.
-- A call whose policy file you deleted stays as well, and the run then exits 1 for that model until the call is taken out ([`--force`](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#--force)).
+- A call whose policy file you deleted stays as well, and the run then exits 1 for that model until the call is taken out ([`--force`](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#--force)). Such a run does not print `Nothing to generate.`, and `php artisan fin-protector:check` reports the call as the error `policy-class-gone`, with the way out: take the line out of the provider, then run `php artisan fin-protector:generate <Name>` ([Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#errors)).
 
 To have another policy decide for a model, register the policy you want yourself: take the call out and register yours in a provider of your own, or change the call in place. The run then finds a policy in force for the model. It writes no new file and no call, and treats your policy as the model's own ([Which policy is the model's own](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#which-policy-is-the-models-own)).
 
@@ -493,20 +493,25 @@ A run prints one line per model that has something to say, then the provider's l
 
 After the first word comes the file, from the project root, or the model's class where no file of your app is concerned. A `Rows` line names the guard there, and a `Row`, `Twin` or `Refused` line the key. What the run has to say follows the detail, joined by semicolons. Laravel fills the space between the two with dots. A line wider than the terminal has two blanks there.
 
-The lines come in the order the run does its work: the models' lines, then `Registered` and `Listed`, then `Rows` with its `Row`, `Twin` and `Refused` lines, then what the second process found, then what the run closes, then the closing lines.
+The lines come in the order the run does its work: the models' lines, then `Registered` and `Listed`, then `Rows` with its `Row`, `Twin` and `Refused` lines, then what the second process found, then what the run closes, then the closing lines. The closing lines end with the rows nothing declares, the count and what is still open.
 
 A `Looks moved` line stands above the model's own line and names the old file. The run still writes the new policy at the model's place and leaves the old file as it is. Move your rules over by hand.
 
 `-v` also lists the policies that are kept with nothing to say and, after a write, each written policy that Laravel has in force, with its class.
 
-The last line is the count. Its numbers add up to the number of models. "To look at" counts the models whose line says more than what was done, each `Twin` and each `Refused` line, and a `Not listed` line. A model counts once, however many lines name it. It is left out when there are none.
+The count's numbers add up to the number of models. "To look at" counts the models whose line says more than what was done, each `Twin` and each `Refused` line, and a `Not listed` line. A model counts once, however many lines name it. A package's model whose policy the run registers does not count for the note about the console alone. "To look at" is left out when there are none.
 
-A first run, in an app with two panels on two guards, two models of a package, a policy file an earlier generator left for one of them, and the Roles screen:
+Directly before the count a run says how many permission rows nothing declares, on the guards the panels use: `2 rows that nothing declares: php artisan fin-protector:check -v lists them.` A run with a name and a `--rows` run print the line too, and the number is always the whole app's. A `--rows` run prints it before the number of rows. The line is left out where there are no such rows or the rows could not be read. It does not count as one to look at, and no run changes the number.
+
+After the count, a full run that leaves an error or a warning open says so on its last line ([What is still open](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#what-is-still-open)).
+
+A first run, in an app with two panels on two guards, two models of a package, a policy file an earlier generator left for one of them, a policy of its own with an old key in it, and the Roles screen:
 
 ```text
   Added app/Policies/AlbumPolicy.php ............................... deleteAny
   Created app/Policies/Vendor/Media/MediaPolicy.php  6 methods; a policy that only a panel registers is not seen from the console
   Created app/Policies/PostPolicy.php .............................. 6 methods
+  Kept app/Policies/CommentPolicy.php ........ view does not name comment.view
   Created app/Policies/Vendor/LaravelPermission/RolePolicy.php  6 methods; a policy that only a panel registers is not seen from the console
   Registered Acme\Media\Models\Album  App\Policies\AlbumPolicy in app/Providers/ProtectorPolicyServiceProvider.php
   Registered Acme\Media\Models\Media  App\Policies\Vendor\Media\MediaPolicy in app/Providers/ProtectorPolicyServiceProvider.php
@@ -518,17 +523,49 @@ A first run, in an app with two panels on two guards, two models of a package, a
   Laravel resolves the written policy for 4 of 4 models.
   This run closes 4 resources that were open to every panel user.
   No role holds any of their permissions.
-  5 models: 3 created, 1 added to, 0 replaced, 1 kept, 0 skipped. 2 to look at.
+  5 models: 3 created, 1 added to, 0 replaced, 1 kept, 0 skipped. 1 to look at.
+  Still open: 0 errors, 1 warning. Run php artisan fin-protector:check.
 ```
 
 The next run in the same app:
 
 ```text
+  Kept app/Policies/CommentPolicy.php ........ view does not name comment.view
+
   Nothing to generate.
-  5 models: 0 created, 0 added to, 0 replaced, 5 kept, 0 skipped.
+  5 models: 0 created, 0 added to, 0 replaced, 5 kept, 0 skipped. 1 to look at.
+  Still open: 0 errors, 1 warning. Run php artisan fin-protector:check.
 ```
 
-`Nothing to generate.` is printed only where no file, no call, no entry and no row is due. A call or an entry that could not be written is due all the same, so a run with a `Not registered` or a `Not listed` line does not print it. Where nothing else is due, a dry run of it does not print `Dry run: nothing was written.` either.
+`Nothing to generate.` is printed only where no file, no call, no entry and no row is due. A call or an entry that could not be written is due all the same, so a run with a `Not registered` or a `Not listed` line does not print it. Where nothing else is due, a dry run of it does not print `Dry run: nothing was written.` either. A run does not print `Nothing to generate.` where a model's policy could not be made either: its class is gone, its file does not parse, or its constructor throws. That holds for a dry run, which exits 0, and for a real run, which exits 1.
+
+### What is still open
+
+A run settles what it can write. Where it leaves an error or a warning that `php artisan fin-protector:check` reports, its last line gives both numbers. In a real run and in production it reads `Still open: 0 errors, 1 warning. Run php artisan fin-protector:check.` A dry run says it beforehand. The end of a dry run:
+
+```text
+  Dry run: nothing was written.
+  2 rows that nothing declares: php artisan fin-protector:check -v lists them.
+  6 models: 3 to create, 1 to add to, 0 to replace in, 0 kept, 2 skipped. 3 to look at.
+  A run would leave open: 4 errors, 8 warnings.
+```
+
+The end of the real run after it:
+
+```text
+  2 rows that nothing declares: php artisan fin-protector:check -v lists them.
+  6 models: 3 created, 1 added to, 0 replaced, 0 kept, 2 skipped. 3 to look at.
+  Still open: 4 errors, 8 warnings. Run php artisan fin-protector:check.
+```
+
+- **Only a full run prints it:** no run with a name, so none with `--force`, and no `--rows` run.
+- **It is printed only where something is left.** Where both numbers are 0 there is no line.
+- **It counts what the run itself settles.** A finding counts as open unless the run settles it, so the line can name more than a later `check` finds, and never less.
+- **An accepted finding is not counted** ([Accepting a finding](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#accepting-a-finding)). The run reads the accept list for this line and for nothing else: a model whose missing policy you accepted still gets one.
+- **In production** no file is written, so only missing rows are settled.
+- **The exit code and the count stay as they are.**
+
+A dry run and the real run after it give the same numbers, but for what a dry run cannot know: a write that fails, a registered class that fails to load, and what the second process finds. The real run then names a higher number and says why on a line of its own. Where a run cannot ask, the finding counts as open: in a dry run where your app's naming rule could not be read, and in a real run whose second process gave no answer.
 
 ## What a run closes
 
@@ -549,6 +586,7 @@ A run says it whenever it gives at least one model its first policy in force, al
 What is counted:
 
 - **A resource counts** where its model had no policy in force before the run and has one after it. In a real run "after" is what the second process answered: a policy with a `Not in force` or a `Does not load` line is not counted, and neither is a model the process gave no answer for. A policy with a `Not callable` line is in force, and counts.
+- **A resource on a panel with strict authorization does not count.** A missing policy refuses everyone there, so the run closes nothing. A model on a strict and on a plain panel counts for the plain one.
 - **Resources are counted, not models.** A model that two resources show counts twice, and so does one resource on two panels.
 - **Not counted:** a resource whose model had a policy and only gets methods added; a policy that is written and not in force; a model that waits for `php artisan config:cache` or `composer dump-autoload`; a model whose call or entry could not be written; a model whose call in the provider names another class. The resources of a model that waits close when that command is run, and no run counts them.
 - **The Roles screen is never counted.** It is closed until the role model has a policy, so the role model's first policy opens it to the roles that hold its permissions and closes nothing. A resource of your own for the role model counts like any other, unless its class extends the package's Roles resource.
@@ -628,6 +666,8 @@ What ends in 2:
 - `--rows` with `--force`.
 - `--rows` with no database or without the permission tables.
 
+A mistyped option exits 1 with Symfony's message, as in every Artisan command.
+
 What ends in 1:
 
 - The command is prohibited, and the run is not a `--rows` run.
@@ -658,10 +698,12 @@ What is reported and still ends in 0:
 - A resource that declares no ability and has no policy.
 - A second process that could not be read.
 
+`generate` exits 0 on several things that are an open door or a broken policy. For a CI job, use `php artisan fin-protector:check` as the gate: it exits 1 on them ([Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#in-ci)).
+
 A dry run exits 0, whatever a real run would do with the same policies and rows. Two things come before it: a prohibited command exits 1 unless the run is a `--rows` run, and a wrong name, `--force` with no name or `--rows` with `--force` exits 2.
 
 One case is outside these codes: where PHP itself stops with a fatal error while it loads a policy of yours (one that uses a trait that does not exist, say), the command ends with PHP's message and PHP's exit code, 255, with or without `--dry-run`, and no file is changed. A run with `--rows` loads no policy and is not stopped.
 
 ## What it does not do yet
 
-The command creates, and never deletes or renames. A permission row whose key is gone stays, and so does a call in the provider whose model or policy is gone.
+The command creates, and never deletes or renames. A permission row whose key is gone stays, and so does a call in the provider whose model or policy is gone. `php artisan fin-protector:check` reports two of these: a row nothing declares, as a note, and a call whose policy class is gone, as an error.

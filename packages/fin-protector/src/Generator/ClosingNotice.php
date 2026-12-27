@@ -9,6 +9,7 @@ use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Enums\PlanAction;
 use FinityLabs\FinProtector\Enums\RowsState;
 use FinityLabs\FinProtector\Resources\Roles\RoleResource;
+use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Database\Eloquent\Builder;
 use Spatie\Permission\PermissionRegistrar;
 use Throwable;
@@ -117,8 +118,9 @@ final class ClosingNotice
      * The models that had no policy in force when the plans were made and
      * whose policy has a file, each with the resources that were open: its
      * entries on every panel, less the package's own Roles resource and a
-     * class that extends it. A model that is left with no entry is not
-     * among them.
+     * class that extends it, and less a resource on a panel with strict
+     * authorization: a missing policy refuses everyone there. A model that
+     * is left with no entry is not among them.
      *
      * @param  list<PolicyPlan>  $plans
      *
@@ -141,7 +143,8 @@ final class ClosingNotice
 
             $entries = array_values(array_filter(
                 $byModel[self::named($plan->model)] ?? [],
-                static fn (EntityEntry $entry): bool => ! is_a($entry->entity->class, RoleResource::class, true),
+                static fn (EntityEntry $entry): bool => ! is_a($entry->entity->class, RoleResource::class, true)
+                    && ! Filament::getPanel($entry->entity->panel)->isAuthorizationStrict(),
             ));
 
             if ($entries !== []) {
@@ -157,7 +160,7 @@ final class ClosingNotice
      * a naming rule finds it and no call is planned for it: Laravel's own
      * rule, or the host's guess.
      */
-    private static function createsAtTarget(PolicyPlan $plan, RegistrationPlan $registration): bool
+    public static function createsAtTarget(PolicyPlan $plan, RegistrationPlan $registration): bool
     {
         return $plan->action === PlanAction::Create && $registration->of($plan->model) === null;
     }
@@ -170,7 +173,7 @@ final class ClosingNotice
      * policy that is there, is not in force and gets no call stays as it
      * is.
      */
-    private static function wouldBeInForce(PolicyPlan $plan, RegistrationPlan $registration): bool
+    public static function wouldBeInForce(PolicyPlan $plan, RegistrationPlan $registration): bool
     {
         foreach (array_keys($registration->waiting) as $waiting) {
             if (self::named((string) $waiting) === self::named($plan->model)) {
@@ -219,7 +222,7 @@ final class ClosingNotice
                 }
             }
         } catch (Throwable $thrown) {
-            $reason = trim((string) preg_replace('/\s+/', ' ', $thrown->getMessage()));
+            $reason = Text::oneLine($thrown->getMessage());
 
             return [self::sentence(sprintf(self::ROLES_NOT_COUNTED, rtrim($reason === '' ? $thrown::class : $reason, '.')))];
         }

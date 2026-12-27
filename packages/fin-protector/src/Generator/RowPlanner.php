@@ -12,6 +12,7 @@ use FinityLabs\FinProtector\Enums\RowsState;
 use FinityLabs\FinProtector\Registry\PackageLocator;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use FinityLabs\FinProtector\Roles\PermissionRows;
+use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Contracts\Container\Container;
 use Throwable;
 
@@ -151,7 +152,7 @@ final class RowPlanner
             try {
                 $done = $this->rows->create($due);
             } catch (Throwable $thrown) {
-                $reason = self::oneLine($thrown->getMessage());
+                $reason = Text::oneLine($thrown->getMessage());
                 $reason = $reason === '' ? $thrown::class : $reason;
 
                 return array_map(static fn (RowPlan $plan): RowPlan => $plan->with(failed: $reason), $plans);
@@ -247,13 +248,5 @@ final class RowPlanner
     private static function spelled(string $class): string
     {
         return strtolower(ltrim($class, '\\'));
-    }
-
-    /**
-     * A text of someone else's on one line.
-     */
-    private static function oneLine(string $text): string
-    {
-        return trim((string) preg_replace('/\s+/', ' ', $text));
     }
 }

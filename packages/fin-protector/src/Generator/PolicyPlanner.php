@@ -8,11 +8,13 @@ use Filament\Facades\Filament;
 use FinityLabs\FinProtector\Contracts\BuildsPermissionKeys;
 use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Enums\EntityType;
+use FinityLabs\FinProtector\Enums\MethodShape;
 use FinityLabs\FinProtector\Enums\PlanAction;
 use FinityLabs\FinProtector\Enums\PolicyGap;
 use FinityLabs\FinProtector\Enums\PolicyOwnership;
 use FinityLabs\FinProtector\Files\PhpFile;
 use FinityLabs\FinProtector\FinProtectorPlugin;
+use FinityLabs\FinProtector\Policies\RolePolicy;
 use FinityLabs\FinProtector\Registry\KeyBuilder;
 use FinityLabs\FinProtector\Registry\PackageLocator;
 use FinityLabs\FinProtector\Registry\PanelContext;
@@ -21,6 +23,7 @@ use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use ParseError;
 use ReflectionClass;
 use ReflectionMethod;
 use Spatie\Permission\PermissionRegistrar;
@@ -43,12 +46,17 @@ use Throwable;
  * already, so what it inherits can be asked. A policy file that is on disk
  * and not in force is read as text alone: what such a class inherits is
  * known only where it extends nothing and uses no trait but Laravel's own
- * for policies, whose methods are fixed.
+ * for policies, whose methods are fixed. A policy the run does not edit is
+ * read as text too, for the shape of a method that does not name its key, a
+ * package's under vendor among them, and nothing is written there.
+ *
+ * Every plan carries what the planner knows as values beside its sentences:
+ * the facts, which say what is there before the run.
  *
  * @phpstan-import-type ClassMap from PhpFile
  *
- * @phpstan-type Subject array{model: string, entries: list<EntityEntry>, target: PolicyTarget, policy: string|null, wanted: array<string, string>, abilities: array<string, string>, declared: list<string>, refused: list<string>}
- * @phpstan-type Given array{targets: array<string, PolicyTarget>, policies: array<string, string|null>, broken: array<string, string>, ownerships: array<string, PolicyOwnership>, unread: string|null}
+ * @phpstan-type Subject array{model: string, entries: list<EntityEntry>, target: PolicyTarget, policy: string|null, wanted: array<string, string>, abilities: array<string, string>, declared: list<string>, refused: list<string>, keys: array<string, list<string>>, noMethod: array<string, string>, facts: PolicyFacts}
+ * @phpstan-type Given array{targets: array<string, PolicyTarget>, policies: array<string, string|null>, broken: array<string, string>, unmade: array<string, array{notMade: string, gone: bool, file: string|null}>, ownerships: array<string, PolicyOwnership>, unread: string|null}
  * @phpstan-type Reading array{missing: list<string>, notPublic: list<string>, notNaming: array<string, string>, hasBefore: bool}
  * @phpstan-type Opened array{code: string|null, php: PhpFile|null, map: ClassMap|null, problem: string|null, holdsNoClass: bool}
  * @phpstan-type FreshNames array{userClass: string, user: string, userImport: bool, model: string, modelImport: bool, aside: string|null}
@@ -182,6 +190,28 @@ final class PolicyPlanner
     }
 
     /**
+     * Whether a plan's note is the one about a policy that only a panel
+     * registers, which a package's model with no policy carries.
+     */
+    public static function isAboutTheConsole(string $note): bool
+    {
+        return $note === self::NOT_SEEN_FROM_THE_CONSOLE;
+    }
+
+    /**
+     * Whether a model was skipped because Laravel has a policy for it that
+     * could not be made: its class is gone, its file does not parse, or its
+     * constructor throws. Read from the plan's facts, and never from its
+     * sentence. Not said of the role model while a panel registers the
+     * shipped role policy: a run says of that model that the shipped policy
+     * decides.
+     */
+    public static function couldNotBeMade(PolicyPlan $plan): bool
+    {
+        return $plan->facts?->notMade !== null && ! $plan->facts->isRoleModel;
+    }
+
+    /**
      * One plan per model, in the registry's order, then one skipped plan per
      * resource whose model class does not exist. Each model's plan carries
      * the class Laravel gave for the model, or null.
@@ -215,7 +245,10 @@ final class PolicyPlanner
             try {
                 $plans[] = $this->planOf((string) $model, $entries, $given, in_array(strtolower(ltrim((string) $model, '\\')), $forced, true))->with(gave: $gave);
             } catch (Throwable $thrown) {
-                $plans[] = new PolicyPlan((string) $model, PlanAction::Skip, refused: [sprintf(self::NOT_PLANNED, $thrown->getMessage())], gave: $gave);
+                $reason = sprintf(self::NOT_PLANNED, $thrown->getMessage());
+
+                // What threw may be the reading of the abilities itself, so the facts hold none.
+                $plans[] = new PolicyPlan((string) $model, PlanAction::Skip, refused: [$reason], gave: $gave, facts: $this->unplannedFacts((string) $model, $given, $reason));
             }
         }
 
@@ -226,7 +259,7 @@ final class PolicyPlanner
      * Every model, before any plan: where its policy goes, the class Laravel
      * gives for it, asked once, and whose policy that is among all of them.
      * A model whose policy cannot be made is left out of the comparison and
-     * carries the reason.
+     * carries the reason, the message alone, and whether its class is gone.
      *
      * @param  list<string>  $models
      *
@@ -237,6 +270,7 @@ final class PolicyPlanner
         $targets = [];
         $policies = [];
         $broken = [];
+        $unmade = [];
 
         foreach ($models as $model) {
             try {
@@ -251,6 +285,7 @@ final class PolicyPlanner
                 $policy = Gate::getPolicyFor($model);
             } catch (Throwable $thrown) {
                 $broken[$model] = sprintf(self::NOT_MADE, $thrown->getMessage());
+                $unmade[$model] = ['notMade' => Text::oneLine($thrown->getMessage()), 'gone' => self::isGone($model), 'file' => $thrown instanceof ParseError ? $thrown->getFile() : null];
 
                 continue;
             }
@@ -267,7 +302,7 @@ final class PolicyPlanner
             $unread = sprintf(self::NOT_PLANNED, $thrown->getMessage());
         }
 
-        return ['targets' => $targets, 'policies' => $policies, 'broken' => $broken, 'ownerships' => $ownerships, 'unread' => $unread];
+        return ['targets' => $targets, 'policies' => $policies, 'broken' => $broken, 'unmade' => $unmade, 'ownerships' => $ownerships, 'unread' => $unread];
     }
 
     /**
@@ -280,25 +315,38 @@ final class PolicyPlanner
      */
     private function planOf(string $model, array $entries, array $given, bool $forced): PolicyPlan
     {
+        $policy = $given['policies'][$model] ?? null;
+        $unmade = $given['unmade'][$model] ?? null;
+        $abilities = $this->abilitiesOf($entries);
+        $isRoleModel = $this->isRoleModelUnderTheShippedPolicy($model);
+        $unplanned = $given['broken'][$model] ?? $given['unread'];
+        $ownership = $given['ownerships'][$model] ?? PolicyOwnership::Shared;
+
+        $facts = match (true) {
+            $isRoleModel => new PolicyFacts(policy: $policy, policyFile: self::fileOf($policy) ?? $unmade['file'] ?? null, gone: $unmade['gone'] ?? false, notMade: $unmade['notMade'] ?? null, isRoleModel: true),
+            $unmade !== null => new PolicyFacts(policyFile: $unmade['file'], gone: $unmade['gone'], notMade: $unmade['notMade']),
+            $unplanned !== null => $this->unplannedFacts($model, $given, $unplanned),
+            default => new PolicyFacts(ownership: $ownership, policy: $policy, policyFile: self::fileOf($policy)),
+        };
+
         $subject = [
             'model' => $model,
             'entries' => $entries,
             'target' => $given['targets'][$model] ?? new PolicyTarget(null, null, null),
-            'policy' => $given['policies'][$model] ?? null,
-            ...$this->abilitiesOf($entries),
+            'policy' => $policy,
+            ...$abilities,
+            'facts' => $facts->with(abilities: $abilities['keys'], noMethod: $abilities['noMethod']),
         ];
 
-        if ($this->isRoleModelUnderTheShippedPolicy($model)) {
+        if ($isRoleModel) {
             return $this->roleModelPlan($subject);
         }
-
-        $unplanned = $given['broken'][$model] ?? $given['unread'];
 
         if ($unplanned !== null) {
             return $this->skipped($subject, $unplanned);
         }
 
-        return match ($given['ownerships'][$model] ?? PolicyOwnership::Shared) {
+        return match ($ownership) {
             PolicyOwnership::None => $this->atTheTarget($subject, null, $forced),
             PolicyOwnership::Namesake => $this->atTheTarget($subject, $subject['policy'], $forced),
             PolicyOwnership::Own => $this->inForce($subject, false, $forced),
@@ -310,6 +358,27 @@ final class PolicyPlanner
     }
 
     /**
+     * The facts of a model that could not be planned, but for its abilities.
+     * Where a policy answers, it is named with the reason nothing is known
+     * of its methods. Where Laravel was asked and gave none, that is known.
+     * Where Laravel was not asked or could not say, only the reason is.
+     *
+     * @param  Given  $given
+     */
+    private function unplannedFacts(string $model, array $given, string $reason): PolicyFacts
+    {
+        if (! array_key_exists($model, $given['policies'])) {
+            return new PolicyFacts(notRead: $reason);
+        }
+
+        $policy = $given['policies'][$model];
+
+        return $policy === null
+            ? new PolicyFacts(ownership: PolicyOwnership::None)
+            : new PolicyFacts(policy: $policy, policyFile: self::fileOf($policy), notRead: $reason);
+    }
+
+    /**
      * The model's abilities: the union over its entries, first entry first,
      * each with the method Laravel calls for it. An ability with more than
      * one key, with no key, or with a name that cannot be a method gets no
@@ -318,7 +387,7 @@ final class PolicyPlanner
      *
      * @param  list<EntityEntry>  $entries
      *
-     * @return array{wanted: array<string, string>, abilities: array<string, string>, declared: list<string>, refused: list<string>} wanted is method name => key, abilities is method name => ability, declared is every declared ability's method name in lower case
+     * @return array{wanted: array<string, string>, abilities: array<string, string>, declared: list<string>, refused: list<string>, keys: array<string, list<string>>, noMethod: array<string, string>} wanted is method name => key, abilities is method name => ability, declared is every declared ability's method name in lower case, keys is every ability's keys, under its method's name or under its own where it gets no method, and noMethod is ability => why it gets none
      */
     private function abilitiesOf(array $entries): array
     {
@@ -356,6 +425,8 @@ final class PolicyPlanner
         $wanted = [];
         $abilities = [];
         $refused = [];
+        $known = [];
+        $noMethod = [];
 
         foreach ($keys as $ability => $found) {
             $ability = (string) $ability;
@@ -363,14 +434,22 @@ final class PolicyPlanner
 
             if (count($found) > 1) {
                 $refused[] = sprintf(self::SEVERAL_KEYS, $ability, count($found) === 2 ? 'two' : (string) count($found), implode(', ', $found));
+                $noMethod[$ability] = 'several-keys';
             } elseif ($found === []) {
                 $refused[] = sprintf(self::NO_KEY, $ability);
+                $noMethod[$ability] = 'no-key';
             } elseif ($name === null || $taken[strtolower($name)] > 1) {
                 $refused[] = sprintf(self::NO_METHOD_NAME, $ability);
+                $noMethod[$ability] = 'no-method-name';
             } else {
                 $wanted[$name] = $found[0];
                 $abilities[$name] = $ability;
+                $known[$name] = $found;
+
+                continue;
             }
+
+            $known[$ability] = $found;
         }
 
         return [
@@ -378,6 +457,8 @@ final class PolicyPlanner
             'abilities' => $abilities,
             'declared' => array_map('strval', array_keys($taken)),
             'refused' => $refused,
+            'keys' => $known,
+            'noMethod' => $noMethod,
         ];
     }
 
@@ -411,8 +492,10 @@ final class PolicyPlanner
     /**
      * The role model while the shipped role policy is registered: always
      * skipped. With a policy of the host's own in force, the plan names it
-     * and the declared methods it lacks. Nothing is read from its file and
-     * nothing is planned into it.
+     * and the declared methods it lacks. Nothing is planned into its file.
+     * What its methods do is read for the plan's facts alone: no line of a
+     * run says it. The package's own role policy, which a booted panel puts
+     * there, asks through a helper, so nothing is read of its methods.
      *
      * @param  Subject  $subject
      */
@@ -421,7 +504,7 @@ final class PolicyPlanner
         $policy = $subject['policy'];
 
         if ($policy === null) {
-            return new PolicyPlan($subject['model'], PlanAction::Skip, notes: [self::SHIPPED_ROLE_POLICY], package: $subject['target']->package);
+            return new PolicyPlan($subject['model'], PlanAction::Skip, notes: [self::SHIPPED_ROLE_POLICY], package: $subject['target']->package, facts: $subject['facts']);
         }
 
         $lacks = array_values(array_filter(
@@ -429,12 +512,20 @@ final class PolicyPlanner
             static fn (string $name): bool => ! (class_exists($policy, false) && method_exists($policy, $name)),
         ));
 
+        $facts = $subject['facts']->with(missing: $lacks);
+
+        if (! self::same($policy, RolePolicy::class)) {
+            $reading = $this->reading($subject, $policy, null, null);
+            $facts = $facts->with(notPublic: $reading['notPublic'], notNaming: $this->shapesInFileOf($policy, $reading['notNaming']), hasBefore: $reading['hasBefore']);
+        }
+
         return new PolicyPlan(
             $subject['model'],
             PlanAction::Skip,
             policy: $policy,
             notes: [sprintf(self::HOST_ROLE_POLICY, $policy), ...($lacks === [] ? [] : [sprintf(self::LACKS, implode(', ', $lacks))])],
             package: $subject['target']->package,
+            facts: $facts,
         );
     }
 
@@ -457,6 +548,10 @@ final class PolicyPlanner
     private function atTheTarget(array $subject, ?string $namesake, bool $forced): PolicyPlan
     {
         $target = $subject['target'];
+
+        if ($namesake !== null) {
+            $subject['facts'] = $subject['facts']->with(namesake: $this->answeredFor($subject['model'], $namesake));
+        }
 
         if ($target->class === null || $target->file === null) {
             return $this->skipped($subject, (string) $target->reason);
@@ -531,6 +626,8 @@ final class PolicyPlanner
             ? sprintf(self::LEFT_BEHIND, $this->layout->relative($files[0]))
             : sprintf(self::SEVERAL_TAKE, implode(', ', array_map(fn (string $file): string => $this->layout->relative($file), array_map('strval', array_keys($taking)))));
 
+        $subject['facts'] = $subject['facts']->with(movedFrom: $taking === [] ? [$files[0]] : array_map('strval', array_keys($taking)));
+
         return $this->created($subject, null, $forced, [$warning]);
     }
 
@@ -556,11 +653,11 @@ final class PolicyPlanner
         $class = (string) $target->class;
 
         if ($subject['wanted'] === [] && $subject['refused'] === [] && $namesake === null) {
-            return new PolicyPlan($model, PlanAction::Skip, notes: [self::STAYS_OPEN], package: $target->package);
+            return new PolicyPlan($model, PlanAction::Skip, notes: [self::STAYS_OPEN], package: $target->package, facts: $subject['facts']->with(staysOpen: true));
         }
 
         if ($subject['wanted'] === []) {
-            return new PolicyPlan($model, $subject['refused'] === [] ? PlanAction::Keep : PlanAction::Skip, refused: $subject['refused'], package: $target->package);
+            return new PolicyPlan($model, $subject['refused'] === [] ? PlanAction::Keep : PlanAction::Skip, refused: $subject['refused'], package: $target->package, facts: $subject['facts']);
         }
 
         $type = $this->userType->for($this->panelsOf($subject['entries']));
@@ -592,7 +689,7 @@ final class PolicyPlanner
         $notes = [];
 
         if ($namesake !== null) {
-            $notes[] = sprintf(self::A_NAMESAKES, $namesake, $this->answeredFor($model, $namesake) ?? 'another model');
+            $notes[] = sprintf(self::A_NAMESAKES, $namesake, $subject['facts']->namesake ?? 'another model');
         }
 
         if ($target->package !== null) {
@@ -615,6 +712,7 @@ final class PolicyPlanner
             refused: $subject['refused'],
             result: $result,
             package: $target->package,
+            facts: $subject['facts'],
         );
     }
 
@@ -652,8 +750,10 @@ final class PolicyPlanner
      * A policy the run does not edit: one in a package, a parent's, one
      * that answers for more than this model, one that no rule can place.
      * The plan says what it lacks for this model, what Laravel cannot call
-     * and what does not name its key. Its file is not read: a loaded class
-     * says what it has, and the registry has read what its methods name.
+     * and what does not name its key. A loaded class says what it has, and
+     * the registry has read what its methods name. The file is read as text
+     * for one thing: what a method that does not name its key does instead.
+     * Nothing is written there.
      *
      * @param  Subject  $subject
      * @param  string  $lead  the sentence that says why it is not edited
@@ -678,6 +778,12 @@ final class PolicyPlanner
             notes: [...($kept ? [] : [$lead]), ...$found, ...$subject['refused']],
             asides: $reading['hasBefore'] ? [self::HAS_BEFORE] : [],
             package: $subject['target']->package,
+            facts: $subject['facts']->with(
+                missing: $reading['missing'],
+                notPublic: $reading['notPublic'],
+                notNaming: $this->shapesInFileOf($class, $reading['notNaming']),
+                hasBefore: $reading['hasBefore'],
+            ),
         );
     }
 
@@ -707,6 +813,18 @@ final class PolicyPlanner
         $code = $opened['code'];
         $reading = $this->reading($subject, $class, $php, $map);
         $asides = $reading['hasBefore'] ? [self::HAS_BEFORE] : [];
+        $opens = $php !== null && $map !== null && $code !== null;
+
+        // Every plan from here on carries these, whatever a forced run does: they say what is there before it.
+        $facts = $subject['facts'] = $subject['facts']->with(
+            editable: $opens,
+            missing: $reading['missing'],
+            notPublic: $reading['notPublic'],
+            notNaming: self::shaped($reading['notNaming'], $php, $map),
+            hasBefore: $reading['hasBefore'],
+            // The reason is one only of a policy that answers: a written one that is not in force answers for nothing yet.
+            notRead: $opens || $subject['policy'] === null ? null : $opened['problem'],
+        );
 
         if ($php === null || $map === null || $code === null) {
             $notes = [...$lead, ...$this->notesOf($reading)];
@@ -716,7 +834,7 @@ final class PolicyPlanner
                 return $this->skipped($subject, (string) $opened['problem'], $class, $notes);
             }
 
-            return new PolicyPlan($model, PlanAction::Keep, policy: $class, file: $file, notes: $notes, asides: $asides, refused: $subject['refused'], source: $code, package: $package);
+            return new PolicyPlan($model, PlanAction::Keep, policy: $class, file: $file, notes: $notes, asides: $asides, refused: $subject['refused'], source: $code, package: $package, facts: $facts);
         }
 
         $stale = $this->methodsForNoAbility($subject, $php, $map);
@@ -734,7 +852,7 @@ final class PolicyPlanner
         $refused = [...($forcing['refused'] ?? []), ...$subject['refused']];
 
         if ($reading['missing'] === [] && $replace === []) {
-            return new PolicyPlan($model, PlanAction::Keep, policy: $class, file: $file, notes: $notes, asides: $asides, refused: $refused, source: $code, package: $package);
+            return new PolicyPlan($model, PlanAction::Keep, policy: $class, file: $file, notes: $notes, asides: $asides, refused: $refused, source: $code, package: $package, facts: $facts);
         }
 
         $namespace = $map['namespace'];
@@ -784,6 +902,7 @@ final class PolicyPlanner
             source: $code,
             result: $result,
             package: $package,
+            facts: $facts,
         );
     }
 
@@ -1100,6 +1219,49 @@ final class PolicyPlanner
     }
 
     /**
+     * The methods that do not name their key, each with what it does
+     * instead, as the class's own file has it: the file of a policy the run
+     * does not edit, which is read as text. Where the file cannot be read or
+     * does not hold the class, each is anything else.
+     *
+     * @param  array<string, string>  $notNaming  method name => the key it should name
+     *
+     * @return array<string, array{key: string, shape: MethodShape, checks: string|null}>
+     */
+    private function shapesInFileOf(string $class, array $notNaming): array
+    {
+        if ($notNaming === []) {
+            return [];
+        }
+
+        $opened = $this->open($class, self::fileOf($class));
+
+        return self::shaped($notNaming, $opened['php'], $opened['map']);
+    }
+
+    /**
+     * The same from a file that is read already. A method the file does not
+     * write itself, inherited or a trait's, is anything else.
+     *
+     * @param  array<string, string>  $notNaming  method name => the key it should name
+     * @param  ClassMap|null  $map
+     *
+     * @return array<string, array{key: string, shape: MethodShape, checks: string|null}>
+     */
+    private static function shaped(array $notNaming, ?PhpFile $php, ?array $map): array
+    {
+        $shaped = [];
+
+        foreach ($notNaming as $name => $key) {
+            $shape = $php === null || $map === null ? null : $php->shapeOf($map, $name);
+
+            $shaped[$name] = ['key' => $key, ...($shape ?? ['shape' => MethodShape::Other, 'checks' => null])];
+        }
+
+        return $shaped;
+    }
+
+    /**
      * Whether the registry's reading of this class says the method for the
      * ability is there and does not name its key.
      *
@@ -1316,7 +1478,7 @@ final class PolicyPlanner
 
         foreach ($this->registry->entities() as $entry) {
             if ($entry->entity->type === EntityType::Resource && $entry->entity->model === null) {
-                $plans[$entry->entity->class] ??= new PolicyPlan($entry->entity->class, PlanAction::Skip, refused: [self::NO_MODEL]);
+                $plans[$entry->entity->class] ??= new PolicyPlan($entry->entity->class, PlanAction::Skip, refused: [self::NO_MODEL], facts: new PolicyFacts);
             }
         }
 
@@ -1361,7 +1523,8 @@ final class PolicyPlanner
      *
      * It carries the policy's file only where the refusal is about adding
      * to a policy that was read and is left as it is: such a policy can
-     * still be registered. Every other skipped plan carries none.
+     * still be registered. Every other skipped plan carries none. The facts
+     * are the subject's, as the caller left them.
      *
      * @param  Subject  $subject
      * @param  list<string>  $notes
@@ -1376,6 +1539,7 @@ final class PolicyPlanner
             notes: $notes,
             refused: [$reason, ...$subject['refused']],
             package: $subject['target']->package,
+            facts: $subject['facts'],
         );
     }
 
@@ -1472,6 +1636,38 @@ final class PolicyPlanner
     private static function takesRecord(string $method): bool
     {
         return str_contains(explode("\n", $method, 2)[0], ', ');
+    }
+
+    /**
+     * The file of a class that is loaded, as a full path, or null where the
+     * class is not loaded or has no file on disk.
+     */
+    private static function fileOf(?string $class): ?string
+    {
+        if ($class === null || ! class_exists($class, false)) {
+            return null;
+        }
+
+        $file = (new ReflectionClass($class))->getFileName();
+
+        return is_string($file) && is_file($file) ? $file : null;
+    }
+
+    /**
+     * Whether the Gate's own map holds a policy class for the model that is
+     * not there. A class whose file fails while it loads counts as there:
+     * that policy cannot be made, and it is not gone. A Gate that cannot be
+     * asked says nothing.
+     */
+    private static function isGone(string $model): bool
+    {
+        try {
+            $registered = Gate::policies()[$model] ?? null;
+
+            return is_string($registered) && ! class_exists($registered);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private static function same(string $one, string $other): bool

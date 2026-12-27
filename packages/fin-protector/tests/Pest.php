@@ -45,7 +45,7 @@ uses(OptionsTestCase::class)->in('Feature/Roles/Options');
 uses(SelectTestCase::class)->in('Feature/Roles/Select');
 uses(TeamsTestCase::class)->in('Feature/Roles/Teams');
 uses(TenancyTestCase::class)->in('Feature/Roles/Tenancy');
-uses(GeneratorTestCase::class)->in('Feature/Generator');
+uses(GeneratorTestCase::class)->in('Feature/Generator', 'Feature/Checks');
 
 /*
  * tests/Fixtures/packages stands in for a second vendor directory. Composer
@@ -368,6 +368,27 @@ function finProtectorGenerate(array $parameters = [], ?BufferedOutput $output = 
     unset($_ENV['SHELL_VERBOSITY'], $_SERVER['SHELL_VERBOSITY']);
 
     $exit = Artisan::call('fin-protector:generate', $parameters, $output);
+    $printed = Artisan::output();
+
+    return [$exit, finProtectorPrinted($printed), $printed];
+}
+
+/**
+ * One run of the check, as a developer or a CI job types it. A verbosity an
+ * earlier run left in SHELL_VERBOSITY is taken away first, for the reason
+ * finProtectorGenerate() gives.
+ *
+ * @param  array<string, mixed>  $parameters  an option under its name with its dashes
+ * @param  BufferedOutput|null  $output  an output of the test's own, to watch the lines as they are written
+ *
+ * @return array{0: int, 1: list<string>, 2: string} the exit code, the lines as finProtectorPrinted() reads them, and the text as it was printed
+ */
+function finProtectorCheck(array $parameters = [], ?BufferedOutput $output = null): array
+{
+    putenv('SHELL_VERBOSITY');
+    unset($_ENV['SHELL_VERBOSITY'], $_SERVER['SHELL_VERBOSITY']);
+
+    $exit = Artisan::call('fin-protector:check', $parameters, $output);
     $printed = Artisan::output();
 
     return [$exit, finProtectorPrinted($printed), $printed];

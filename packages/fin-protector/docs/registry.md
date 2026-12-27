@@ -66,25 +66,25 @@ A finding is one mistake found while reading the panels, the classes and the con
 
 A `Finding` has `type`, `subject` (a class name, a plugin id or a config key), `details` (an array) and `panel` (`null` for a mistake that belongs to no panel). Its `type` is a `FindingType`:
 
-| Type | For example |
-|---|---|
-| `UnknownArgument` | an attribute argument or a config name the package does not read |
-| `RepeatedAttribute` | `#[Permissions]` twice on one class |
-| `UnreadableAttribute` | an attribute whose arguments throw |
-| `MethodNotCallable` | a `getPermission…()` method that is not public and static, or takes arguments |
-| `MethodFailed` | a `getPermission…()` method that throws |
-| `InvalidValue` | a value of the wrong type or shape, in a declaration or in the config |
-| `UnknownAbility` | `only`, `except` or `keys` naming an ability the class does not have |
-| `IneffectiveField` | `only` or `except` on a page or a widget |
-| `MisplacedDeclaration` | a declaration on a resource's own page |
-| `ModelNotFound` | a resource whose model class does not exist |
-| `ClassFailed` | a class that does not load, or a method of a class or of a resolver that throws |
-| `PluginFailed` | a plugin's `getCustomPermissions()` that throws, does not return an array, or returns an entry the package cannot read |
-| `UnmatchedConfigEntry` | an `exclude`, `exclude_panels` or `overrides` entry that matches nothing |
-| `UnsafeKey` | a key Spatie cannot take safely: empty, made only of digits, or holding a separator or a wildcard |
-| `ResolverFailed` | a resolver class in the config that cannot be used |
+| Type | Its value | For example |
+|---|---|---|
+| `UnknownArgument` | `unknown-argument` | an attribute argument or a config name the package does not read |
+| `RepeatedAttribute` | `repeated-attribute` | `#[Permissions]` twice on one class |
+| `UnreadableAttribute` | `unreadable-attribute` | an attribute whose arguments throw |
+| `MethodNotCallable` | `method-not-callable` | a `getPermission…()` method that is not public and static, or takes arguments |
+| `MethodFailed` | `method-failed` | a `getPermission…()` method that throws |
+| `InvalidValue` | `invalid-value` | a value of the wrong type or shape, in a declaration or in the config |
+| `UnknownAbility` | `unknown-ability` | `only`, `except` or `keys` naming an ability the class does not have |
+| `IneffectiveField` | `ineffective-field` | `only` or `except` on a page or a widget |
+| `MisplacedDeclaration` | `misplaced-declaration` | a declaration on a resource's own page |
+| `ModelNotFound` | `model-not-found` | a resource whose model class does not exist |
+| `ClassFailed` | `class-failed` | a class that does not load, or a method of a class or of a resolver that throws |
+| `PluginFailed` | `plugin-failed` | a plugin's `getCustomPermissions()` that throws, does not return an array, or returns an entry the package cannot read |
+| `UnmatchedConfigEntry` | `unmatched-config-entry` | an `exclude`, `exclude_panels` or `overrides` entry that matches nothing |
+| `UnsafeKey` | `unsafe-key` | a key Spatie cannot take safely: empty, made only of digits, or holding a separator or a wildcard |
+| `ResolverFailed` | `resolver-failed` | a resolver class in the config that cannot be used |
 
-With `app.debug` on, the role editor shows the findings in a box above the tree. Your own test can keep them at zero:
+With `app.debug` on, the role editor shows the findings in a box above the tree. `php artisan fin-protector:check` lists the findings and the collisions on the console, under these values ([Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#what-it-finds)). Your own test can keep them at zero:
 
 ```php
 use FinityLabs\FinProtector\Facades\FinProtector;
@@ -98,9 +98,9 @@ it('declares its permissions without mistakes', function () {
 
 A `Collision` is one permission claimed by more than one source. Every source keeps its key; each is told who else claims it. A collision's `type` is a `CollisionType`:
 
-- `SameKey`: two different sources built or declared the same key. They are one permission: ticking one ticks the other.
-- `CaseOnly`: two keys differ only in case. A database that compares names without case keeps them as one row, so the editor lets nobody tick them.
-- `AbilityName`: a key is also the name of an ability. Spatie answers a Gate check with the permission of the same name, so whoever holds it passes that ability's policy check on every model that has the ability, whatever the policy says.
+- `SameKey` (`same-key`): two different sources built or declared the same key. They are one permission: ticking one ticks the other.
+- `CaseOnly` (`case-only`): two keys differ only in case. A database that compares names without case keeps them as one row, so the editor lets nobody tick them.
+- `AbilityName` (`ability-name`): a key is also the name of an ability. Spatie answers a Gate check with the permission of the same name, so whoever holds it passes that ability's policy check on every model that has the ability, whatever the policy says.
 
 A collision has `keys`, `sources` (a class name, `plugin:<id>` or `config`) and, for `AbilityName`, the `models` that offer the ability. For a resource's keys the class a collision names is the resource's model, where a `Permission`'s `sources` names the resource. The editor shows collisions with debug on or off; giving a source a key of its own, with `key` or `keys`, settles one.
 

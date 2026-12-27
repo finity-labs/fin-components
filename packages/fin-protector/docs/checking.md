@@ -1,0 +1,330 @@
+# Checking
+
+`php artisan fin-protector:check` lists what is open, broken or left over in an app's permissions. It reads what the app declares, its policies, the calls in the provider `fin-protector:generate` writes and the permission rows. It prints a line for what it finds, a count and an exit code a CI job can use, and it changes nothing. The command is there from 0.2.0.
+
+```bash
+php artisan fin-protector:check
+```
+
+## What it reads
+
+- **The declarations:** every resource, page and widget the panels have, the custom permissions, the mistakes found on the way and the keys claimed twice ([The registry](https://github.com/finity-labs/fin-protector/blob/main/docs/registry.md)).
+- **The policies:** which policy Laravel has for each resource's model, and that policy's file as text. A package's policy under `vendor` is read too.
+- **The provider:** the `Gate::policy()` calls in `app/Providers/ProtectorPolicyServiceProvider.php`.
+- **The permission rows,** on each guard a panel uses.
+
+### The console's view
+
+A command boots no panel. A policy that a panel's plugin registers only when the panel boots is there in a request to that panel and not here. The line of a package's model with no policy says so: `a policy that only a panel registers is not seen from the console`. Where you know that such a policy decides, [accept the finding](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#accepting-a-finding).
+
+The role model is read another way. While a panel has `registerRolePolicy()` on, a missing role policy is not reported, because the package's own decides. A role policy of your own is checked like any other. `generate` does not edit it, so its lines name an edit by hand.
+
+## What a run prints
+
+```text
+  Error App\Models\Report  no policy, so it is open to every panel user: php artisan fin-protector:generate Report
+  Error invoice.publish  App\Policies\InvoicePolicy has no method for publish, so it is open to every panel user: php artisan fin-protector:generate Invoice
+  Warning App\Filament\Pages\OldPage  the entry under exclude in config/fin-protector.php matches nothing: remove the entry, or correct the name
+  Warning customer.view  App\Policies\CustomerPolicy::view() checks view_customer, and the editor shows customer.view: change view_customer to customer.view in app/Policies/CustomerPolicy.php
+  Warning web .. 2 keys have no row: php artisan fin-protector:generate --rows
+  Note     1 policy method that does not check its key
+  Note     2 rows that nothing declares, 1 held by a role: list a key under custom in config/fin-protector.php to declare it
+  Note     1 key that no role holds
+  Note     1 policy file in force for no model
+
+  2 errors, 4 warnings, 4 notes.
+```
+
+An error or a warning is one line. On the left is its level and its subject, which is what an [accept entry](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#accepting-a-finding) names. On the right is what is wrong and, after a colon, what settles it. A few things are printed another way:
+
+- **Keys with no row** are one line per guard, with the number of keys. They stand where the first such key would.
+- **Notes** are one line per kind, with the number of notes.
+- **Row checks that could not run** are one `Skipped` line with the reason ([With no database](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#with-no-database)).
+- **A subject that ends in `.`, `?`, `!` or `:`** stands in single quotes, unless its guard follows it.
+
+Errors come first, then warnings, the skipped part and the notes. Errors and warnings are sorted by subject, and the order is the same on every machine.
+
+The last line is the count. The first two numbers are every error and every warning that is not accepted, each key with no row among them. The third is the number of kinds of note, so it equals the note lines above it. Then comes how many findings are accepted, as in `1 accepted.`, and `Row checks skipped.` where that is so. A run that finds nothing at all prints `Nothing found.` in place of the count.
+
+### `-v`
+
+```bash
+php artisan fin-protector:check -v
+```
+
+With `-v` each key with no row has a line of its own, and so has each note. Accepted findings are listed last. The count is the same. This is the app of the first sample again:
+
+```text
+  Error App\Models\Report  no policy, so it is open to every panel user: php artisan fin-protector:generate Report
+  Error invoice.publish  App\Policies\InvoicePolicy has no method for publish, so it is open to every panel user: php artisan fin-protector:generate Invoice
+  Warning App\Filament\Pages\OldPage  the entry under exclude in config/fin-protector.php matches nothing: remove the entry, or correct the name
+  Warning customer.view  App\Policies\CustomerPolicy::view() checks view_customer, and the editor shows customer.view: change view_customer to customer.view in app/Policies/CustomerPolicy.php
+  Warning report.view [web]  no row on web: php artisan fin-protector:generate --rows
+  Warning report.viewAny [web]  no row on web: php artisan fin-protector:generate --rows
+  Note App\Policies\CustomerPolicy::update .... does not check customer.update
+  Note app/Policies/OrderPolicy.php .................... in force for no model
+  Note export-reports [web] ...................... declared by nothing; 1 role
+  Note invoice.publish [web] ................................ no role holds it
+  Note legacy.import [web] ...................... declared by nothing; 0 roles
+
+  2 errors, 4 warnings, 4 notes.
+```
+
+### `--strict`
+
+```bash
+php artisan fin-protector:check --strict
+```
+
+It prints the same lines and is harder to pass:
+
+| What the run found | Exit code | With `--strict` |
+|---|---|---|
+| Nothing, only notes, or only accepted findings | 0 | 0 |
+| A warning | 0 | 1 |
+| Row checks that could not run | 0 | 1 |
+| An error | 1 | 1 |
+
+### With no database
+
+Where no database answers, or there is no permissions table, the code is still checked. The row checks are skipped: one line names them with the reason, and the count says so. The same happens where the permissions table is there and the tables of the roles are not, or can't be read: the reason then begins with `the roles could not be read` and ends with the database's message, and no finding about a row is reported, not even a key with no row.
+
+```text
+  Error App\Models\Report  no policy, so it is open to every panel user: php artisan fin-protector:generate Report
+  Error invoice.publish  App\Policies\InvoicePolicy has no method for publish, so it is open to every panel user: php artisan fin-protector:generate Invoice
+  Warning App\Filament\Pages\OldPage  the entry under exclude in config/fin-protector.php matches nothing: remove the entry, or correct the name
+  Warning customer.view  App\Policies\CustomerPolicy::view() checks view_customer, and the editor shows customer.view: change view_customer to customer.view in app/Policies/CustomerPolicy.php
+  Skipped rows . the permission tables are missing: the row checks did not run
+  Note     1 policy method that does not check its key
+  Note     1 policy file in force for no model
+
+  2 errors, 2 warnings, 2 notes. Row checks skipped.
+```
+
+The exit code is then that of the code checks, and a strict run exits 1. An accept entry about a row is not called stale on such a run, because nothing could show its finding.
+
+## What it finds
+
+Each finding has a type. The lines don't print it: `--json` does, and an accepted finding has it on its line under `-v`. The tables give each type's subject, which is what you write into the accept list.
+
+### Errors
+
+An error is an open door, or a policy that cannot do its work. It exits 1.
+
+| Type | What is wrong | Subject | What settles it |
+|---|---|---|---|
+| `no-policy` | Laravel gives no policy for a resource's model, or gives the policy of another model. Where a policy file looks like the model's from before a move, the line names it. | the model | `php artisan fin-protector:generate <Name>`. For a resource that declares no ability: declare one, or accept the finding. Where no policy can be written, the line gives the reason. |
+| `no-method` | The policy has no method for a declared ability, or the ability can get none: it has no key, several keys, or a name that cannot be a method. | the ability's key; `<model>::<ability>` where it has no key or several | In a policy of your app: `php artisan fin-protector:generate <Name>`. In a policy the app cannot edit: stop declaring the ability, register a policy of your own for the model, or accept the finding. For an ability that can get none: correct the declaration. |
+| `policy-method-not-public` | The method is there and is not public, so Laravel does not call it. | the ability's key | Make the method public, in the file the line names. |
+| `policy-not-in-force` | A written policy is not the one Laravel gives for the model. | the model | What the line names: `php artisan fin-protector:generate`, the call or the entry to add, `php artisan config:cache` or `composer dump-autoload`. |
+| `policy-class-gone` | A policy class is registered for the model and does not exist. | the model | Take the line out of the provider, then run `php artisan fin-protector:generate <Name>`. For a call that is not in that provider: take the call out, or restore the class. |
+| `policy-not-made` | Laravel has a policy for the model and could not make it: the file does not parse, or the constructor throws. The line gives PHP's message. | the model | Mend the policy. The line names the file where it is known, as it is for a file that does not parse. |
+| `same-key` | Two sources have the same key, so they are one permission. | the key | Pin a key of its own on one of them, with `key` or `keys`, or rename the custom key. |
+| `case-only` | Two keys differ only in case. | the key, in any of its spellings | Pin one spelling on both, or another key on one, or rename the custom key. |
+| `ability-name` | A key is also the name of an ability, so whoever holds it passes that policy check. | the key | Pin a key that is no ability's name, or rename the custom key. |
+
+The line of a missing policy or method also says what follows from it:
+
+- `open to every panel user`: Filament lets everyone in where a policy or a method is missing.
+- `refused for everyone`: the panel has strict authorization, or it is the package's own Roles screen.
+- Both, with the panels named, where the model's panels differ.
+
+A method that is not public always refuses everyone. Where another model's policy answers, the line names the policy that decides and says neither.
+
+### Warnings
+
+A warning is a mistake that leaves something closed or unlisted, a method that does not check the key the editor shows, or a line that does nothing. It exits 0, and 1 with `--strict`.
+
+| Type | What is wrong | Subject | What settles it |
+|---|---|---|---|
+| `stale-key` | A policy method checks another key than the editor shows. | the key the editor shows | `php artisan fin-protector:generate --force <Name>`, where a forced run changes nothing but old keys. Otherwise the line names the two keys and the file to change. For a policy the app cannot edit: pin the key it checks, or accept the finding. |
+| `answers-yes` | The whole method is `return true;`, so it answers yes to everyone. | the key the editor shows | Check the key in the method, or accept the finding. For a policy the app cannot edit: register one of your own, or accept. |
+| `no-row` | A key has no permission row on a panel's guard. | the key | `php artisan fin-protector:generate --rows` |
+| `row-in-another-spelling` | A key's row is stored in another spelling, so a check for the key finds no row. | the key | Pin the stored spelling with `key` or `keys`, or correct the row's name in the database. |
+| `call-outranked` | A call in the provider names a policy, and another registration decides for the model. | the model | Take the line out of the provider. |
+| `not-checked` | The model's policy could not be read or planned, so nothing is said of its methods. | the model | The line gives the reason, or names `php artisan fin-protector:generate --dry-run`, which gives it. |
+| `unmatched-accept-entry` | An accept entry names nothing that was found. | `<type>: <subject>` | Remove the entry. |
+| `invalid-accept-entry` | An accept entry is written wrong. | the type as written, or `check.accept` | Correct the entry. |
+
+The other fifteen are the mistakes the registry finds while it reads the declarations and the config:
+
+| Type | What is wrong |
+|---|---|
+| `unknown-argument` | An attribute argument or a config field the package does not read. |
+| `repeated-attribute` | `#[Permissions]` twice on one class. |
+| `unreadable-attribute` | An attribute whose arguments throw. |
+| `method-not-callable` | A `getPermission…()` method that is not public and static, or takes arguments. |
+| `method-failed` | A `getPermission…()` method that throws. |
+| `invalid-value` | A value of the wrong type or shape. |
+| `unknown-ability` | `only`, `except` or `keys` names an ability the class does not have. |
+| `ineffective-field` | `only` or `except` on a page or a widget. |
+| `misplaced-declaration` | A declaration on a resource's own page. |
+| `model-not-found` | A resource whose model class does not exist. |
+| `class-failed` | A class that does not load, or a method of a class or of a resolver that throws. For a class that does not load, the line says that it was not checked. |
+| `plugin-failed` | A plugin's custom permissions, or one of them, could not be read. |
+| `unmatched-config-entry` | An `exclude`, `exclude_panels` or `overrides` entry that matches nothing. |
+| `unsafe-key` | A key that can have no row: empty, only digits, too long, or with a character a permission name cannot hold. |
+| `resolver-failed` | A resolver class in the config that cannot be used. |
+
+Their subject is what the line prints after the level: mostly the class, else a key, a plugin's or a panel's id, or the name of a config entry. The line says what to correct. A mistake that several panels meet is one line with the panels named.
+
+### Notes
+
+A note never fails a run and cannot be accepted. It tells you something you may want to know.
+
+| Type | What it is | Its line under `-v` |
+|---|---|---|
+| `custom-rule` | A policy method for a declared ability that does not name its key and is neither `stale-key` nor `answers-yes`, or a `before()` method. | `does not check customer.update`, or `may answer before any method` |
+| `undeclared-row` | A row on a panel's guard that nothing declares. List the key under [`custom`](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md#custom) to declare it. No command deletes it. | `declared by nothing; 1 role`, with how many roles hold it |
+| `unheld-key` | A key whose row no role holds. | `no role holds it` |
+| `unused-policy-file` | A policy file of your app that is in force for no model. Whose policy a file is gets told from names and from what Laravel gives, so this can be wrong. | `in force for no model` |
+
+### One line per fact
+
+One thing can show in several places, and it is printed once:
+
+- A model with no policy is one `no-policy` line, not one more for each missing method.
+- A key with no row is `no-row`, and not also a key that no role holds.
+- An ability of a resource with no key is `no-method`, and not also `unsafe-key`.
+- A written policy that is not in force is `policy-not-in-force`, and its file is not also listed as unused.
+
+## Accepting a finding
+
+Some findings are as you want them. List them under `check` in `config/fin-protector.php`, by type and subject. A PHP comment is the place for the reason:
+
+```php
+'check' => [
+    'accept' => [
+        // Tags are open to every panel user on purpose.
+        'no-policy' => [
+            App\Models\Tag::class,
+        ],
+        // The package's policy has no method for it, and no button calls it.
+        'no-method' => ['media.replicate'],
+    ],
+],
+```
+
+Every error and warning can be accepted but the two about the list itself, `unmatched-accept-entry` and `invalid-accept-entry`.
+
+- **What an accepted finding does.** It does not change the exit code, with `--strict` either. The count says how many there are, `-v` lists them, and `--json` marks them.
+- **How an entry matches.** A class name matches in any case, with or without a leading backslash. A key has to be exact. One entry accepts every finding of that type on that subject, so a `no-row` entry covers the key on every guard.
+- **An entry that names nothing found** is an `unmatched-accept-entry` warning, so an old entry does not stay unseen.
+- **A mistake in the list** is an `invalid-accept-entry` warning and never an exception: a type that does not exist, the type of a note, a value that is no list, a subject that is no text. A list under a misspelled name in place of `accept` is not read, and nothing says so.
+
+`generate` does not read the list when it decides what to write. A model whose `no-policy` you accepted still gets its policy from the next full run of `fin-protector:generate`. The entry then names nothing found, and is a warning. For a resource the package is to leave alone, use [`exclude`](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md#exclude).
+
+## `--json`
+
+```bash
+php artisan fin-protector:check --json
+```
+
+It prints one object on one line and nothing else. Laid out for reading:
+
+```json
+{
+    "version": 1,
+    "errors": 1, "warnings": 1, "notes": 1, "accepted": 0,
+    "skipped": [],
+    "findings": [
+        {
+            "level": "error",
+            "type": "no-policy",
+            "subject": "App\\Models\\Report",
+            "guard": null,
+            "file": null,
+            "text": "no policy, so it is open to every panel user",
+            "way_out": "php artisan fin-protector:generate Report",
+            "accepted": false
+        },
+        {
+            "level": "warning",
+            "type": "no-row",
+            "subject": "report.viewAny",
+            "guard": "web",
+            "file": null,
+            "text": "no row on web",
+            "way_out": "php artisan fin-protector:generate --rows",
+            "accepted": false
+        },
+        {
+            "level": "note",
+            "type": "undeclared-row",
+            "subject": "export-reports",
+            "guard": "web",
+            "file": null,
+            "text": "declared by nothing; 0 roles",
+            "way_out": "list the key under custom in config/fin-protector.php to declare it",
+            "accepted": false
+        }
+    ]
+}
+```
+
+| Key | What it holds |
+|---|---|
+| `version` | `1`. It goes up when a key is taken away or changes its meaning, not when one is added. |
+| `errors`, `warnings`, `notes`, `accepted` | The numbers of the count. `notes` is the number of kinds. |
+| `skipped` | Empty, or one entry with `part`, which is `rows`, and the `reason`. |
+| `findings` | Every finding in the order of the lines, each note and each accepted finding among them, with or without `-v`. |
+
+A finding has these keys:
+
+- `level`: `error`, `warning` or `note`.
+- `type` and `subject`: what an accept entry names.
+- `guard` and `file`: `null` where the finding has none. The file is given from the project's root.
+- `text` and `way_out`: the two parts of the right column. `way_out` is empty where there is nothing to do.
+- `accepted`: `true` or `false`.
+
+The exit code is that of a run without `--json`, and `--strict` works with it. `check --json -q` prints nothing, because `-q` silences the object too. The exit code stays.
+
+## Exit codes
+
+| Code | What it means |
+|---|---|
+| 0 | No error is open. With `--strict`, no warning either, and the rows were read. |
+| 1 | An error is open. With `--strict`, an error or a warning, or the row checks could not run. |
+
+A mistyped option exits 1 as well, with Symfony's message, as in every Artisan command. `check` never exits 2.
+
+The command runs the same in production, and prohibiting `generate` does not stop it.
+
+One case is outside these codes. Where PHP cannot compile a policy file, one with the same method twice for example, PHP ends the run with its own message and exit code 255.
+
+## In CI
+
+```bash
+php artisan fin-protector:check
+```
+
+Run it where the database is migrated. It fails the job on an open door or a broken policy.
+
+- With `--strict` it also fails on a warning, and where the rows or the roles can't be read.
+- A job with no database checks the code and passes or fails on that. With `--strict` it always fails.
+- The [accept list](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#accepting-a-finding) keeps the job green on what you want as it is.
+- `--json` is for a tool that reads the findings.
+
+`fin-protector:generate` is not the gate: it exits 0 on things `check` fails on. A full run of it ends with a line that says how many errors and warnings are still open ([Generating policies](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#what-is-still-open)).
+
+## What it does not see
+
+- **A class under `exclude`, or on a panel under `exclude_panels`.** It is not checked, because that is what the two settings mean. A resource you exclude can be open, and the command says nothing of it.
+- **A policy that only a panel registers** ([above](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#the-consoles-view)).
+- **A policy method for an ability no resource declares.**
+- **A call in a provider of your own.** Only the provider `generate` writes is read for calls that do nothing.
+- **A row on a guard no panel uses.**
+
+## It reads only
+
+The command reads only: it writes no file, no row and no cache entry, and starts no process. It asks no question.
+
+Three things are your app's and not the command's, and it cannot promise anything for them:
+
+- What booting the app does. An app that logs every statement gets its log lines, and a daily log can rotate.
+- What a policy's constructor does. Laravel makes each policy to answer which one it has.
+- A policy file PHP cannot compile, which ends the run ([Exit codes](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#exit-codes)).
+
+## What it does not do yet
+
+It takes no model or resource name: a run checks the whole app. It mends nothing and deletes no row. It has no line yet for the rows of a model that moved, for a permission that is listed and not enforced, for who may enter a panel, or for a super admin.

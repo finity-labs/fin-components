@@ -27,8 +27,9 @@ use Throwable;
  * with one of its own. The class the Gate gives for a model is the caller's
  * to ask, once, and to hand in.
  *
- * It never loads a policy class: a policy file is read as text. It writes
- * nothing.
+ * It never loads a policy class: a policy file is read as text. One question
+ * is the exception: unused() asks the Gate for the policy of a model that a
+ * file is named for, and the Gate loads and makes it. It writes nothing.
  */
 final class PolicyOwner
 {
@@ -339,6 +340,115 @@ final class PolicyOwner
     }
 
     /**
+     * The policy files of the app that are in force for no model, as full
+     * paths in path order. A file is in use where one of its classes is
+     * among the classes handed in, is registered for a class or an interface
+     * that exists, or is what the Gate gives for the model it is named for.
+     *
+     * Whose policy a file is gets told by names, so the list is a guess in
+     * places. A file that cannot be read, or that holds no class but
+     * abstract ones, is no policy anything can be said of, and is passed
+     * over.
+     *
+     * The classes are read from the file's text. Two steps load a class,
+     * and neither is about the file's own: namedFor() asks whether a model
+     * is there, and the Gate makes the policy it has for that model. The
+     * second is asked only for a file nothing before it settled, so mostly
+     * for a model no resource shows. A policy that cannot be made is not in
+     * force.
+     *
+     * @param  array<array-key, string>  $inForce  the classes the caller knows to be in force
+     *
+     * @return list<string>
+     */
+    public function unused(array $inForce): array
+    {
+        $used = [];
+
+        foreach ($inForce as $policy) {
+            $used[strtolower(ltrim($policy, '\\'))] = true;
+        }
+
+        foreach (Gate::policies() as $class => $policy) {
+            if (is_string($policy) && self::existsAsAny((string) $class)) {
+                $used[strtolower(ltrim($policy, '\\'))] = true;
+            }
+        }
+
+        $files = array_merge(...array_values($this->listing()));
+        sort($files, SORT_STRING);
+
+        $unused = [];
+
+        foreach ($files as $file) {
+            $classes = self::concreteIn($file);
+
+            if ($classes === []) {
+                continue;
+            }
+
+            foreach ($classes as $class) {
+                if (isset($used[strtolower($class)])) {
+                    continue 2;
+                }
+            }
+
+            foreach ($classes as $class) {
+                if ($this->answersForItsModel($class)) {
+                    continue 2;
+                }
+            }
+
+            $unused[] = $file;
+        }
+
+        return $unused;
+    }
+
+    /**
+     * The classes of a file that are not abstract, as written. A file that
+     * cannot be read holds none.
+     *
+     * @return list<string>
+     */
+    private static function concreteIn(string $file): array
+    {
+        $read = self::readAsText($file);
+        $concrete = [];
+
+        foreach ($read?->classes() ?? [] as $class) {
+            $map = $read->find($class);
+
+            if (! is_array($map) || ! in_array('abstract', array_map(strtolower(...), $map['modifiers']), true)) {
+                $concrete[] = $class;
+            }
+        }
+
+        return $concrete;
+    }
+
+    /**
+     * Whether the Gate gives this policy for the model it is named for. A
+     * policy the Gate cannot make is not given.
+     */
+    private function answersForItsModel(string $policy): bool
+    {
+        $model = $this->namedFor($policy);
+
+        if ($model === null) {
+            return false;
+        }
+
+        try {
+            $given = Gate::getPolicyFor($model);
+        } catch (Throwable) {
+            return false;
+        }
+
+        return is_object($given) && self::same($given::class, $policy);
+    }
+
+    /**
      * The classes of a file that are registered for nothing and named for
      * no model that exists, as written and in the file's order. A file that
      * cannot be read holds none.
@@ -636,6 +746,19 @@ final class PolicyOwner
     {
         try {
             return class_exists($class);
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
+    /**
+     * Whether a class or an interface is there: the Gate answers with a
+     * policy registered for either.
+     */
+    private static function existsAsAny(string $class): bool
+    {
+        try {
+            return self::exists($class) || interface_exists($class);
         } catch (Throwable) {
             return true;
         }

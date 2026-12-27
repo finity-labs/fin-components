@@ -6,6 +6,7 @@ namespace FinityLabs\FinProtector;
 
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Facades\FilamentAsset;
+use FinityLabs\FinProtector\Commands\CheckCommand;
 use FinityLabs\FinProtector\Commands\GenerateCommand;
 use FinityLabs\FinProtector\Commands\PolicyStateCommand;
 use FinityLabs\FinProtector\Editor\PermissionTree;
@@ -26,7 +27,7 @@ class FinProtectorServiceProvider extends PackageServiceProvider
             ->hasConfigFile()
             ->hasViews()
             ->hasTranslations()
-            ->hasCommands([GenerateCommand::class, PolicyStateCommand::class]);
+            ->hasCommands([GenerateCommand::class, PolicyStateCommand::class, CheckCommand::class]);
     }
 
     public function packageRegistered(): void

@@ -14,10 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The run registers a policy Laravel would not find by itself: the policy of a package's model, and an app model's policy that your own `Gate::guessPolicyNamesUsing()` rule does not name. It writes one `Gate::policy()` call per model into a provider of its own, `app/Providers/ProtectorPolicyServiceProvider.php`, and adds that provider to `bootstrap/providers.php`. It never edits your `AppServiceProvider`. Where it cannot edit a file safely, it prints the call or the entry to add.
 - A policy file an earlier generator left for a model is registered as it is, where its methods take the model and Laravel gives no policy for it. The methods it lacks are added in place, and no second file is written.
 - A run that gives a model its first policy in force says how many resources it closes that were open to every panel user, and how many roles hold at least one of their permissions. A dry run says the same beforehand.
+- `php artisan fin-protector:check` lists what is missing or wrong in the policies, the declared permissions and the permission rows, each with what settles it. Errors are open doors and policies that cannot do their work: a model with no policy, a declared ability with no policy method, a policy Laravel does not use, a key claimed twice. They exit 1. Warnings, such as a key with no row, a policy method that checks an old key or a mistake in a declaration, exit 0, and 1 with `--strict`. Notes never fail. It writes nothing and runs the same in production. See [Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md).
+- A `check.accept` list in the config, for the findings you want as they are, by type and subject. An accepted finding no longer fails `check`. An entry that names nothing found is a warning.
+- `php artisan fin-protector:check --json` prints the same result as one object, with every finding in it.
+- A full run of `fin-protector:generate` that leaves an error or a warning open says how many on its last line. A dry run says it beforehand.
+- A run of `fin-protector:generate` says how many permission rows nothing declares. `check -v` lists them.
 
 ### Changed
 
 - The package now requires PHP's tokenizer extension (`ext-tokenizer`), which is part of every usual PHP build.
+- A run of `fin-protector:generate` no longer counts a package's model as one to look at only for the note about policies a panel registers, where the run registers the model's policy.
+- What a run says it closes leaves out a resource that only panels with strict authorization carry. A missing policy refuses everyone there.
+- `Nothing to generate.` is no longer printed where a model's policy could not be made.
 
 ### Fixed
 

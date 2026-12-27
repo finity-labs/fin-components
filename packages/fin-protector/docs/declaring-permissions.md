@@ -129,7 +129,7 @@ public function getCustomPermissions(): array
 }
 ```
 
-Each entry takes `label`, `group` and `description`, all optional. A permission with no label shows its key in words. A key from the config alone sits under the editor's last tab, General. A plugin's key sits on the panels that carry the plugin. A config entry with the same key as a plugin's replaces that plugin's label, group or description. `exclude` drops a custom permission by its key.
+Each entry takes `label`, `group` and `description`, all optional. A permission with no label shows its key in words. A key from the config alone sits under the editor's last tab, General. A plugin's key sits on the panels that carry the plugin. A custom key of the config belongs to no panel, and gets a row on every panel's guard. A config entry with the same key as a plugin's replaces that plugin's label, group or description. `exclude` drops a custom permission by its key.
 
 ## Leaving things out
 
@@ -154,7 +154,7 @@ A role keeps what it holds from a left-out panel. The editor names those permiss
 
 ## Mistakes are findings
 
-A mistake in a declaration or in the config never throws. It is recorded as a finding, and only the field or the entry it is in is lost. The mistakes: a value of the wrong type, an argument the package does not know, an ability `only` or `except` names that the class does not have, a key made only of digits, an ability, key or name made only of blanks, a class that does not load, a config entry that matches nothing. With `app.debug` on, the role editor shows the findings in a box above the tree. In code, `FinProtector::findings()` lists them ([The registry](https://github.com/finity-labs/fin-protector/blob/main/docs/registry.md#findings)).
+A mistake in a declaration or in the config never throws. It is recorded as a finding, and only the field or the entry it is in is lost. The mistakes: a value of the wrong type, an argument the package does not know, an ability `only` or `except` names that the class does not have, a key made only of digits, an ability, key or name made only of blanks, a class that does not load, a config entry that matches nothing. With `app.debug` on, the role editor shows the findings in a box above the tree. `php artisan fin-protector:check` lists them on the console, each with what settles it ([Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#warnings)). In code, `FinProtector::findings()` lists them ([The registry](https://github.com/finity-labs/fin-protector/blob/main/docs/registry.md#findings)).
 
 ## Writing the checks
 

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace FinityLabs\FinProtector\Commands;
 
-use FinityLabs\FinProtector\Enums\EntityType;
+use FinityLabs\FinProtector\Checks\Checker;
+use FinityLabs\FinProtector\Checks\CheckFinding;
+use FinityLabs\FinProtector\Checks\RowReading;
+use FinityLabs\FinProtector\Checks\StillOpen;
+use FinityLabs\FinProtector\Commands\Concerns\WritesLines;
 use FinityLabs\FinProtector\Enums\PlanAction;
 use FinityLabs\FinProtector\Enums\RegistrationState;
 use FinityLabs\FinProtector\Enums\RowsState;
 use FinityLabs\FinProtector\Generator\ClosingNotice;
 use FinityLabs\FinProtector\Generator\HostLayout;
+use FinityLabs\FinProtector\Generator\ModelNames;
 use FinityLabs\FinProtector\Generator\PlanLines;
 use FinityLabs\FinProtector\Generator\PolicyApplier;
 use FinityLabs\FinProtector\Generator\PolicyPlan;
@@ -21,10 +26,11 @@ use FinityLabs\FinProtector\Generator\RegistrationPlanner;
 use FinityLabs\FinProtector\Generator\RowPlan;
 use FinityLabs\FinProtector\Generator\RowPlanner;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
+use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Console\Command;
 use Illuminate\Console\Prohibitable;
 use Symfony\Component\Console\Formatter\OutputFormatter;
-use Symfony\Component\Console\Output\OutputInterface;
+use Throwable;
 
 /**
  * Writes the policies of the models that have a Filament resource: a new
@@ -48,6 +54,11 @@ use Symfony\Component\Console\Output\OutputInterface;
  * closes and how many roles hold one of their permissions, and a dry run
  * says the same beforehand. It asks nothing about it and remembers nothing.
  *
+ * A run over the whole app ends with how many errors and warnings it leaves
+ * open, in the check's own numbers, and with nothing where none is left. And
+ * every run that reads the rows says how many of them nothing declares.
+ * Neither line changes how the run ends.
+ *
  * With --rows it is the deploy run: it creates the rows and does nothing
  * about a file. That run loads no policy class and reads no policy file, it
  * runs in production as anywhere, and prohibit() does not stop it: the
@@ -60,6 +71,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 class GenerateCommand extends Command
 {
     use Prohibitable;
+    use WritesLines;
 
     protected $signature = 'fin-protector:generate
         {name?* : A model or a resource, by its full or its short class name}
@@ -67,7 +79,7 @@ class GenerateCommand extends Command
         {--force : Replace the methods written in the policies of the named models with the generated ones}
         {--rows : Create the missing permission rows; reads and writes no policy file}';
 
-    protected $description = 'Write a policy for each resource model, or add the methods its policy lacks';
+    protected $description = 'Write a policy for each resource model or add the methods its policy lacks, register what Laravel would not find, and create the permission rows';
 
     private const FORCE_NEEDS_A_NAME = '--force needs the name of a model or a resource.';
 
@@ -115,11 +127,6 @@ class GenerateCommand extends Command
 
     private const IS_FOR = '%s for %s';
 
-    /**
-     * The margin of a plain line: the one a two-column line has.
-     */
-    private const MARGIN = '  ';
-
     private PlanLines $lines;
 
     private HostLayout $layout;
@@ -135,9 +142,18 @@ class GenerateCommand extends Command
     private RegistrationApplier $registrationApplier;
 
     /**
-     * Whether the last thing printed was an empty line.
+     * What a check finds before this run writes anything; null in a run for
+     * named models, which says nothing of what it leaves open.
+     *
+     * @var list<CheckFinding>|null
      */
-    private bool $apart = true;
+    private ?array $found = null;
+
+    /**
+     * How many rows of the whole app nothing declares, read before this run
+     * creates any.
+     */
+    private int $undeclared = 0;
 
     public function handle(PolicyPlanner $planner, PolicyApplier $applier, PolicyProbe $probe, PlanLines $lines, HostLayout $layout): int
     {
@@ -192,6 +208,10 @@ class GenerateCommand extends Command
 
         $rowPlans = $this->rowPlanner->plan($named === [] ? null : $named);
 
+        // Both are read before anything is written: the process that writes a policy cannot see it afterwards, and a row this run creates is not among the ones it found.
+        $this->found = $named === [] ? $this->laravel->make(Checker::class)->found($plans, $registration, $rowPlans) : null;
+        $this->undeclared = $this->countUndeclared($named === [] ? $rowPlans : $this->rowPlanner->plan(null));
+
         $this->newLine();
 
         $this->apart = true;
@@ -227,12 +247,12 @@ class GenerateCommand extends Command
             return [];
         }
 
-        $known = $this->knownNames($registry);
+        $known = (new ModelNames)->known($registry);
         $models = [];
         $wrong = false;
 
         foreach ($names as $name) {
-            $found = array_keys($known[self::spelled($name)] ?? []);
+            $found = array_keys($known[ModelNames::spelled($name)] ?? []);
 
             if (count($found) === 1) {
                 $models[$found[0]] = true;
@@ -254,50 +274,6 @@ class GenerateCommand extends Command
         }
 
         return $wrong ? null : array_map('strval', array_keys($models));
-    }
-
-    /**
-     * Every name a model can be asked for by, in lower case, with the
-     * models it stands for: first the models with their resources, in the
-     * registry's order, then each resource whose model class does not
-     * exist, which is planned under its own class.
-     *
-     * @return array<string, array<string, true>>
-     */
-    private function knownNames(PermissionRegistry $registry): array
-    {
-        $models = [];
-        $alone = [];
-
-        foreach ($registry->entities() as $entry) {
-            if ($entry->entity->type !== EntityType::Resource) {
-                continue;
-            }
-
-            if ($entry->entity->model === null) {
-                $alone[] = $entry->entity->class;
-
-                continue;
-            }
-
-            $models[$entry->entity->model][] = $entry->entity->class;
-        }
-
-        $known = [];
-
-        foreach ($models as $model => $resources) {
-            foreach ([(string) $model, ...$resources] as $class) {
-                $known[self::spelled($class)][(string) $model] = true;
-                $known[self::spelled(class_basename($class))][(string) $model] = true;
-            }
-        }
-
-        foreach ($alone as $class) {
-            $known[self::spelled($class)][$class] = true;
-            $known[self::spelled(class_basename($class))][$class] = true;
-        }
-
-        return $known;
     }
 
     /**
@@ -337,6 +313,10 @@ class GenerateCommand extends Command
             return self::INVALID;
         }
 
+        if ($why === null) {
+            $this->undeclared = $this->countUndeclared($named === [] ? $plans : $planner->plan(null));
+        }
+
         if ($why === null && ! $dry) {
             $plans = $planner->apply($plans);
         }
@@ -363,6 +343,7 @@ class GenerateCommand extends Command
 
         $this->close([
             ...($dry && $due > 0 ? [self::ROWS_DRY_RUN] : []),
+            ...$this->undeclaredLine(),
             $this->lines->rowCount($plans, $mode),
         ]);
 
@@ -373,15 +354,6 @@ class GenerateCommand extends Command
         }
 
         return self::SUCCESS;
-    }
-
-    /**
-     * A name as it is compared: with backslashes, without a leading one,
-     * in lower case.
-     */
-    private static function spelled(string $name): string
-    {
-        return strtolower(ltrim(str_replace('/', '\\', trim($name)), '\\'));
     }
 
     /**
@@ -439,7 +411,9 @@ class GenerateCommand extends Command
                 self::nothingDue($plans, $registration, $rows) => [self::NOTHING_TO_GENERATE],
                 default => [],
             },
+            ...$this->undeclaredLine(),
             $this->lines->count($plans, PlanLines::DRY_RUN, [], $rows, $registration),
+            ...$this->openLine(PlanLines::DRY_RUN, $plans, $registration, $rows),
         ]);
 
         return self::SUCCESS;
@@ -478,7 +452,9 @@ class GenerateCommand extends Command
                 self::nothingDue($plans, $registration, $rows) => [self::NOTHING_TO_GENERATE],
                 default => [],
             },
+            ...$this->undeclaredLine(),
             $this->lines->count($plans, PlanLines::PRODUCTION, [], $rows, $registration),
+            ...$this->openLine(PlanLines::PRODUCTION, $plans, $registration, $rows),
         ]);
 
         return $due || $refused || self::rowsLeftOpen($rows) ? self::FAILURE : self::SUCCESS;
@@ -523,7 +499,7 @@ class GenerateCommand extends Command
         $written = array_values(array_filter($applied, static fn (PolicyPlan $plan): bool => $plan->writes()));
         $asked = self::toAskAbout($applied, $went);
         $checked = $asked === []
-            ? ['failed' => false, 'named' => [], 'said' => [], 'checked' => true, 'reason' => null, 'inForce' => []]
+            ? ['failed' => false, 'named' => [], 'said' => [], 'checked' => true, 'reason' => null, 'inForce' => [], 'notCallable' => []]
             : $this->check($asked, $went);
 
         $notice = $this->notice(PlanLines::RUN, $applied, $went, $rowsBefore, ['checked' => $checked['checked'], 'reason' => $checked['reason'], 'inForce' => $checked['inForce']]);
@@ -542,9 +518,12 @@ class GenerateCommand extends Command
             $closing[] = sprintf(self::REPLACED, $methods, $methods === 1 ? 'method' : 'methods', count($replaced), count($replaced) === 1 ? 'file' : 'files');
         }
 
-        $closing[] = $this->lines->count($applied, PlanLines::RUN, $checked['named'], $rows, $went);
-
-        $this->close($closing);
+        $this->close([
+            ...$closing,
+            ...$this->undeclaredLine(),
+            $this->lines->count($applied, PlanLines::RUN, $checked['named'], $rows, $went),
+            ...$this->openLine(PlanLines::RUN, $applied, $went, $rows, ['checked' => $checked['checked'], 'inForce' => $checked['inForce'], 'notCallable' => $checked['notCallable']]),
+        ]);
 
         return $failed || $checked['failed'] || self::rowsLeftOpen($rows) ? self::FAILURE : self::SUCCESS;
     }
@@ -641,14 +620,14 @@ class GenerateCommand extends Command
      * @param  list<PolicyPlan>  $written  the plans to ask about
      * @param  RegistrationPlan  $went  the registration as it went
      *
-     * @return array{failed: bool, named: list<string>, said: list<string>, checked: bool, reason: string|null, inForce: array<string, bool>} failed: a class does not load or a written method cannot be called; named: the models with a line; said: the sentence; checked: the process answered; reason: why it did not, on one line and without a full stop; inForce: for each model asked about, whether the run's verdict is that its policy is the one in force, which it also is where a written method cannot be called
+     * @return array{failed: bool, named: list<string>, said: list<string>, checked: bool, reason: string|null, inForce: array<string, bool>, notCallable: array<string, list<string>>} failed: a class does not load or a written method cannot be called; named: the models with a line; said: the sentence; checked: the process answered; reason: why it did not, on one line and without a full stop; inForce: for each model asked about, whether the run's verdict is that its policy is the one in force, which it also is where a written method cannot be called; notCallable: for each model asked about, the written methods Laravel cannot call, and every one of them where nothing is known of the policy
      */
     private function check(array $written, RegistrationPlan $went): array
     {
         $answer = $this->probe->ask();
 
         if (! $answer['checked']) {
-            $reason = rtrim(self::oneLine((string) $answer['reason']), '.');
+            $reason = rtrim(Text::oneLine((string) $answer['reason']), '.');
 
             return [
                 'failed' => false,
@@ -657,6 +636,7 @@ class GenerateCommand extends Command
                 'checked' => false,
                 'reason' => $reason,
                 'inForce' => array_fill_keys(array_map(static fn (PolicyPlan $plan): string => $plan->model, $written), false),
+                'notCallable' => array_combine(array_map(static fn (PolicyPlan $plan): string => $plan->model, $written), array_map(self::wrote(...), $written)),
             ];
         }
 
@@ -665,15 +645,17 @@ class GenerateCommand extends Command
         $authoritative = $this->probe->classmapIsAuthoritative();
         $resolved = 0;
         $inForce = [];
+        $notCallable = [];
         $failed = false;
         $named = [];
 
         foreach ($written as $plan) {
             $file = $this->layout->relative((string) $plan->file);
-            $model = self::spelled($plan->model);
+            $model = ModelNames::spelled($plan->model);
             $verdict = $this->verdict($plan, $states[$model] ?? null, $dead[$model] ?? null, $this->lines->afterNotInForce($plan, $went, $authoritative));
 
             $inForce[$plan->model] = in_array($verdict['word'], [self::IN_FORCE, self::NOT_CALLABLE], true);
+            $notCallable[$plan->model] = $verdict['notCallable'];
 
             if ($verdict['word'] === self::IN_FORCE) {
                 $resolved++;
@@ -696,12 +678,15 @@ class GenerateCommand extends Command
             'checked' => true,
             'reason' => null,
             'inForce' => $inForce,
+            'notCallable' => $notCallable,
         ];
     }
 
     /**
      * One plan against what the fresh process said of its model: the first
-     * word of its line, and the line's detail.
+     * word of its line, the line's detail, and the written methods Laravel
+     * cannot call. Of a policy that does not load and of a model the process
+     * gave no answer for nothing is known, so every written method is there.
      *
      * Only methods the run wrote are asked for. A skipped plan wrote none:
      * the applier hands it back with its methods still on it where a write
@@ -710,46 +695,56 @@ class GenerateCommand extends Command
      * @param  array{policy: string|null, file: string|null, callable: list<string>}|null  $state
      * @param  string  $hint  what ends a line about a policy that is not in force
      *
-     * @return array{word: string, says: string}
+     * @return array{word: string, says: string, notCallable: list<string>}
      */
     private function verdict(PolicyPlan $plan, ?array $state, ?string $death, string $hint): array
     {
         if ($death !== null) {
-            return ['word' => self::DOES_NOT_LOAD, 'says' => self::oneLine($death)];
+            return ['word' => self::DOES_NOT_LOAD, 'says' => Text::oneLine($death), 'notCallable' => self::wrote($plan)];
         }
 
         if ($state === null) {
-            return ['word' => self::NOT_ANSWERED, 'says' => sprintf(self::NO_ANSWER, $plan->model)];
+            return ['word' => self::NOT_ANSWERED, 'says' => sprintf(self::NO_ANSWER, $plan->model), 'notCallable' => self::wrote($plan)];
         }
 
         if ($state['policy'] === null) {
-            return ['word' => self::NOT_IN_FORCE, 'says' => sprintf(self::GIVES_NONE, $plan->model).$hint];
+            return ['word' => self::NOT_IN_FORCE, 'says' => sprintf(self::GIVES_NONE, $plan->model).$hint, 'notCallable' => []];
         }
 
-        if (self::spelled($state['policy']) !== self::spelled((string) $plan->policy)) {
-            return ['word' => self::NOT_IN_FORCE, 'says' => sprintf(self::GIVES_ANOTHER, $state['policy'], $plan->model).$hint];
+        if (ModelNames::spelled($state['policy']) !== ModelNames::spelled((string) $plan->policy)) {
+            return ['word' => self::NOT_IN_FORCE, 'says' => sprintf(self::GIVES_ANOTHER, $state['policy'], $plan->model).$hint, 'notCallable' => []];
         }
 
         if ($state['file'] === null) {
-            return ['word' => self::NOT_IN_FORCE, 'says' => sprintf(self::LOADS_FROM_NO_FILE, $state['policy']).$hint];
+            return ['word' => self::NOT_IN_FORCE, 'says' => sprintf(self::LOADS_FROM_NO_FILE, $state['policy']).$hint, 'notCallable' => []];
         }
 
         if ($this->layout->real($state['file']) !== $this->layout->real((string) $plan->file)) {
-            return ['word' => self::NOT_IN_FORCE, 'says' => sprintf(self::LOADS_FROM, $state['policy'], $this->layout->relative($state['file'])).$hint];
+            return ['word' => self::NOT_IN_FORCE, 'says' => sprintf(self::LOADS_FROM, $state['policy'], $this->layout->relative($state['file'])).$hint, 'notCallable' => []];
         }
 
         $callable = array_map('strtolower', $state['callable']);
-        $wrote = $plan->action === PlanAction::Skip ? [] : [...array_keys($plan->replace), ...array_keys($plan->add)];
         $notCallable = array_values(array_filter(
-            array_map('strval', $wrote),
+            self::wrote($plan),
             static fn (string $method): bool => ! in_array(strtolower($method), $callable, true),
         ));
 
         if ($notCallable !== []) {
-            return ['word' => self::NOT_CALLABLE, 'says' => implode(', ', $notCallable)];
+            return ['word' => self::NOT_CALLABLE, 'says' => implode(', ', $notCallable), 'notCallable' => $notCallable];
         }
 
-        return ['word' => self::IN_FORCE, 'says' => sprintf(self::IS_FOR, $state['policy'], $plan->model)];
+        return ['word' => self::IN_FORCE, 'says' => sprintf(self::IS_FOR, $state['policy'], $plan->model), 'notCallable' => []];
+    }
+
+    /**
+     * The methods the run wrote into the model's policy: none where the
+     * write was refused, though the plan still has them.
+     *
+     * @return list<string>
+     */
+    private static function wrote(PolicyPlan $plan): array
+    {
+        return $plan->action === PlanAction::Skip ? [] : array_map('strval', [...array_keys($plan->replace), ...array_keys($plan->add)]);
     }
 
     /**
@@ -820,49 +815,53 @@ class GenerateCommand extends Command
     }
 
     /**
-     * One two-column line, with both columns as they are given: no tag in a
-     * class name or in a message of PHP's is read as formatting.
+     * How many errors and warnings the run leaves open, as its last line:
+     * none where nothing is left, and none in a run for named models.
      *
-     * @param  array{left: string, right: string}  $line
-     * @param  bool  $quiet  shown only to a run that asks for more
+     * @param  list<PolicyPlan>  $plans  in a real run, the plans as they went
+     * @param  list<RowPlan>  $rows  after the write, where there was one
+     * @param  array{checked: bool, inForce: array<string, bool>, notCallable: array<string, list<string>>}|null  $answer  what the fresh process said, as check() read it; null where none is asked
+     *
+     * @return list<string>
      */
-    private function say(array $line, bool $quiet = false): void
+    private function openLine(string $mode, array $plans, RegistrationPlan $registration, array $rows, ?array $answer = null): array
     {
-        if (! $quiet || $this->output->isVerbose()) {
-            $this->apart = false;
+        if ($this->found === null) {
+            return [];
         }
 
-        $this->components->twoColumnDetail(
-            OutputFormatter::escape($line['left']),
-            OutputFormatter::escape($line['right']),
-            $quiet ? OutputInterface::VERBOSITY_VERBOSE : OutputInterface::VERBOSITY_NORMAL,
-        );
+        $open = $this->laravel->make(StillOpen::class);
+        $line = $open->line($mode, $open->left($mode, $this->found, $plans, $registration, $rows, $answer));
+
+        return $line === null ? [] : [$line];
     }
 
     /**
-     * The lines a run ends with, apart from the lines about the models.
+     * The line about the rows nothing declares, where there are any.
      *
-     * @param  list<string>  $lines
+     * @return list<string>
      */
-    private function close(array $lines): void
+    private function undeclaredLine(): array
     {
-        if (! $this->apart) {
-            $this->newLine();
-        }
+        $line = $this->lines->undeclared($this->undeclared);
 
-        foreach ($lines as $line) {
-            $this->plain($line);
-        }
-
-        $this->newLine();
+        return $line === null ? [] : [$line];
     }
 
     /**
-     * A plain line, word for word, at the margin of the lines above it.
+     * How many rows nothing declares on the guards of the plans given. A
+     * number the database does not give, as where the role tables are gone,
+     * is no reason for a run to end: it then says nothing of such rows.
+     *
+     * @param  list<RowPlan>  $wholeApp  the plans of the whole app: beside those of a few models every other key's row would be one nothing declares
      */
-    private function plain(string $text): void
+    private function countUndeclared(array $wholeApp): int
     {
-        $this->line(self::MARGIN.OutputFormatter::escape($text));
+        try {
+            return array_sum(array_map(static fn (array $rows): int => count($rows['undeclared']), $this->laravel->make(RowReading::class)->of($wholeApp)));
+        } catch (Throwable) {
+            return 0;
+        }
     }
 
     /**
@@ -899,7 +898,9 @@ class GenerateCommand extends Command
      * Whether the run has nothing to write: no file is due, no call and no
      * entry is due, and every guard's rows were looked at and none is due.
      * A call or an entry that cannot be written is due all the same. Where
-     * the rows could not be looked at, nobody knows that none is due.
+     * the rows could not be looked at, nobody knows that none is due. And a
+     * run that could not make a model's policy does not know what is due for
+     * it.
      *
      * @param  list<PolicyPlan>  $plans
      * @param  RegistrationPlan  $registration  the registration as it was planned
@@ -909,6 +910,12 @@ class GenerateCommand extends Command
     {
         if (self::writesAny($plans)) {
             return false;
+        }
+
+        foreach ($plans as $plan) {
+            if (PolicyPlanner::couldNotBeMade($plan)) {
+                return false;
+            }
         }
 
         $open = [RegistrationState::Due, RegistrationState::Blocked];
@@ -965,17 +972,9 @@ class GenerateCommand extends Command
         $named = [];
 
         foreach ($byModel as $model => $said) {
-            $named[self::spelled((string) $model)] = $said;
+            $named[ModelNames::spelled((string) $model)] = $said;
         }
 
         return $named;
-    }
-
-    /**
-     * A text of someone else's on one line.
-     */
-    private static function oneLine(string $text): string
-    {
-        return trim((string) preg_replace('/\s+/', ' ', $text));
     }
 }

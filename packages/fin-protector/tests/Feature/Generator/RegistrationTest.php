@@ -231,7 +231,7 @@ it('writes the provider and lists it for a package\'s model, and prints both', f
             'Laravel resolves the written policy for 1 of 1 models.',
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
-            '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ]);
 
     $written = (string) file_get_contents($tree->path($provider));
@@ -247,6 +247,78 @@ it('writes the provider and lists it for a package\'s model, and prints both', f
         ->and($after)->toBe(finProtectorRegListed($tree))
         ->and(str_replace(["use {$tree->root}Providers\\ProtectorPolicyServiceProvider;\n", "    ProtectorPolicyServiceProvider::class,\n"], '', $after))->toBe($list)
         ->and(finProtectorLint($after))->toBe('ok');
+});
+
+it('keeps the note about the console on the line of a model whose policy it registers, and does not count that model as one to look at, in a dry run and in the real run', function (): void {
+    [$tree, $media, $policy] = finProtectorRegHost();
+
+    $console = 'a policy that only a panel registers is not seen from the console';
+
+    finProtectorRowsInPlace();
+
+    finProtectorFreshProcess(finProtectorRegInForce($tree, [$media => $policy]));
+
+    [$exit, $lines] = finProtectorGenerate(['--dry-run' => true]);
+
+    expect($exit)->toBe(0)
+        ->and($lines[0])->toBe("Would create app/Policies/Vendor/Media/MediaPolicy.php 2 methods; {$console}")
+        ->and(end($lines))->toBe('1 model: 1 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped.');
+
+    [$exit, $lines] = finProtectorGenerate();
+
+    expect($exit)->toBe(0)
+        ->and($lines[0])->toBe("Created app/Policies/Vendor/Media/MediaPolicy.php 2 methods; {$console}")
+        ->and(end($lines))->toBe('1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped.');
+});
+
+it('counts a package\'s model with no policy as one to look at in production, where nothing registers it', function (): void {
+    [, $media] = finProtectorRegHost();
+
+    app()->detectEnvironment(static fn (): string => 'production');
+
+    finProtectorRowsInPlace();
+
+    Process::fake(['*' => static fn () => Process::result('')]);
+
+    [$exit, $lines] = finProtectorGenerate();
+
+    expect($exit)->toBe(1)
+        ->and($lines[0])->toBe('Missing app/Policies/Vendor/Media/MediaPolicy.php not created in production: 2 methods; a policy that only a panel registers is not seen from the console')
+        ->and($lines[1])->toBe("Missing app/Providers/ProtectorPolicyServiceProvider.php not registered in production: {$media}")
+        ->and($lines[count($lines) - 2])->toBe('1 model: 1 missing, 0 kept, 0 skipped. 1 to look at.')
+        ->and(end($lines))->toBe('Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.');
+
+    Process::assertNothingRan();
+});
+
+it('counts a model whose policy it registers once where the plan also refuses an ability a method', function (): void {
+    $tree = HostTree::make();
+    $media = $tree->packageModel('acme/media', "Acme{$tree->id}\\Media\\", 'Models\\Media');
+    $policy = $tree->root.'Policies\\Vendor\\Media\\MediaPolicy';
+
+    $tree->resource($media, only: ['viewAny'], add: ['before']);
+
+    $provider = 'app/Providers/ProtectorPolicyServiceProvider.php';
+
+    finProtectorRowsInPlace();
+
+    finProtectorFreshProcess(finProtectorRegInForce($tree, [$media => $policy]));
+
+    [$exit, $lines] = finProtectorGenerate(['--dry-run' => true]);
+
+    expect($exit)->toBe(0)
+        ->and($lines[0])->toContain('before cannot be a method name')
+        ->and($lines)->toContain("Would register {$media} {$policy} in {$provider}")
+        ->and($lines[count($lines) - 2])->toBe('1 model: 1 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped. 1 to look at.')
+        ->and(end($lines))->toBe('A run would leave open: 1 error, 0 warnings.');
+
+    [$exit, $lines] = finProtectorGenerate();
+
+    expect($exit)->toBe(1)
+        ->and($lines[0])->toContain('before cannot be a method name')
+        ->and($lines)->toContain("Registered {$media} {$policy} in {$provider}")
+        ->and($lines[count($lines) - 2])->toBe('1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.')
+        ->and(end($lines))->toBe('Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.');
 });
 
 it('brings the policy into force: registered, the written provider makes Laravel give the generated policy, refuse a user without the key and let a user with it in', function (): void {
@@ -393,7 +465,7 @@ it('adds one line for a new policy and keeps every line that was there, a develo
             'Laravel resolves the written policy for 1 of 1 models.',
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
-            '2 models: 1 created, 0 added to, 0 replaced, 1 kept, 0 skipped. 1 to look at.',
+            '2 models: 1 created, 0 added to, 0 replaced, 1 kept, 0 skipped.',
         ])
         // The new call stands after every line that was there, and no other byte changed.
         ->and(file_get_contents($tree->path($provider)))->toBe(str_replace($kept, $kept.finProtectorRegCall($video, $videoPolicy), $source))
@@ -423,7 +495,7 @@ it('adds the line to a class of that name that is in the app already, at the end
             'Laravel resolves the written policy for 1 of 1 models.',
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
-            '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ])
         ->and(file_get_contents($tree->path($provider)))->toBe(str_replace($kept, $kept.finProtectorRegCall($media, $policy), $source))
         ->and(file_get_contents($tree->path('bootstrap/providers.php')))->toBe(finProtectorRegListed($tree));
@@ -551,6 +623,7 @@ it('writes no line for a policy file that could not be written', function (): vo
         ->and($lines)->toBe([
             "Skipped {$media} not written: the folder is not writable; a policy that only a panel registers is not seen from the console",
             '1 model: 0 created, 0 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(file_exists($tree->path('app/Providers/ProtectorPolicyServiceProvider.php')))->toBeFalse()
         ->and(file_get_contents($tree->path('bootstrap/providers.php')))->toBe($list);
@@ -586,6 +659,7 @@ it('registers a policy whose add could not be written, as it is', function (): v
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '1 model: 0 created, 0 added to, 0 replaced, 0 kept, 1 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(finProtectorRegHoldsNone($lines, ['Not callable']))->toBeTrue()
         ->and(file_get_contents($path))->toBe($source)
@@ -699,6 +773,7 @@ it('writes nothing of it in production: a Missing line each, and exit 1', functi
             "Missing {$provider} not listed in production",
             'Production: no file was written.',
             '1 model: 1 missing, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and($tree->hash())->toBe($before)
         ->and(file_exists($tree->path($provider)))->toBeFalse()
@@ -717,6 +792,7 @@ it('writes nothing of it in production: a Missing line each, and exit 1', functi
             "Missing {$provider} not listed in production",
             'Production: no file was written.',
             '1 model: 0 missing, 1 kept, 0 skipped.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and($tree->hash())->toBe($before);
 
@@ -772,13 +848,14 @@ function finProtectorRegExpectCallToAdd(Closure $block, ?string $reason): void
         [$exit, $lines] = finProtectorGenerate($parameters);
 
         expect($exit)->toBe(0)
-            ->and($lines)->toHaveCount(3)
+            ->and($lines)->toHaveCount(4)
             ->and($lines[0])->toBe("Kept {$file} not in force: Laravel gives no policy for {$media}")
             ->and($lines[1])->toStartWith("Not registered {$media} ".($reason ?? 'app/Providers/ProtectorPolicyServiceProvider.php '))
             ->and($lines[1])->toEndWith($toAdd)
             ->and($lines[2])->toBe($parameters === []
                 ? '1 model: 0 created, 0 added to, 0 replaced, 1 kept, 0 skipped. 1 to look at.'
                 : '1 model: 0 to create, 0 to add to, 0 to replace in, 1 kept, 0 skipped. 1 to look at.')
+            ->and($lines[3])->toBe($parameters === [] ? 'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.' : 'A run would leave open: 1 error, 0 warnings.')
             ->and($tree->hash())->toBe($before);
 
         if ($reason !== null) {
@@ -854,17 +931,20 @@ it('prints in a dry run the line the real run prints where the writer would refu
         ->and($real)->toContain($blocked)
         ->and(finProtectorRegHoldsNone($real, $never))->toBeTrue();
 
+    expect(end($dry))->toBe('A run would leave open: 1 error, 0 warnings.')
+        ->and(end($real))->toBe('Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.');
+
     if ($case === 'the list is read-only') {
         // The call is not blocked: both runs name it, and the real run writes the provider and leaves the list.
         expect($dry)->toContain("Would register {$media} {$policy} in {$provider}")
             ->and($real)->toContain("Registered {$media} {$policy} in {$provider}")
-            ->and(end($dry))->toEndWith(' 2 to look at.')
-            ->and(end($real))->toEndWith(' 2 to look at.')
+            ->and($dry[count($dry) - 2])->toEndWith(' 2 to look at.')
+            ->and($real[count($real) - 2])->toEndWith(' 2 to look at.')
             ->and(is_file($tree->path($provider)))->toBeTrue()
             ->and(require $tree->path('bootstrap/providers.php'))->toBe([$tree->root.'Providers\\AppServiceProvider']);
     } else {
-        expect(end($dry))->toEndWith(' 1 to look at.')
-            ->and(end($real))->toEndWith(' 1 to look at.')
+        expect($dry[count($dry) - 2])->toEndWith(' 1 to look at.')
+            ->and($real[count($real) - 2])->toEndWith(' 1 to look at.')
             ->and($tree->hash())->toBe($before);
     }
 })->with([
@@ -973,6 +1053,7 @@ it('leaves a call that names another policy for the model alone and says so on t
                 $parameters === []
                     ? '1 model: 0 created, 0 added to, 0 replaced, 1 kept, 0 skipped. 1 to look at.'
                     : '1 model: 0 to create, 0 to add to, 0 to replace in, 1 kept, 0 skipped. 1 to look at.',
+                $parameters === [] ? 'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.' : 'A run would leave open: 1 error, 0 warnings.',
             ])
             ->and(file_get_contents($tree->path($provider)))->toBe($source)
             ->and($tree->hash())->toBe($before);
@@ -1011,6 +1092,7 @@ it('says on the line of a policy it creates that the provider names another clas
             "Would create {$file} 2 methods; {$names}; {$written}",
             'Dry run: nothing was written.',
             '1 model: 1 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped. 1 to look at.',
+            'A run would leave open: 1 error, 0 warnings.',
         ])
         ->and($tree->hash())->toBe($before);
 
@@ -1020,6 +1102,7 @@ it('says on the line of a policy it creates that the provider names another clas
         ->and($lines)->toBe([
             "Created {$file} 2 methods; {$names}; {$written}",
             '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(finProtectorRegHoldsNone($lines, ['not in force']))->toBeTrue()
         ->and(file_get_contents($tree->path($provider)))->toBe($source)
@@ -1037,6 +1120,7 @@ it('says on the line of a policy it creates that the provider names another clas
             "Kept {$file} not in force: Laravel gives no policy for {$media}; {$names}",
             'Nothing to generate.',
             '1 model: 0 created, 0 added to, 0 replaced, 1 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(file_get_contents($tree->path($provider)))->toBe($source);
 
@@ -1059,7 +1143,7 @@ it('prints the entry to add where the list cannot be read', function (): void {
     [$exit, $lines] = finProtectorGenerate();
 
     expect($exit)->toBe(0)
-        ->and($lines)->toHaveCount(6)
+        ->and($lines)->toHaveCount(7)
         ->and($lines[0])->toBe("Created {$file} 2 methods; a policy that only a panel registers is not seen from the console")
         ->and($lines[1])->toBe("Registered {$media} {$policy} in {$provider}")
         ->and($lines[2])->toStartWith("Not listed {$provider} bootstrap/providers.php ")
@@ -1069,6 +1153,7 @@ it('prints the entry to add where the list cannot be read', function (): void {
         ->and($lines[4])->toBe('Laravel resolves the written policy for 0 of 1 models.')
         // The model once, and the entry.
         ->and($lines[5])->toBe('1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 2 to look at.')
+        ->and($lines[6])->toBe('Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.')
         ->and(is_file($tree->path($provider)))->toBeTrue()
         ->and(file_get_contents($tree->path('bootstrap/providers.php')))->toBe($list);
 });
@@ -1095,6 +1180,7 @@ it('still writes the provider and prints the one entry for config/app.php where 
             $entry,
             'Dry run: nothing was written.',
             '1 model: 1 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped. 2 to look at.',
+            'A run would leave open: 1 error, 0 warnings.',
         ]);
 
     [$exit, $lines] = finProtectorGenerate();
@@ -1107,6 +1193,7 @@ it('still writes the provider and prints the one entry for config/app.php where 
             "Not in force {$file} Laravel gives no policy for {$media}",
             'Laravel resolves the written policy for 0 of 1 models.',
             '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 2 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(file_get_contents($tree->path($provider)))->toContain(finProtectorRegCall($media, $policy))
         ->and(file_exists($tree->path('bootstrap/providers.php')))->toBeFalse()
@@ -1138,9 +1225,8 @@ it('adds a later call with no Not listed line once the application loads the pro
 
     finProtectorFreshProcess(finProtectorRegInForce($tree, [$video => $videoPolicy]));
 
-    // A policy the run creates for a package's model carries the note about the console, which is one to look at as before this plan.
+    // A policy the run creates for a package's model carries the note about the console. The run registers it, so the note is nothing to look at.
     $created = 'app/Policies/Vendor/Media/VideoPolicy.php 1 method; a policy that only a panel registers is not seen from the console';
-    $toLookAt = $written ? '' : ' 1 to look at.';
 
     [$exit, $lines] = finProtectorGenerate(['--dry-run' => true]);
 
@@ -1153,7 +1239,7 @@ it('adds a later call with no Not listed line once the application loads the pro
             'Dry run: nothing was written.',
             $written
                 ? '2 models: 0 to create, 0 to add to, 0 to replace in, 2 kept, 0 skipped.'
-                : '2 models: 1 to create, 0 to add to, 0 to replace in, 1 kept, 0 skipped.'.$toLookAt,
+                : '2 models: 1 to create, 0 to add to, 0 to replace in, 1 kept, 0 skipped.',
         ]);
 
     [$exit, $lines] = finProtectorGenerate();
@@ -1167,7 +1253,7 @@ it('adds a later call with no Not listed line once the application loads the pro
             'No role holds any of their permissions.',
             $written
                 ? '2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped.'
-                : '2 models: 1 created, 0 added to, 0 replaced, 1 kept, 0 skipped.'.$toLookAt,
+                : '2 models: 1 created, 0 added to, 0 replaced, 1 kept, 0 skipped.',
         ])
         ->and(file_get_contents($tree->path($provider)))->toBe(finProtectorRegProviderWith($tree, finProtectorRegCall($media, $policy).finProtectorRegCall($video, $videoPolicy)))
         ->and(file_exists($tree->path('bootstrap/providers.php')))->toBeFalse();
@@ -1208,6 +1294,7 @@ it('says before and after the write that a waiting model\'s policy is not in for
             "Would list {$provider} bootstrap/providers.php",
             'Dry run: nothing was written.',
             '1 model: 0 to create, 0 to add to, 0 to replace in, 1 kept, 0 skipped. 1 to look at.',
+            'A run would leave open: 1 error, 0 warnings.',
         ]);
 
     [$exit, $lines] = $run([]);
@@ -1220,6 +1307,7 @@ it('says before and after the write that a waiting model\'s policy is not in for
             'Laravel resolves the written policy for 0 of 1 models.',
             // The one model, once: for the phrase and for the fresh process's line.
             '1 model: 0 created, 0 added to, 0 replaced, 1 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(file_get_contents($tree->path($provider)))->toContain(finProtectorRegCall($media, $policy))
         ->and(file_get_contents($tree->path('bootstrap/providers.php')))->toBe(finProtectorRegListed($tree));
@@ -1287,6 +1375,7 @@ it('says on an app model\'s own line that its new policy waits for composer dump
             "Would create app/Policies/PostPolicy.php 1 method; {$phrase}",
             'Dry run: nothing was written.',
             '1 model: 1 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped. 1 to look at.',
+            'A run would leave open: 1 error, 0 warnings.',
         ]);
 
     [$exit, $lines] = finProtectorRegUnderClassMap($tree, [], static fn (): array => finProtectorGenerate());
@@ -1297,6 +1386,7 @@ it('says on an app model\'s own line that its new policy waits for composer dump
             "Not in force app/Policies/PostPolicy.php Laravel gives no policy for {$post}: run composer dump-autoload",
             'Laravel resolves the written policy for 0 of 1 models.',
             '1 model: 1 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(file_exists($tree->path('app/Providers/ProtectorPolicyServiceProvider.php')))->toBeFalse();
 });
@@ -1344,6 +1434,7 @@ it('names the command again on a later run', function (string $case): void {
                 "Kept app/Policies/PostPolicy.php not in force: Laravel gives no policy for {$post}",
                 'Nothing to generate.',
                 '2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped. 2 to look at.',
+                'Still open: 2 errors, 0 warnings. Run php artisan fin-protector:check.',
             ]
             : [
                 // A package's model and an app model: each policy's class is one the map lacks.
@@ -1351,6 +1442,7 @@ it('names the command again on a later run', function (string $case): void {
                 "Kept app/Policies/PostPolicy.php not in force: Laravel gives no policy for {$post}; {$map}",
                 'Nothing to generate.',
                 '2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped. 2 to look at.',
+                'Still open: 2 errors, 0 warnings. Run php artisan fin-protector:check.',
             ])
         ->and(finProtectorRegHoldsNone($lines, ['Registered', 'Listed']))->toBeTrue()
         ->and($tree->hash())->toBe($before);
@@ -1427,6 +1519,7 @@ it('keeps the note, without a hint, where the call cannot be written', function 
             "Not registered {$media} app/Providers/ProtectorPolicyServiceProvider.php: boot() returns before its end: add Gate::policy(\\{$media}::class, \\{$policy}::class); to a provider's boot()",
             // The model once, for its note and for its Not registered line.
             '1 model: 0 created, 0 added to, 0 replaced, 1 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(finProtectorRegHoldsNone($lines, ['register it with']))->toBeTrue();
 });
@@ -1466,11 +1559,13 @@ it('keeps Phase 10\'s hint where no call is planned and the written policy is no
                 "Not in force {$file} Laravel gives {$other} for {$media}: register it with Gate::policy()",
                 'Laravel resolves the written policy for 0 of 1 models.',
                 '1 model: 0 created, 1 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+                'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
             ]
             : [
                 "Kept {$file} {$note}",
                 'Nothing to generate.',
                 '1 model: 0 created, 0 added to, 0 replaced, 1 kept, 0 skipped. 1 to look at.',
+                'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
             ])
         // No call is planned over another class in force (lean 5).
         ->and(finProtectorRegHoldsNone($lines, ['Registered', 'Not registered', 'Listed']))->toBeTrue()
@@ -1587,6 +1682,7 @@ it('asks the fresh process about every model whose call the entry it added bring
             'This run closes 1 resource that was open to every panel user.',
             'No role holds any of their permissions.',
             '2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped. 1 to look at.',
+            'Still open: 1 error, 0 warnings. Run php artisan fin-protector:check.',
         ]);
 
     Process::assertRanTimes(finProtectorIsFreshProcess(), 2);
@@ -1735,7 +1831,7 @@ it('ends a dry run with 0 and writes neither provider nor entry', function (): v
             'A run would close 1 resource that is open to every panel user.',
             'No role holds any of their permissions.',
             'Dry run: nothing was written.',
-            '1 model: 1 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped. 1 to look at.',
+            '1 model: 1 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped.',
         ])
         ->and($tree->hash())->toBe($before)
         ->and(file_exists($tree->path($provider)))->toBeFalse();
@@ -1799,7 +1895,8 @@ it('says under -v on an app model\'s line that the host\'s policy guess could no
             "Would list {$provider} bootstrap/providers.php",
             'What a run would close could not be counted: the host\'s policy guess could not be read.',
             'Dry run: nothing was written.',
-            '2 models: 2 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped. 1 to look at.',
+            '2 models: 2 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped.',
+            'A run would leave open: 1 error, 0 warnings.',
         ]);
 
     [$exit, $lines] = finProtectorGenerate(['--dry-run' => true, '-v' => true]);
@@ -1811,7 +1908,8 @@ it('says under -v on an app model\'s line that the host\'s policy guess could no
             "Would create app/Policies/PostPolicy.php 2 methods; {$aside}",
         ])
         // The count has no more to look at for it: an aside is no report.
-        ->and(end($lines))->toBe('2 models: 2 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped. 1 to look at.');
+        ->and($lines[count($lines) - 2])->toBe('2 models: 2 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped.')
+        ->and(end($lines))->toBe('A run would leave open: 1 error, 0 warnings.');
 
     [$exit, $lines] = finProtectorGenerate(['-v' => true]);
 
@@ -1820,7 +1918,7 @@ it('says under -v on an app model\'s line that the host\'s policy guess could no
             "Created app/Policies/Vendor/Media/MediaPolicy.php 2 methods; {$console}",
             "Created app/Policies/PostPolicy.php 2 methods; {$aside}",
         ])
-        ->and(end($lines))->toBe('2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.');
+        ->and(end($lines))->toBe('2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped.');
 });
 
 it('prints a real run without -v under a guess that could not be read as it prints it with no word of the guess', function (): void {
@@ -1851,7 +1949,7 @@ it('prints a real run without -v under a guess that could not be read as it prin
             'Laravel resolves the written policy for 2 of 2 models.',
             'This run closes 2 resources that were open to every panel user.',
             'No role holds any of their permissions.',
-            '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 1 to look at.',
+            '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
         ]);
 });
 
@@ -1888,6 +1986,7 @@ it('says under -v on the model\'s line that the host\'s policy guess could not b
             'What a run would close could not be counted: the host\'s policy guess could not be read.',
             'Dry run: nothing was written.',
             '2 models: 2 to create, 0 to add to, 0 to replace in, 0 kept, 0 skipped.',
+            'A run would leave open: 1 error, 0 warnings.',
         ]);
 
     [$exit, $lines] = finProtectorGenerate(['--dry-run' => true, '-v' => true]);

@@ -47,6 +47,15 @@ final class Text
     }
 
     /**
+     * A text of someone else's on one line: every run of blanks, tabs and
+     * line ends as one blank, and none at either end.
+     */
+    public static function oneLine(string $text): string
+    {
+        return trim((string) preg_replace('/\s+/', ' ', $text));
+    }
+
+    /**
      * Whether a name is made only of digits, or is one PHP turns into an
      * integer as an array's key ("-5"). Such a name is never a key and
      * never an ability: it comes back out of an array as a number, and

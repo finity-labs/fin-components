@@ -279,7 +279,8 @@ it('prints the row lines after the models\' lines and before the count', functio
 
     expect($exit)->toBe(0)
         ->and(finProtectorFullRunOrder($lines))->toBe(['models', 'rows', 'closing', 'count'])
-        ->and(end($lines))->toStartWith('2 models: ');
+        ->and($lines[count($lines) - 2])->toStartWith('2 models: ')
+        ->and(end($lines))->toBe('A run would leave open: 0 errors, 1 warning.');
 
     finProtectorNewProcess($tree);
 
@@ -298,7 +299,8 @@ it('prints the row lines after the models\' lines and before the count', functio
         ->and(array_search('Row post.viewAny created on web', $lines, true))->toBeGreaterThan(array_search('Rows web 6 created, 1 refused', $lines, true))
         ->and(array_search('Row post.viewAny created on web', $lines, true))->toBeLessThan(array_search('Refused bad|key no row on web: the key holds *, a comma or |', $lines, true))
         ->and($lines)->toContain('Row order.viewAny created on counter')
-        ->and(end($lines))->toBe('2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 2 to look at.');
+        ->and($lines[count($lines) - 2])->toBe('2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped. 2 to look at.')
+        ->and(end($lines))->toBe('Still open: 0 errors, 1 warning. Run php artisan fin-protector:check.');
 
     // In production the closing sentence stands where the fresh process's lines stand in a run that writes files.
     $tree->resource($tree->model('Models\\Invoice'));
@@ -315,7 +317,8 @@ it('prints the row lines after the models\' lines and before the count', functio
             'Missing app/Policies/InvoicePolicy.php not created in production: 6 methods',
             'Rows web 6 created, 1 refused',
             'Rows counter 0 created, 1 refused',
-        ]);
+        ])
+        ->and(end($lines))->toBe('Still open: 1 error, 1 warning. Run php artisan fin-protector:check.');
 });
 
 it('writes no row in a dry run and says what it would create', function (): void {
@@ -766,7 +769,8 @@ it('counts a refused key and a row stored in another spelling as one to look at 
             ...$named,
         )
         ->and($lines)->not->toContain('Nothing to generate.')
-        ->and(end($lines))->toBe('2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped. 4 to look at.')
+        ->and($lines[count($lines) - 2])->toBe('2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped. 4 to look at.')
+        ->and(end($lines))->toBe('Still open: 0 errors, 3 warnings. Run php artisan fin-protector:check.')
         // Neither got a row: the stored spelling stands as it was.
         ->and(DB::table('permissions')->whereIn('name', ['post.view', 'bad|key'])->pluck('name')->all())->toBe(['Post.View'])
         ->and(DB::table('permissions')->count())->toBe(12);
@@ -779,7 +783,8 @@ it('counts a refused key and a row stored in another spelling as one to look at 
 
         expect($exit)->toBe(0)
             ->and($lines)->toContain('Nothing to generate.', $guard, ...$named)
-            ->and(end($lines))->toBe($count);
+            ->and($lines[count($lines) - 2])->toBe($count)
+            ->and(end($lines))->toBe($parameters === [] ? 'Still open: 0 errors, 3 warnings. Run php artisan fin-protector:check.' : 'A run would leave open: 0 errors, 3 warnings.');
     }
 
     finProtectorNewProcess($tree);
@@ -790,7 +795,8 @@ it('counts a refused key and a row stored in another spelling as one to look at 
 
     expect($exit)->toBe(0)
         ->and($lines)->toContain('Nothing to generate.', ...$named)
-        ->and(end($lines))->toBe('2 models: 0 missing, 2 kept, 0 skipped. 4 to look at.')
+        ->and($lines[count($lines) - 2])->toBe('2 models: 0 missing, 2 kept, 0 skipped. 4 to look at.')
+        ->and(end($lines))->toBe('Still open: 0 errors, 3 warnings. Run php artisan fin-protector:check.')
         ->and(DB::table('permissions')->count())->toBe(12);
 
     Process::assertNothingRan();
@@ -953,7 +959,7 @@ it('creates nothing and deletes nothing on a second run', function (): void {
 
     // The second run: no row is made, none is changed, none is gone, and no file is touched.
     expect($exit)->toBe(0)
-        ->and($lines)->toBe(['Nothing to generate.', '2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped.'])
+        ->and($lines)->toBe(['Nothing to generate.', '1 row that nothing declares: php artisan fin-protector:check -v lists them.', '2 models: 0 created, 0 added to, 0 replaced, 2 kept, 0 skipped.'])
         ->and(finProtectorFullRunRows())->toBe($made)
         ->and($tree->hash())->toBe($written);
 

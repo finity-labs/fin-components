@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Composer\Autoload\ClassLoader;
 use Filament\Facades\Filament;
+use FinityLabs\FinProtector\Facades\FinProtector;
 use FinityLabs\FinProtector\FinProtectorPlugin;
 use FinityLabs\FinProtector\Generator\PolicyText;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
@@ -1025,6 +1026,89 @@ it('counts a model once for each resource that shows it', function (): void {
         ->and(finProtectorNoticeOf($lines))->toBe(['This run closes 3 resources that were open to every panel user.', $roles]);
 });
 
+it('says nothing of a model that only a strict panel shows: a missing policy refuses everyone there, so the run closes nothing', function (): void {
+    Filament::getPanel('counter')->strictAuthorization();
+
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $keys = finProtectorKeysOf($tree, $tree->resource($post, only: ['viewAny', 'view'], panel: 'counter'), 'counter');
+
+    finProtectorNoticeRoles(['teller' => [$keys['viewAny']], 'cashier' => []], 'counter');
+
+    FinProtector::forget();
+
+    finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
+
+    [$exit, $dry] = finProtectorGenerate(['--dry-run' => true, '-v' => true]);
+
+    expect($exit)->toBe(0)
+        ->and($dry)->toContain('Would create app/Policies/PostPolicy.php 2 methods')
+        ->and(finProtectorNoticeOf($dry))->toBe([]);
+
+    [$exit, $lines] = finProtectorGenerate(['-v' => true]);
+
+    expect($exit)->toBe(0)
+        ->and($lines)->toContain('Created app/Policies/PostPolicy.php 2 methods', 'Laravel resolves the written policy for 1 of 1 models.')
+        ->and(finProtectorNoticeOf($lines))->toBe([]);
+});
+
+it('counts a model on a strict and a plain panel once, for the plain panel, and asks that panel\'s roles alone', function (): void {
+    Filament::getPanel('counter')->strictAuthorization();
+
+    $tree = HostTree::make();
+    $post = $tree->model('Models\\Post');
+    $keys = finProtectorKeysOf($tree, $tree->resource($post, only: ['viewAny', 'view']));
+
+    $tree->resource($post, only: ['viewAny', 'view'], panel: 'counter');
+
+    finProtectorNoticeRoles(['editor' => [$keys['view']], 'manager' => []]);
+    finProtectorNoticeRoles(['teller' => [$keys['viewAny']], 'cashier' => []], 'counter');
+
+    FinProtector::forget();
+
+    finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
+
+    $roles = '1 of 2 roles holds at least one of their permissions.';
+
+    [$exit, $dry] = finProtectorGenerate(['--dry-run' => true]);
+
+    expect($exit)->toBe(0)
+        ->and(finProtectorNoticeOf($dry))->toBe([finProtectorNoticeCloses(1, dry: true), $roles]);
+
+    [$exit, $lines] = finProtectorGenerate();
+
+    expect($exit)->toBe(0)
+        ->and(finProtectorNoticeOf($lines))->toBe([finProtectorNoticeCloses(1), $roles]);
+});
+
+it('counts a model on plain panels alone, whatever another panel is', function (string $panel, ?string $strict): void {
+    if ($strict !== null) {
+        Filament::getPanel($strict)->strictAuthorization();
+    }
+
+    $tree = HostTree::make();
+
+    $tree->resource($tree->model('Models\\Post'), only: ['viewAny', 'view'], panel: $panel);
+
+    FinProtector::forget();
+
+    finProtectorFreshProcess(finProtectorPoliciesAtTheirPlace());
+
+    [$exit, $dry] = finProtectorGenerate(['--dry-run' => true]);
+
+    expect($exit)->toBe(0)
+        ->and(finProtectorNoticeOf($dry))->toBe([finProtectorNoticeCloses(1, dry: true), 'No role holds any of their permissions.']);
+
+    [$exit, $lines] = finProtectorGenerate();
+
+    expect($exit)->toBe(0)
+        ->and(finProtectorNoticeOf($lines))->toBe([finProtectorNoticeCloses(1), 'No role holds any of their permissions.']);
+})->with([
+    'no panel is strict' => ['desk', null],
+    'the default panel is strict and does not show it' => ['counter', 'desk'],
+    'the other panel is strict and does not show it' => ['desk', 'counter'],
+]);
+
 it('does not count the package\'s own Roles resource, which a first policy opens', function (string $case, ?int $closes, ?string $roles): void {
     $tree = HostTree::make();
 
@@ -1503,10 +1587,11 @@ it('says that what the run closes could not be counted where the fresh process c
 
     // The reason is the one of the sentence above it, and nothing is said about the roles: what closed is not known.
     expect($exit)->toBe(0)
-        ->and(array_slice($lines, -3))->toBe([
+        ->and(array_slice($lines, -4))->toBe([
             "The written policies could not be checked: {$reason}.",
             "What this run closes could not be counted: {$reason}.",
             '2 models: 2 created, 0 added to, 0 replaced, 0 kept, 0 skipped.',
+            'Still open: 2 errors, 0 warnings. Run php artisan fin-protector:check.',
         ])
         ->and(finProtectorNoticeOf($lines))->toBe(["What this run closes could not be counted: {$reason}."]);
 });
