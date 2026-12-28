@@ -59,7 +59,7 @@ it('names the package a row\'s class comes from, and no package for the app\'s o
     expect($rows['Help / Entries / resource']['package'] ?? null)->toBe('audit')
         ->and($rows['- / Timeline / page']['package'] ?? null)->toBe('audit')
         ->and($rows['- / Posts / resource'])->not->toHaveKey('package')
-        ->and($rows['Blog / Post statistics / widget'])->not->toHaveKey('package');
+        ->and(finProtectorSectionRows(app(PermissionTree::class)->for('web'), 'admin')['Dashboard / Revenue chart / widget'])->not->toHaveKey('package');
 });
 
 it('puts a group\'s rows of the app first, then each package\'s together, the packages in the Package filter\'s order, each by label', function (): void {

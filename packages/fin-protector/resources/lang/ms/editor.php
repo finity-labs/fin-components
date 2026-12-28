@@ -42,6 +42,10 @@ return [
             'label' => 'Polisi tersuai',
             'text' => 'Polisi ini mempunyai peraturan sendiri, jadi kotak yang dipilih mungkin bukan jawapan sepenuhnya.',
         ],
+        'unenforced' => [
+            'label' => 'Tidak dikuatkuasakan',
+            'text' => 'Tiada apa-apa yang menyemak kebenaran ini, jadi kotak ini belum menentukan apa-apa.',
+        ],
         'detail' => [
             'missing-method' => 'Tiada kaedah polisi untuk: :abilities',
             'key-not-named' => 'Kaedah polisi tidak menyemak kebenaran ini: :abilities',

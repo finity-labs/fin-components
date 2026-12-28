@@ -42,6 +42,10 @@ return [
             'label' => 'Tilpasset policy',
             'text' => 'Policyen har sine egne regler, så et flueben er måske ikke hele svaret.',
         ],
+        'unenforced' => [
+            'label' => 'Håndhæves ikke',
+            'text' => 'Der er intet, der tjekker denne tilladelse, så dette felt afgør ikke noget endnu.',
+        ],
         'detail' => [
             'missing-method' => 'Ingen policy-metode for: :abilities',
             'key-not-named' => 'Policy-metoden tjekker ikke denne tilladelse: :abilities',

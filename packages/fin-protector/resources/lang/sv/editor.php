@@ -42,6 +42,10 @@ return [
             'label' => 'Anpassad policy',
             'text' => 'Policyn har egna regler, så en bock är kanske inte hela svaret.',
         ],
+        'unenforced' => [
+            'label' => 'Upprätthålls inte',
+            'text' => 'Ingenting kontrollerar den här behörigheten, så den här rutan avgör ingenting än.',
+        ],
         'detail' => [
             'missing-method' => 'Ingen policymetod för: :abilities',
             'key-not-named' => 'Policymetoden kontrollerar inte den här behörigheten: :abilities',

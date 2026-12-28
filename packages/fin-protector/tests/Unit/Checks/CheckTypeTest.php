@@ -56,9 +56,15 @@ function finProtectorCheckTypes(): array
         'no-super-admin-role' => 'warning',
         'no-super-admin' => 'warning',
         'super-admin-with-teams' => 'warning',
+        'not-enforced' => 'warning',
+        'trait-not-called' => 'warning',
+        'misplaced-trait' => 'warning',
+        'no-box' => 'warning',
+        'open-in-cluster' => 'warning',
         'unmatched-accept-entry' => 'warning',
         'invalid-accept-entry' => 'warning',
         'custom-rule' => 'note',
+        'own-check' => 'note',
         'undeclared-row' => 'note',
         'unheld-key' => 'note',
         'unused-policy-file' => 'note',
@@ -70,9 +76,9 @@ function finProtectorCheckFinding(CheckType $type, string $subject = 'Subject', 
     return new CheckFinding($type, $subject, 'what is wrong', guard: $guard, accepted: $accepted);
 }
 
-it('has the thirty-nine types under these names, in this order', function (): void {
+it('has the forty-five types under these names, in this order', function (): void {
     expect(array_map(static fn (CheckType $type): string => $type->value, CheckType::cases()))->toBe(array_keys(finProtectorCheckTypes()))
-        ->and(CheckType::cases())->toHaveCount(39);
+        ->and(CheckType::cases())->toHaveCount(45);
 });
 
 it('gives :dataset its level', function (string $name, string $level): void {
@@ -106,6 +112,7 @@ it('lets every error and warning be accepted but the two about the accept list, 
         CheckType::UnmatchedAcceptEntry,
         CheckType::InvalidAcceptEntry,
         CheckType::CustomRule,
+        CheckType::OwnCheck,
         CheckType::UndeclaredRow,
         CheckType::UnheldKey,
         CheckType::UnusedPolicyFile,

@@ -42,6 +42,10 @@ return [
             'label' => 'Politikë e personalizuar',
             'text' => 'Politika ka rregulla të vetat, ndaj një zgjedhje mund të mos jetë e gjithë përgjigjja.',
         ],
+        'unenforced' => [
+            'label' => 'Nuk zbatohet',
+            'text' => 'Asgjë nuk e kontrollon këtë leje, ndaj kjo kuti ende nuk vendos asgjë.',
+        ],
         'detail' => [
             'missing-method' => 'Asnjë metodë e politikës për: :abilities',
             'key-not-named' => 'Metoda e politikës nuk e kontrollon këtë leje: :abilities',

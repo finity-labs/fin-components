@@ -52,11 +52,12 @@ Labels, groups and descriptions are in the language of the request that built th
 
 An `EntityEntry` is one class on one panel as the registry describes it:
 
-- `entity`: the `Entity` that discovery found: `type` (`EntityType::Resource`, `Page` or `Widget`), `class`, `panel`, `abilities`, `model`, `package` (the Composer name without its vendor, `null` for the app's own) and what was declared;
+- `entity`: the `Entity` that discovery found: `type` (`EntityType::Resource`, `Page` or `Widget`), `class`, `panel`, `abilities`, `model`, `package` (the Composer name without its vendor, `null` for the app's own), for a widget the `resources` and, from 0.2.0, the `pages` of that panel that show it, and what was declared;
 - `label`, `group`, `description`;
 - `keys`: ability => key, for every ability it offers, in its order;
 - `abilityLabels`: ability => label;
 - `policy`: for a resource, a `PolicyReport` with `state`, the `policy` class, the `gaps` by ability (`PolicyGap::MissingMethod` or `KeyNotNamed`), and `hasBefore`;
+- `access`, from 0.2.0: for a page or a widget, an `AccessReport` on the check Filament asks: its `state` (`AccessState::Checked`, `OwnRule`, `TraitReplaced` or `Open`), `usesTrait`, the `method` and the `class` that writes it. `null` for a resource, and where the source can't be read;
 - `collisions`, `abilityNameCollisions`;
 - `refused`: ability => why it has no key (the answer was empty, or made only of digits). The editor draws such a box disabled.
 
@@ -78,7 +79,7 @@ A `Finding` has `type`, `subject` (a class name, a plugin id or a config key), `
 | `IneffectiveField` | `ineffective-field` | `only` or `except` on a page or a widget |
 | `MisplacedDeclaration` | `misplaced-declaration` | a declaration on a resource's own page |
 | `ModelNotFound` | `model-not-found` | a resource whose model class does not exist |
-| `ClassFailed` | `class-failed` | a class that does not load, or a method of a class or of a resolver that throws |
+| `ClassFailed` | `class-failed` | a class that does not load, a method of a class or of a resolver that throws, a page's or a widget's own check whose source can't be read, or a page that can't name its widgets without a record or a user |
 | `PluginFailed` | `plugin-failed` | a plugin's `getCustomPermissions()` that throws, does not return an array, or returns an entry the package cannot read |
 | `UnmatchedConfigEntry` | `unmatched-config-entry` | an `exclude`, `exclude_panels` or `overrides` entry that matches nothing |
 | `UnsafeKey` | `unsafe-key` | a key Spatie cannot take safely: empty, made only of digits, or holding a separator or a wildcard |

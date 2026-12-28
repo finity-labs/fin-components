@@ -42,6 +42,10 @@ return [
             'label' => 'Policy po meri',
             'text' => 'Razred policy ima lastna pravila, zato kljukica morda ni celoten odgovor.',
         ],
+        'unenforced' => [
+            'label' => 'Se ne uveljavlja',
+            'text' => 'Nič ne preverja tega dovoljenja, zato to polje zaenkrat ne odloča ničesar.',
+        ],
         'detail' => [
             'missing-method' => 'Ni metode razreda policy za: :abilities',
             'key-not-named' => 'Metoda razreda policy ne preverja tega dovoljenja: :abilities',

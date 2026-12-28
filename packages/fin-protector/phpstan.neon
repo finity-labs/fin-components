@@ -5,3 +5,7 @@ parameters:
     paths:
         - src
     level: 5
+    ignoreErrors:
+        # The trait is for a page or a widget of the host's app, and nothing in src uses it. PHPStan reads a trait only through a class that does.
+        -
+            identifier: trait.unused

@@ -42,6 +42,10 @@ return [
             'label' => 'Pielāgota politika',
             'text' => 'Politikai ir savi noteikumi, tāpēc atzīme var nebūt visa atbilde.',
         ],
+        'unenforced' => [
+            'label' => 'Netiek piemērota',
+            'text' => 'Šo atļauju nekas nepārbauda, tāpēc šī rūtiņa pagaidām neko neizšķir.',
+        ],
         'detail' => [
             'missing-method' => 'Politikai nav metodes šīm darbībām: :abilities',
             'key-not-named' => 'Politikas metode nepārbauda šo atļauju: :abilities',

@@ -13,6 +13,7 @@ use FinityLabs\FinProtector\Resources\Roles\Pages\EditRole;
 use FinityLabs\FinProtector\Resources\Roles\Pages\ListRoles;
 use FinityLabs\FinProtector\Resources\Roles\Pages\ViewRole;
 use FinityLabs\FinProtector\Resources\Roles\RoleResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\RenamingDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\BackedAbility;
 use FinityLabs\FinProtector\Tests\Fixtures\Roles\Access\FiveMethodRolePolicy;
@@ -517,9 +518,18 @@ it('leaves a policy of the host that extends the shipped one alone, on a panel w
     expect(RoleResource::canViewAny())->toBeFalse();
 });
 
-it('reads the registry on a panel page when the shipped policy is on', function (): void {
-    // The navigation asks the policy on every page of the panel, and the policy asks for its key.
+it('reads no registry on a panel page when the shipped policy is on', function (): void {
+    // The navigation asks the policy on every page of the panel, and the policy asks for the keys of one class, the Roles screen's.
     // With the option off the screen refuses before anything asks: the first test of this file holds that.
+    $this->actingAs(finProtectorRolesUser(FIN_PROTECTOR_ROLE_ABILITIES))->get('/guarded')->assertOk();
+
+    expect(app()->resolved(PermissionRegistry::class))->toBeFalse();
+});
+
+it('reads the registry on that page where the app has a discovery class of its own', function (): void {
+    // Only the registry knows what such a class changed.
+    config()->set('fin-protector.resolvers', ['discovery' => RenamingDiscovery::class]);
+
     $this->actingAs(finProtectorRolesUser(FIN_PROTECTOR_ROLE_ABILITIES))->get('/guarded')->assertOk();
 
     expect(app()->resolved(PermissionRegistry::class))->toBeTrue();

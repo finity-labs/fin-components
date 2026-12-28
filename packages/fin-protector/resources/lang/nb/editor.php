@@ -42,6 +42,10 @@ return [
             'label' => 'Egen policy',
             'text' => 'Policyen har egne regler, så et kryss er kanskje ikke hele svaret.',
         ],
+        'unenforced' => [
+            'label' => 'Håndheves ikke',
+            'text' => 'Ingenting sjekker denne tillatelsen, så denne boksen avgjør ingenting ennå.',
+        ],
         'detail' => [
             'missing-method' => 'Ingen policy-metode for: :abilities',
             'key-not-named' => 'Policy-metoden sjekker ikke denne tillatelsen: :abilities',

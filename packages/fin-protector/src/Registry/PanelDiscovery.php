@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace FinityLabs\FinProtector\Registry;
 
+use Closure;
 use Filament\Facades\Filament;
+use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\Resources\Pages\Page as ResourcePage;
 use Filament\Widgets\WidgetConfiguration;
+use FinityLabs\FinProtector\Concerns\RequiresPermission;
 use FinityLabs\FinProtector\Contracts\DiscoversPermissions;
 use FinityLabs\FinProtector\Data\CustomPermission;
 use FinityLabs\FinProtector\Data\DiscoveryResult;
@@ -84,13 +87,32 @@ final class PanelDiscovery implements DiscoversPermissions
         return new DiscoveryResult($this->entities, $this->custom, $this->findings);
     }
 
-    private function readPanel(Panel $panel): void
+    /**
+     * One class as discover() reads it, from the class and the config alone.
+     * No panel is asked what it has, so this says nothing of whether the
+     * class is listed, or of how it is registered: registeredPlainly is
+     * always true here, and configurationKeys, resources and pages are empty.
+     * What is wrong with the declaration is not told either.
+     *
+     * @param  class-string  $class
+     */
+    public function entity(EntityType $type, string $class, string $panel): Entity
     {
-        $id = $panel->getId();
-        $resourcePages = [];
-        $resourceWidgets = [];
+        $this->readConfig();
 
-        // Resources: the plain list and the configurations, one entry per class.
+        // What this read gave is handed back, and never the first of a list. A declaration can ask for another class's key, which reads that class in between, and this one would then get the other's key.
+        return $this->read($type, $class, $panel, ['plain' => true, 'keys' => []]);
+    }
+
+    /**
+     * The resources of a panel, one entry per class, from its plain list and
+     * its configurations: whether the class is on it by its name, and the
+     * keys it is configured under, in their order.
+     *
+     * @return array<array-key, array{plain: bool, keys: list<string>}> by class; PHP makes an integer of a name made only of digits
+     */
+    public static function resourcesOf(Panel $panel): array
+    {
         $resources = [];
 
         foreach ($panel->getResources() as $class) {
@@ -102,7 +124,17 @@ final class PanelDiscovery implements DiscoversPermissions
             $resources[$configuration->getResource()]['keys'][] = $configuration->getKey();
         }
 
-        foreach ($resources as $class => $registration) {
+        return $resources;
+    }
+
+    private function readPanel(Panel $panel): void
+    {
+        $id = $panel->getId();
+        $resourcePages = [];
+        $resourceWidgets = [];
+        $pageWidgets = [];
+
+        foreach (self::resourcesOf($panel) as $class => $registration) {
             // PHP makes an integer of a name made only of digits when it is an array's key.
             $class = (string) $class;
 
@@ -125,16 +157,7 @@ final class PanelDiscovery implements DiscoversPermissions
             });
 
             $this->guard($class, $id, 'getWidgets', function () use ($class, $id, &$resourceWidgets): void {
-                foreach ($class::getWidgets() as $widget) {
-                    $widget = $widget instanceof WidgetConfiguration ? $widget->widget : $widget;
-
-                    // A class's own method can hand back anything. What is no name costs that one entry.
-                    if (! is_string($widget)) {
-                        $this->findings[] = new Finding(FindingType::ClassFailed, $class, ['method' => 'getWidgets', 'message' => 'A widget is listed as '.get_debug_type($widget).', not by its class name'], $id);
-
-                        continue;
-                    }
-
+                foreach ($this->named($class::getWidgets(), $class, $id, 'getWidgets') as $widget) {
                     $resourceWidgets[] = [$widget, $class];
                 }
             });
@@ -160,13 +183,33 @@ final class PanelDiscovery implements DiscoversPermissions
             // PHP makes an integer of a name made only of digits when it is an array's key.
             $class = (string) $class;
 
-            if ($this->isExcluded($class) || ! $this->loads($class, $id)) {
+            if ($this->isExcluded($class)) {
+                $this->seeWidgetsOf($class);
+
                 continue;
+            }
+
+            if (! $this->loads($class, $id)) {
+                continue;
+            }
+
+            // What stands on a resource's page is the resource's, as if it named the widget itself.
+            foreach (self::widgetsOf($class) as $method => $widgets) {
+                $this->guard($class, $id, $method, function () use ($class, $id, $method, $widgets, $resourcePages, &$resourceWidgets, &$pageWidgets): void {
+                    foreach ($this->named($widgets(), $class, $id, $method) as $widget) {
+                        if (isset($resourcePages[$class])) {
+                            $resourceWidgets[] = [$widget, $resourcePages[$class]];
+                        } else {
+                            $pageWidgets[] = [$widget, $class];
+                        }
+                    }
+                });
             }
 
             $this->guard($class, $id, null, function () use ($class, $id, $registration, $resourcePages): void {
                 if (isset($resourcePages[$class]) || is_subclass_of($class, ResourcePage::class)) {
-                    if ($this->asks($class)) {
+                    // The trait there declares nothing. It closes the page, which has no box of its own.
+                    if ($this->declares($class)) {
                         $this->seen[$class] = true;
                         $this->findings[] = new Finding(FindingType::MisplacedDeclaration, $class, ['resource' => $resourcePages[$class] ?? null], $id);
                     }
@@ -180,18 +223,24 @@ final class PanelDiscovery implements DiscoversPermissions
             });
         }
 
-        // Widgets: the panel's list, unwrapped, and each resource's. Filament sorts the panel's list by asking every widget on it, so one that fails costs the whole list and nothing else.
+        // Widgets: the panel's list, unwrapped, each resource's and each page's. Filament sorts the panel's list by asking every widget on it, so one that fails costs the whole list and nothing else.
         $widgets = [];
 
         $this->guard($id, $id, 'getWidgets', function () use ($panel, &$widgets): void {
             foreach ($panel->getWidgets() as $widget) {
-                $widgets[$widget instanceof WidgetConfiguration ? $widget->widget : $widget] = ['plain' => true, 'keys' => [], 'resources' => []];
+                $widgets[$widget instanceof WidgetConfiguration ? $widget->widget : $widget] = ['plain' => true, 'keys' => [], 'resources' => [], 'pages' => []];
             }
         });
 
-        foreach ($resourceWidgets as [$class, $resource]) {
-            $widgets[$class] ??= ['plain' => false, 'keys' => [], 'resources' => []];
-            $widgets[$class]['resources'][] = $resource;
+        foreach (['resources' => $resourceWidgets, 'pages' => $pageWidgets] as $shownBy => $found) {
+            foreach ($found as [$class, $place]) {
+                $widgets[$class] ??= ['plain' => false, 'keys' => [], 'resources' => [], 'pages' => []];
+
+                // A page of the resource can show what the resource names too, and a page one widget twice.
+                if (! in_array($place, $widgets[$class][$shownBy], true)) {
+                    $widgets[$class][$shownBy][] = $place;
+                }
+            }
         }
 
         foreach ($widgets as $class => $registration) {
@@ -218,6 +267,59 @@ final class PanelDiscovery implements DiscoversPermissions
                 $this->reportEditorLayout($plugin, (string) $pluginId, $id);
             }
         }
+    }
+
+    /**
+     * What a page says of its widgets, as a question for each method Filament
+     * reads them from: above its content, below it, and on a dashboard the
+     * list between. Only a method the page or a parent of the app's writes is
+     * among them: Filament's own name nothing, or what the panel lists.
+     *
+     * The page is made as Livewire makes every component, with new, and only
+     * for an answer. It is not mounted, so it has no record and no filter.
+     *
+     * @return array<string, Closure(): array<mixed>> by method
+     */
+    public static function widgetsOf(string $page): array
+    {
+        $questions = [];
+
+        foreach (['getHeaderWidgets', 'getFooterWidgets', ...(is_subclass_of($page, Dashboard::class) ? ['getWidgets'] : [])] as $name) {
+            $method = method_exists($page, $name) ? new ReflectionMethod($page, $name) : null;
+
+            if ($method !== null && ! str_starts_with($method->getDeclaringClass()->getName(), 'Filament\\')) {
+                $questions[$name] = static fn (): array => $method->invoke(new $page);
+            }
+        }
+
+        return $questions;
+    }
+
+    /**
+     * The widgets of a list by name. A class's own method can hand back
+     * anything, and what is no name costs that one entry.
+     *
+     * @param  array<mixed>  $widgets
+     *
+     * @return list<string>
+     */
+    private function named(array $widgets, string $class, string $panel, string $method): array
+    {
+        $named = [];
+
+        foreach ($widgets as $widget) {
+            $widget = $widget instanceof WidgetConfiguration ? $widget->widget : $widget;
+
+            if (! is_string($widget)) {
+                $this->findings[] = new Finding(FindingType::ClassFailed, $class, ['method' => $method, 'message' => 'A widget is listed as '.get_debug_type($widget).', not by its class name'], $panel);
+
+                continue;
+            }
+
+            $named[] = $widget;
+        }
+
+        return $named;
     }
 
     /**
@@ -284,19 +386,40 @@ final class PanelDiscovery implements DiscoversPermissions
     }
 
     /**
-     * A page or widget is listed only when it asks: on the class, or by the
-     * host naming it under overrides.
+     * A page or widget is listed only when it asks: with the trait that
+     * closes it, its own or a parent's, or with a declaration.
      */
     private function asks(string $class): bool
+    {
+        return in_array(RequiresPermission::class, class_uses_recursive($class), true) || $this->declares($class);
+    }
+
+    /**
+     * A declaration stands on the class, or under overrides, where the host
+     * names it.
+     */
+    private function declares(string $class): bool
     {
         return $this->reader->fromClass($class)[0]->declared || array_key_exists($class, $this->overrides);
     }
 
     /**
      * @param  class-string  $class
-     * @param  array{plain: bool, keys: list<string>, resources?: list<class-string>}  $registration
+     * @param  array{plain: bool, keys: list<string>, resources?: list<class-string>, pages?: list<class-string>}  $registration
      */
     private function addEntity(EntityType $type, string $class, string $panel, array $registration): void
+    {
+        $this->entities[] = $this->read($type, $class, $panel, $registration);
+    }
+
+    /**
+     * One class with everything that decides its keys: what it declares,
+     * then what the config says of it.
+     *
+     * @param  class-string  $class
+     * @param  array{plain: bool, keys: list<string>, resources?: list<class-string>, pages?: list<class-string>}  $registration
+     */
+    private function read(EntityType $type, string $class, string $panel, array $registration): Entity
     {
         $this->seen[$class] = true;
 
@@ -346,7 +469,7 @@ final class PanelDiscovery implements DiscoversPermissions
         // Text fields: the config's value replaces the class's.
         $text = fn (string $field): ?string => (isset($layers['config']) ? $layers['config']->{$field} : null) ?? $declared->{$field};
 
-        $this->entities[] = new Entity(
+        return new Entity(
             type: $type,
             class: $class,
             panel: $panel,
@@ -365,6 +488,7 @@ final class PanelDiscovery implements DiscoversPermissions
             keys: $resolved['keys'],
             package: $this->packages->packageOf($class),
             resources: $registration['resources'] ?? [],
+            pages: $registration['pages'] ?? [],
         );
     }
 
@@ -495,17 +619,49 @@ final class PanelDiscovery implements DiscoversPermissions
      */
     private function seeClassesOf(string $resource): void
     {
+        $this->seeWidgets(static fn (): array => $resource::getWidgets());
+
         try {
-            foreach ($resource::getWidgets() as $widget) {
+            foreach ($resource::getPages() as $registration) {
+                $this->isExcluded($registration->getPage());
+                $this->seeWidgetsOf($registration->getPage());
+            }
+        } catch (Throwable) {
+            return;
+        }
+    }
+
+    /**
+     * The same for the widgets of a page that is left out. One such class
+     * can be left out because it does not even load.
+     */
+    private function seeWidgetsOf(string $page): void
+    {
+        try {
+            $lists = self::widgetsOf($page);
+        } catch (Throwable) {
+            return;
+        }
+
+        foreach ($lists as $widgets) {
+            $this->seeWidgets($widgets);
+        }
+    }
+
+    /**
+     * One list of a class that is left out. It costs no other where it fails.
+     *
+     * @param  Closure(): array<mixed>  $widgets
+     */
+    private function seeWidgets(Closure $widgets): void
+    {
+        try {
+            foreach ($widgets() as $widget) {
                 $widget = $widget instanceof WidgetConfiguration ? $widget->widget : $widget;
 
                 if (is_string($widget)) {
                     $this->isExcluded($widget);
                 }
-            }
-
-            foreach ($resource::getPages() as $registration) {
-                $this->isExcluded($registration->getPage());
             }
         } catch (Throwable) {
             return;
@@ -615,8 +771,7 @@ final class PanelDiscovery implements DiscoversPermissions
         $names = [];
 
         foreach ($this->configured($key) as $name) {
-            // A name made only of digits is no ability, no class and no key.
-            if (! is_string($name) || trim($name) === '' || Text::isNumber($name)) {
+            if (! self::isName($name)) {
                 $this->findings[] = new Finding(FindingType::InvalidValue, $key, ['layer' => 'config', 'field' => $key, 'expected' => $expected]);
 
                 continue;
@@ -626,6 +781,15 @@ final class PanelDiscovery implements DiscoversPermissions
         }
 
         return $names;
+    }
+
+    /**
+     * Whether an entry of a list in the config names anything. One made only
+     * of digits is no ability, no class and no key.
+     */
+    public static function isName(mixed $entry): bool
+    {
+        return is_string($entry) && trim($entry) !== '' && ! Text::isNumber($entry);
     }
 
     /**

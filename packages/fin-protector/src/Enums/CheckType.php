@@ -48,11 +48,17 @@ enum CheckType: string
     case NoSuperAdminRole = 'no-super-admin-role';
     case NoSuperAdmin = 'no-super-admin';
     case SuperAdminWithTeams = 'super-admin-with-teams';
+    case NotEnforced = 'not-enforced';
+    case TraitNotCalled = 'trait-not-called';
+    case MisplacedTrait = 'misplaced-trait';
+    case NoBox = 'no-box';
+    case OpenInCluster = 'open-in-cluster';
     case UnmatchedAcceptEntry = 'unmatched-accept-entry';
     case InvalidAcceptEntry = 'invalid-accept-entry';
 
     // Notes.
     case CustomRule = 'custom-rule';
+    case OwnCheck = 'own-check';
     case UndeclaredRow = 'undeclared-row';
     case UnheldKey = 'unheld-key';
     case UnusedPolicyFile = 'unused-policy-file';
@@ -87,6 +93,7 @@ enum CheckType: string
             self::PolicyNotMade => CheckLevel::Error,
 
             self::CustomRule,
+            self::OwnCheck,
             self::UndeclaredRow,
             self::UnheldKey,
             self::UnusedPolicyFile => CheckLevel::Note,

@@ -42,6 +42,10 @@ return [
             'label' => 'Xüsusi siyasət',
             'text' => 'Siyasətin öz qaydaları var, ona görə də bir seçim tam cavab olmaya bilər.',
         ],
+        'unenforced' => [
+            'label' => 'Tətbiq olunmur',
+            'text' => 'Bu icazəni heç nə yoxlamır, ona görə də bu xana hələ heç nəyə qərar vermir.',
+        ],
         'detail' => [
             'missing-method' => 'Bunlar üçün siyasət metodu yoxdur: :abilities',
             'key-not-named' => 'Siyasət metodu bu icazəni yoxlamır: :abilities',

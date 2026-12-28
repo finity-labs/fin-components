@@ -42,6 +42,10 @@ return [
             'label' => 'Custom policy',
             'text' => 'The policy has rules of its own, so a tick may not be the whole answer.',
         ],
+        'unenforced' => [
+            'label' => 'Not enforced',
+            'text' => 'Nothing checks this permission, so this box decides nothing yet.',
+        ],
         'detail' => [
             'missing-method' => 'No policy method for: :abilities',
             'key-not-named' => 'The policy method does not check this permission: :abilities',

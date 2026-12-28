@@ -40,7 +40,7 @@
                 <div class="grid gap-y-1" data-notes></div>
             </div>
         </div>
-        <div class="grid grid-cols-[repeat(2,minmax(0,max-content))] {{ $compact ? 'gap-x-6 gap-y-1.5' : 'gap-4' }} {{ $compact ? 'px-4 py-3' : 'p-6' }}" data-boxes></div>
+        <div class="grid grid-cols-[repeat(2,minmax(0,max-content))] [&>[data-widget]]:col-span-full [&>[data-widget]]:justify-items-start {{ $compact ? 'gap-x-6 gap-y-1.5' : 'gap-4' }} {{ $compact ? 'px-4 py-3' : 'p-6' }}" data-boxes></div>
         <div class="grid gap-y-1 {{ $compact ? 'px-4 pb-3' : 'px-6 pb-6' }}" data-under></div>
     </div>
 </template>

@@ -24,6 +24,7 @@ use FinityLabs\FinProtector\Tests\Fixtures\Keys\PinnedRoleResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Post;
 use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesSomePostKeys;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\AbilityCountingGroups;
+use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\BilingualLabels;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\ColonKeys;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\DigitDiscovery;
 use FinityLabs\FinProtector\Tests\Fixtures\Resolvers\FailingLabels;
@@ -391,6 +392,14 @@ it('labels a custom permission by its key as words when the host\'s label resolv
         ->and(finProtectorRegistryFindings('impersonate-users'))->toBe([
             [FindingType::ClassFailed, ['method' => 'customLabel', 'message' => 'custom label failed'], null],
         ]);
+});
+
+it('lets a label resolver read the permissions in another language while they are read in this one', function (): void {
+    config()->set('fin-protector.resolvers', ['labels' => BilingualLabels::class]);
+    config()->set('fin-protector.overrides', [OrderResource::class => ['label' => 'fin-protector::editor.general']]);
+
+    expect(finProtectorEntry(OrderResource::class, 'staff')->label)->toBe('General / Allgemein')
+        ->and(array_filter(FinProtector::findings(), fn ($finding): bool => $finding->type === FindingType::ClassFailed))->toBe([]);
 });
 
 it('runs discovery once per build', function (): void {

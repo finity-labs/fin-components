@@ -42,6 +42,10 @@ return [
             'label' => 'Política personalizada',
             'text' => 'La política tiene reglas propias, así que una casilla marcada puede no ser toda la respuesta.',
         ],
+        'unenforced' => [
+            'label' => 'No exigido',
+            'text' => 'Nada comprueba este permiso, así que esta casilla aún no decide nada.',
+        ],
         'detail' => [
             'missing-method' => 'La política no tiene método para: :abilities',
             'key-not-named' => 'El método de la política no comprueba este permiso: :abilities',

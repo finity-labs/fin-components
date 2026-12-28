@@ -27,7 +27,8 @@ final class Entity
      * @param  bool  $namedInConfig  the host names the class under overrides
      * @param  array<string, string>  $keys  ability => exact key, stored as written; an ability not named here gets a built key
      * @param  string|null  $package  the Composer name, without the vendor part, of the package the class lives in; null for the app's own
-     * @param  list<class-string>  $resources  widgets only: the resources of this panel that show it
+     * @param  list<class-string>  $resources  widgets only: the resources of this panel that show it, on a page of theirs too
+     * @param  list<class-string>  $pages  widgets only: the other pages of this panel that show it
      */
     public function __construct(
         public readonly EntityType $type,
@@ -48,6 +49,7 @@ final class Entity
         public readonly array $keys = [],
         public readonly ?string $package = null,
         public readonly array $resources = [],
+        public readonly array $pages = [],
     ) {}
 
     /**

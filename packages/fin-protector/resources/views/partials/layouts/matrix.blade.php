@@ -56,7 +56,7 @@
                 </div>
             </td>
             <td class="{{ $compact ? 'px-3 py-2' : 'px-3 py-3.5' }}">
-                <div class="flex flex-wrap {{ $compact ? 'gap-x-4 gap-y-1' : 'gap-4' }}" data-boxes></div>
+                <div class="flex flex-wrap [&>[data-widget]]:basis-full [&>[data-widget]]:justify-items-start {{ $compact ? 'gap-x-4 gap-y-1' : 'gap-4' }}" data-boxes></div>
             </td>
         </tr>
     </tbody>
@@ -97,6 +97,15 @@
 <template x-ref="detail-row">
     <tr>
         <td class="{{ $compact ? 'pb-2' : 'pb-4' }} pe-3 {{ $isReadOnly ? 'ps-3' : 'ps-9' }}"></td>
+    </tr>
+</template>
+
+{{-- The boxes of a resource's widgets, one a line: a row of its own under the row's cells, beside its name, which spans both. The script puts the boxes in and sets how many cells it spans. --}}
+<template x-ref="widget-row">
+    <tr>
+        <td class="{{ $compact ? 'px-3 pb-2' : 'px-3 pb-3.5' }}">
+            <div class="grid justify-items-start {{ $compact ? 'gap-y-1' : 'gap-4' }}" data-widgets></div>
+        </td>
     </tr>
 </template>
 

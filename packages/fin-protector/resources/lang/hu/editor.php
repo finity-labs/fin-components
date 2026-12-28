@@ -42,6 +42,10 @@ return [
             'label' => 'Egyedi policy',
             'text' => 'A policy saját szabályokat is tartalmaz, így a kijelölés önmagában nem feltétlenül dönt.',
         ],
+        'unenforced' => [
+            'label' => 'Nem érvényesül',
+            'text' => 'Ezt a jogosultságot semmi sem ellenőrzi, így ez a jelölőnégyzet egyelőre semmiről sem dönt.',
+        ],
         'detail' => [
             'missing-method' => 'Nincs policy-metódus a következőkhöz: :abilities',
             'key-not-named' => 'A policy-metódus nem ezt a jogosultságot ellenőrzi: :abilities',

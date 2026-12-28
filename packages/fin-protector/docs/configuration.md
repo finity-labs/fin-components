@@ -47,6 +47,7 @@ Panel ids to leave out whole. Nothing on a listed panel is read, so it gets no r
 - Listing every panel that carries the Roles screen closes the screen under the shipped policy, because the screen's own keys are no longer built.
 - A listed panel's guard is still offered in the role form's guard select.
 - A discovery class of your own that does not wrap the package's does not get the list.
+- From 0.2.0 a page or a widget there that has the `RequiresPermission` trait stays closed, and `php artisan fin-protector:check` says where its key has no box.
 
 ## custom
 
@@ -149,6 +150,13 @@ Your own class for one of the four steps, or `null` for the package's own. Your 
 | `labels` | `ResolvesLabels`, five methods, below | `FinityLabs\FinProtector\Registry\LabelResolver` |
 
 A class that does not exist, does not fit its contract or cannot be made is a `ResolverFailed` finding, and the package's own is used. So is a discovery class that throws. When one of the other three throws, only that answer is lost, and a `ClassFailed` finding names the method: a key that throws leaves that ability out, so no box is drawn for it (a key that comes back empty draws a box nobody can tick); a label that throws reads as the class name in words; a group that throws leaves the row with no group; a column head that throws reads as the package's word.
+
+From 0.2.0 two things hold for a page or a widget with the [`RequiresPermission` trait](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#closing-a-page-or-a-widget), which builds its key from the class and the config alone:
+
+- **A key your discovery class changes** has to be pinned, with `keys` on the attribute or under `overrides`. The trait doesn't ask the discovery class, so without the pin the page stays closed to a role that holds the changed key alone.
+- **A key builder** must not read the entity's `registeredPlainly`, `configurationKeys`, `resources` or `pages` for a page or a widget. The trait does not know how a class is registered.
+
+Where the trait's key and the editor's differ, `php artisan fin-protector:check` says `no-box` and names both.
 
 **`ResolvesLabels`** has five methods:
 
@@ -279,7 +287,7 @@ The findings of `php artisan fin-protector:check` you have looked at and want as
 ],
 ```
 
-An accepted finding no longer fails the command. It is counted, and listed under `-v`. What the subject is for each type stands in the tables of [Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#what-it-finds): the model, the key, or what the line prints after the level.
+An accepted finding no longer fails the command. It is counted, and listed under `-v`. What the subject is for each type stands in the tables of [Checking](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#what-it-finds): the model, the key, or what the line prints after the level. The five about a page's or a widget's check go by the class: `not-enforced`, `trait-not-called`, `misplaced-trait`, `no-box` and `open-in-cluster`.
 
 An entry that names nothing found is a warning of `check`, and so is a type that does not exist, a note's type, a value that is no list, a subject that is no text and a key of the block that is not `accept`. None of them throws. Only `check` acts on the list. `fin-protector:generate` reads it for the line about what is still open, and writes a policy for an accepted model all the same.
 

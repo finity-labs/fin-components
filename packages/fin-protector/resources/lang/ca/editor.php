@@ -42,6 +42,10 @@ return [
             'label' => 'Política personalitzada',
             'text' => 'La política té regles pròpies, així que una casella marcada potser no és tota la resposta.',
         ],
+        'unenforced' => [
+            'label' => 'No exigit',
+            'text' => 'Res no comprova aquest permís, així que aquesta casella encara no decideix res.',
+        ],
         'detail' => [
             'missing-method' => 'Cap mètode de la política per a: :abilities',
             'key-not-named' => 'El mètode de la política no comprova aquest permís: :abilities',

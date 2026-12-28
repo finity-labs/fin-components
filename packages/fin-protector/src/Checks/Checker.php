@@ -41,9 +41,9 @@ use Throwable;
 
 /**
  * What is missing or wrong, as findings. It reads what the registry collected,
- * what the plans of a run know, the calls of the provider the generator writes
- * and the permission rows, and judges nothing a second way. It writes nothing,
- * starts no process and asks nothing.
+ * what the pages and widgets ask for, what the plans of a run know, the calls
+ * of the provider the generator writes and the permission rows, and judges
+ * nothing a second way. It writes nothing, starts no process and asks nothing.
  *
  * One fact is one finding. A fact is seen in several places, and which of
  * them names it is settled here: a model has at most one finding about the
@@ -193,6 +193,7 @@ final class Checker
         private readonly ModelNames $names,
         private readonly HostLayout $layout,
         private readonly AcceptList $accepted,
+        private readonly AccessReading $access,
     ) {}
 
     /**
@@ -225,6 +226,7 @@ final class Checker
         $findings = [
             ...$this->found($plans, $registration, $rowPlans),
             ...$this->customRules($plans),
+            ...$this->access->notes(),
             ...$this->unusedFiles($plans),
             ...$rowNotes,
             ...$superAdmin,
@@ -249,9 +251,9 @@ final class Checker
     /**
      * The errors and warnings, before anything is accepted, in no order that
      * counts: CheckResult::inOrder() makes the one they are printed in. It
-     * reads the registry and the provider the generator writes, and beside
-     * those only what it is handed: no statement is sent, and Laravel is
-     * asked for no policy.
+     * reads the registry, the pages and widgets of the panels and the
+     * provider the generator writes, and beside those only what it is handed:
+     * no statement is sent, and Laravel is asked for no policy.
      *
      * @param  list<PolicyPlan>  $plans
      * @param  list<RowPlan>  $rowPlans
@@ -282,7 +284,7 @@ final class Checker
             );
         }
 
-        array_push($findings, ...$this->goneCalls($calls, $plans, $registration), ...$this->outranked($calls, $plans), ...$this->rowsOf($rowPlans));
+        array_push($findings, ...$this->goneCalls($calls, $plans, $registration), ...$this->outranked($calls, $plans), ...$this->rowsOf($rowPlans), ...$this->access->findings());
 
         return self::eachOnce($findings);
     }
@@ -1032,10 +1034,17 @@ final class Checker
     }
 
     /**
+     * What is claimed twice. The registry lists what has a box. Where a class
+     * without one asks for the key as well, one finding names all that claim
+     * it, in the place of the registry's own.
+     *
      * @return list<CheckFinding>
      */
     private function collisions(): array
     {
+        $shared = $this->access->shared();
+        $known = array_filter($this->registry->collisions(), static fn (Collision $collision): bool => $collision->type !== CollisionType::SameKey || ! isset($shared[$collision->keys[0]]));
+
         return array_map(function (Collision $collision): CheckFinding {
             $keys = $collision->keys;
 
@@ -1047,7 +1056,7 @@ final class Checker
             $words = $this->texts->ofCollision($collision);
 
             return new CheckFinding(CheckType::fromCollision($collision->type), $keys[0], $words['text'], $words['wayOut']);
-        }, $this->registry->collisions());
+        }, [...array_values($known), ...array_values($shared)]);
     }
 
     /**

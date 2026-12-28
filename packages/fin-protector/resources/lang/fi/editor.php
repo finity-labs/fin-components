@@ -42,6 +42,10 @@ return [
             'label' => 'Mukautettu policy',
             'text' => 'Policylla on omia sääntöjä, joten valinta ei välttämättä ole koko vastaus.',
         ],
+        'unenforced' => [
+            'label' => 'Ei valvota',
+            'text' => 'Mikään ei tarkista tätä käyttöoikeutta, joten tämä ruutu ei vielä ratkaise mitään.',
+        ],
         'detail' => [
             'missing-method' => 'Policy-metodi puuttuu: :abilities',
             'key-not-named' => 'Policy-metodi ei tarkista tätä käyttöoikeutta: :abilities',

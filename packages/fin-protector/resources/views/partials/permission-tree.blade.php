@@ -356,7 +356,7 @@
         </template>
 
         {{-- A mark: its badge, which the keyboard reaches, with its sentence in Filament's tooltip and read aloud. --}}
-        @foreach (['none', 'none-strict', 'custom'] as $mark)
+        @foreach (['none', 'none-strict', 'custom', 'unenforced'] as $mark)
             <template x-ref="mark-{{ $mark }}">
                 <p class="flex flex-wrap items-center gap-x-2 text-xs text-gray-500 dark:text-gray-400" data-fin-protector-note="mark" data-fin-protector-mark="{{ $mark }}">
                     <x-filament::badge size="sm" :color="$mark === 'custom' ? 'info' : 'warning'" :tooltip="__('fin-protector::editor.marks.'.$mark.'.text')" tabindex="0" class="outline-none focus-visible:ring-2 focus-visible:ring-primary-500" data-fin-protector-tip>{{ __('fin-protector::editor.marks.'.$mark.'.label') }}</x-filament::badge>

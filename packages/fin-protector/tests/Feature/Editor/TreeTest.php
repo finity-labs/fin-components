@@ -159,7 +159,7 @@ it('puts the abilities of every row in one order: Filament\'s twelve, then the a
                     continue;
                 }
 
-                $ranks = array_map(fn (array $cell): int => $order[$abilityOf[$panel.'|'.$row['label']][$tree['keys'][$cell[0]]]] ?? PHP_INT_MAX, $row['boxes']);
+                $ranks = array_map(fn (array $cell): int => $order[$abilityOf[$panel.'|'.$row['label']][$tree['keys'][$cell[0]]]] ?? PHP_INT_MAX, array_slice($row['boxes'], 0, $row['widgets']['from'] ?? null));
                 $sorted = $ranks;
                 sort($sorted);
 

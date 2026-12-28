@@ -42,6 +42,10 @@ return [
             'label' => 'Özel politika',
             'text' => 'Politikanın kendi kuralları var, bu yüzden bir seçim yanıtın tamamı olmayabilir.',
         ],
+        'unenforced' => [
+            'label' => 'Uygulanmıyor',
+            'text' => 'Bu yetkiyi hiçbir şey denetlemiyor, bu yüzden bu kutu henüz hiçbir şeye karar vermiyor.',
+        ],
         'detail' => [
             'missing-method' => 'Şunlar için politika metodu yok: :abilities',
             'key-not-named' => 'Politika metodu bu yetkiyi denetlemiyor: :abilities',

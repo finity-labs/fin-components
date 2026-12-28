@@ -42,6 +42,10 @@ return [
             'label' => 'Eigene Policy',
             'text' => 'Die Policy hat eigene Regeln, daher ist ein Häkchen womöglich nicht die ganze Antwort.',
         ],
+        'unenforced' => [
+            'label' => 'Nicht durchgesetzt',
+            'text' => 'Nichts prüft diese Berechtigung, daher entscheidet dieses Kästchen noch nichts.',
+        ],
         'detail' => [
             'missing-method' => 'Keine Policy-Methode für: :abilities',
             'key-not-named' => 'Die Policy-Methode prüft diese Berechtigung nicht: :abilities',

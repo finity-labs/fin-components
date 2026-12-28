@@ -42,6 +42,10 @@ return [
             'label' => 'Vlastná policy',
             'text' => 'Policy má vlastné pravidlá, takže označenie nemusí rozhodovať samo.',
         ],
+        'unenforced' => [
+            'label' => 'Nevynucuje sa',
+            'text' => 'Toto oprávnenie sa nikde nekontroluje, takže toto políčko zatiaľ o ničom nerozhoduje.',
+        ],
         'detail' => [
             'missing-method' => 'Chýba metóda policy pre: :abilities',
             'key-not-named' => 'Metóda policy nekontroluje toto oprávnenie: :abilities',

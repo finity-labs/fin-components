@@ -42,6 +42,10 @@ return [
             'label' => 'Policy personalizada',
             'text' => 'A policy tem regras próprias, então uma caixa marcada pode não ser a resposta completa.',
         ],
+        'unenforced' => [
+            'label' => 'Não aplicada',
+            'text' => 'Nada verifica esta permissão, então essa caixa ainda não decide nada.',
+        ],
         'detail' => [
             'missing-method' => 'Nenhum método da policy para: :abilities',
             'key-not-named' => 'O método da policy não verifica esta permissão: :abilities',

@@ -241,7 +241,7 @@ final class FindingTexts
 
         $missing = match ($method) {
             'getPages' => ', so not all its pages were checked',
-            'getWidgets' => ', so not all its widgets were checked',
+            'getWidgets', 'getHeaderWidgets', 'getFooterWidgets' => ', so not all its widgets were checked',
             'getModel' => ', so its policy was not checked',
             default => '',
         };
@@ -249,6 +249,8 @@ final class FindingTexts
         $wayOut = match (true) {
             $isPanel => 'mend the widget of the panel that fails',
             $method === 'policy' => 'mend the policy of its model',
+            // Nothing need be wrong with it: it is asked of a page nobody opened.
+            in_array($method, ['getHeaderWidgets', 'getFooterWidgets'], true) => 'let '.$method.' answer without a record and a user, or accept the finding',
             $method === 'customLabel' => 'mend customLabel of the label class under resolvers in '.self::CONFIG,
             default => 'mend '.$method.' of the class',
         };

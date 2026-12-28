@@ -206,6 +206,8 @@ return [
     |   model::ability  no-method, for an ability with no key or several
     |   the role        no-super-admin-role, no-super-admin,
     |                   super-admin-with-teams
+    |   the class       not-enforced, trait-not-called, misplaced-trait,
+    |                   no-box, open-in-cluster
     |   as it is        every declaration mistake: the class, the key or
     |   printed         whatever else stands after the level
     |

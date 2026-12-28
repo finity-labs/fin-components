@@ -10,6 +10,7 @@ The editor draws every permission the registry knows for the role's guard, as a 
 - **Groups.** In a tab, the rows with no group come first, then the groups by label. A row sits in its class's navigation group, or under its cluster's label where it has none. A panel's widgets sit under "Dashboard". A group from the attribute or the config wins.
 - **Packages.** A class from a package sits in its navigation group like the app's own. In a group the app's rows come first, then each package's rows together under a heading with a cube icon and the package's short Composer name. A group whose every row comes from one package shows the package's badge beside its name instead.
 - **Rows.** A row is a resource, a page, a widget or a custom permission, with a checkbox in front of its name that ticks or clears the row. Labels the package makes from code names are in sentence case ("Revenue chart", "Mark as paid"). A label you wrote, Filament's labels and the panel's name stay as written. Two rows with the same label in one group each show their class name under the label.
+- **Widgets on a page or a resource.** From 0.2.0 a widget only a page or a resource shows has no row, unless that one has no permission of its own. Its box stands in the row of the page or the resource, on a line of its own under the row's boxes, and reads the widget's name: "Totals". With more than one permission each box says its own: "Top customers: View", "Top customers: Refresh". The row's checkbox takes them along. More in [Declaring permissions](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#a-widget-on-a-page-or-a-resource).
 
 ## Layouts
 
@@ -115,7 +116,7 @@ On the Create page, choosing another guard draws another tree: the search is emp
 
 Two filters sit beside the search:
 
-- **Type**: Resource, Page, Widget, Custom permission.
+- **Type**: Resource, Page, Widget, Custom permission. From 0.2.0 Widget also finds the row of a page or a resource for the widgets in it, and shows their boxes alone.
 - **Package**: App, and each package the rows come from. A row's package is the package its class, or its plugin, comes from, not the start of its key. The Roles row is under `fin-protector` while its keys begin with `laravel-permission`. The config's custom permissions are under App, a plugin's under the plugin's package.
 
 A filter's button reads "All", or shows a badge with how many of its choices are ticked. The search and the filters work together, and none of them sends a request. A tab with no match left is dimmed and stays where it is.
@@ -134,12 +135,20 @@ Up to 500 boxes, every group starts open; above that, every group starts closed.
 
 ## Policy marks
 
-A resource row says when its boxes are not the whole answer:
+A row says when its boxes are not the whole answer. A resource's row can say two things:
 
 - **No policy**: the model has no policy, so the boxes decide nothing yet. They are kept, saved and counted, and start to decide the day the model gets a policy. On a panel with strict authorization the mark's tooltip adds that the resource answers with an error until the model has one.
 - **Custom policy**: the policy has rules of its own, so a tick may not be the whole answer. A policy reads as custom when one of its methods does not hold the permission's key as a string. The package's own role policy, the one `registerRolePolicy()` puts in place, gets no mark for that.
 
-The mark is reached with Tab, and its text opens as a Filament tooltip on focus or hover; Escape closes it. With `app.debug` on, the row also lists the policy's class, the abilities with no policy method, the abilities whose method does not check the permission, and whether a `before()` method can answer first. With debug off none of that leaves the server.
+Both are about the resource's own boxes, and not about the box of a widget in its row.
+
+From 0.2.0 a page's or a widget's row can say one:
+
+- **Not enforced**: "Nothing checks this permission, so this box decides nothing yet." Add the [`RequiresPermission` trait](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#closing-a-page-or-a-widget), or a check of your own that names the key. The mark is about the View box. Whether the page's code asks for an ability you added is not looked at. For a widget in the row of a page or a resource, the mark stands under the widget's box.
+
+Everyone who opens the editor sees it, with debug on or off. A page that is [listed first and closed later](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#a-page-people-use-today) has it in between. A page or a widget with a rule of its own has none, and `php artisan fin-protector:check -v` names it. A finding you accept in the config keeps its mark, because the box still decides nothing.
+
+A mark is reached with Tab, and its text opens as a Filament tooltip on focus or hover; Escape closes it. With `app.debug` on, a resource's row also lists the policy's class, the abilities with no policy method, the abilities whose method does not check the permission, and whether a `before()` method can answer first. With debug off none of that leaves the server.
 
 ## Shared rows
 

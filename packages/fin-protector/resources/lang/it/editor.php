@@ -42,6 +42,10 @@ return [
             'label' => 'Policy personalizzata',
             'text' => 'La policy ha regole proprie, quindi una casella selezionata potrebbe non essere tutta la risposta.',
         ],
+        'unenforced' => [
+            'label' => 'Non applicato',
+            'text' => 'Nulla verifica questo permesso, quindi questa casella per ora non decide nulla.',
+        ],
         'detail' => [
             'missing-method' => 'Nessun metodo della policy per: :abilities',
             'key-not-named' => 'Il metodo della policy non verifica questo permesso: :abilities',

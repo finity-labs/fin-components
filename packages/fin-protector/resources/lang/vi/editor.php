@@ -42,6 +42,10 @@ return [
             'label' => 'Chính sách tùy chỉnh',
             'text' => 'Chính sách có quy tắc riêng, nên một ô được chọn có thể chưa phải là toàn bộ câu trả lời.',
         ],
+        'unenforced' => [
+            'label' => 'Không được thực thi',
+            'text' => 'Không có gì kiểm tra quyền này, nên ô này hiện chưa quyết định điều gì.',
+        ],
         'detail' => [
             'missing-method' => 'Không có phương thức chính sách cho: :abilities',
             'key-not-named' => 'Phương thức chính sách không kiểm tra quyền này: :abilities',

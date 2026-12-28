@@ -6,9 +6,11 @@ namespace FinityLabs\FinProtector\Editor;
 
 use Collator;
 use Filament\Facades\Filament;
+use FinityLabs\FinProtector\Data\AccessReport;
 use FinityLabs\FinProtector\Data\EntityEntry;
 use FinityLabs\FinProtector\Data\Permission;
 use FinityLabs\FinProtector\Data\PolicyReport;
+use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\FindingType;
 use FinityLabs\FinProtector\Enums\PolicyGap;
 use FinityLabs\FinProtector\Enums\PolicyState;
@@ -48,6 +50,11 @@ use Illuminate\Support\Str;
  * order. The tree has heads: for each of the twelve, the place among the
  * labels of the word its column is headed by, from the label resolver the
  * config names.
+ *
+ * A widget only pages and resources show has no row. Its boxes follow the
+ * own boxes of each such row, whose field widgets says where they begin and
+ * of which type they are. What stands under one of them, its description
+ * and its mark, is in the row's notes, by the place of the box.
  */
 final class PermissionTree
 {
@@ -167,13 +174,24 @@ final class PermissionTree
         /** @var array<string, true> $inARow the keys a row drawn for this guard holds */
         $inARow = [];
 
-        foreach ($this->registry->entities() as $entry) {
-            // A row whose every key was refused is still drawn: its boxes say why.
-            if (! isset($panels[$entry->entity->panel]) || ($entry->keys === [] && $entry->refused === [])) {
+        // A row whose every key was refused is still drawn: its boxes say why.
+        $entries = array_filter($this->registry->entities(), fn (EntityEntry $entry): bool => isset($panels[$entry->entity->panel]) && ($entry->keys !== [] || $entry->refused !== []));
+        $widgets = $this->widgetsInRows($entries, $order);
+
+        foreach ($entries as $entry) {
+            $place = $entry->entity->panel."\0".$entry->entity->class;
+
+            if (isset($widgets['drawn'][$place])) {
                 continue;
             }
 
             $row = $this->row($entry, $order);
+
+            // The boxes of its widgets follow its own, and say so: the browser gives each a line, and the Widget filter finds them.
+            if (isset($widgets['of'][$place])) {
+                $row['widgets'] = count($row['boxes']);
+                array_push($row['boxes'], ...$widgets['of'][$place]);
+            }
 
             foreach ($row['boxes'] as $box) {
                 if ($box['key'] !== null) {
@@ -273,9 +291,10 @@ final class PermissionTree
                 $labelled = array_count_values(array_map(fn (array $row): string => $row['label'], array_filter($group['rows'], fn (array $row): bool => isset($row['class']))));
 
                 foreach ($group['rows'] as $row) {
-                    $cells = [];
+                    $cells = $notes = [];
 
-                    foreach ($row['boxes'] as ['key' => $key, 'label' => $label, 'refused' => $refused]) {
+                    foreach ($row['boxes'] as $box) {
+                        ['key' => $key, 'label' => $label, 'refused' => $refused] = $box;
                         $labels[$label] ??= count($labels);
 
                         if ($refused !== null) {
@@ -288,10 +307,26 @@ final class PermissionTree
                             $cells[] = [$key, $labels[$label]];
                         }
 
+                        // The lines of a widget's box are its own, not the row's.
+                        if (($box['notes'] ?? []) !== []) {
+                            $notes[count($cells) - 1] = $box['notes'];
+                        }
+
                         $size++;
                     }
 
                     $line = ['label' => $row['label'], 'type' => $row['type'], 'boxes' => $cells];
+
+                    // Where the boxes of the row's widgets begin, and the lines that stand under one of them. The script knows no type by name, so it is told this one.
+                    if (isset($row['widgets'])) {
+                        $line['widgets'] = ['type' => 'widget', 'from' => $row['widgets']];
+                        $types['widget'] = true;
+                    }
+
+                    if ($notes !== []) {
+                        $line['notes'] = $notes;
+                    }
+
                     $types[$row['type']] = true;
 
                     // Only a resource row sits in the columns. A page, a widget or a custom permission has boxes of no ability of Filament's.
@@ -332,6 +367,11 @@ final class PermissionTree
                             $line['detail'] = count($details);
                             $details[] = $detail;
                         }
+                    }
+
+                    // Asked of the same report the check reads, so the mark and its finding stand for the same pages and widgets.
+                    if (($row['access'] ?? null) instanceof AccessReport && $row['access']->isUnchecked()) {
+                        $line['mark'] = 'unenforced';
                     }
 
                     $rows[] = $line;
@@ -456,6 +496,7 @@ final class PermissionTree
             'description' => $entry->description,
             'class' => $entry->entity->class,
             'policy' => $entry->policy,
+            'access' => $entry->access,
             'abilityLabels' => $entry->abilityLabels,
             'boxes' => array_map(fn (string $ability): array => isset($entry->keys[$ability])
                 ? ['key' => $entry->keys[$ability], 'label' => $entry->abilityLabels[$ability], 'refused' => null]
@@ -463,6 +504,66 @@ final class PermissionTree
             // For each box, the place of its ability among Filament's twelve, or -1 for an ability Filament does not have.
             'places' => array_map(fn (string $ability): int => $order[$ability] ?? -1, $abilities),
         ];
+    }
+
+    /**
+     * The widgets that have no row: a widget only pages and resources show has
+     * its boxes in the rows of those, with its name. One the panel shows as
+     * well has a row, and so has one where none of those has a row.
+     *
+     * @param  array<int, EntityEntry>  $entries
+     * @param  array<string, int>  $order
+     *
+     * @return array{of: array<string, list<array{key: string|null, label: string, refused: array{0: string, 1: string|null}|null, notes: array<string, string>}>>, drawn: array<string, true>} the boxes by panel and class of the row, and by panel and widget which of them are drawn there
+     */
+    private function widgetsInRows(array $entries, array $order): array
+    {
+        $rows = $in = $of = $drawn = [];
+
+        foreach ($entries as $entry) {
+            if ($entry->entity->type !== EntityType::Widget) {
+                $rows[$entry->entity->panel."\0".$entry->entity->class] = true;
+            }
+        }
+
+        foreach ($entries as $entry) {
+            if ($entry->entity->type !== EntityType::Widget || $entry->entity->registeredPlainly) {
+                continue;
+            }
+
+            foreach ([...$entry->entity->resources, ...$entry->entity->pages] as $class) {
+                if (isset($rows[$entry->entity->panel."\0".$class])) {
+                    $in[$entry->entity->panel."\0".$class][] = $entry;
+                    $drawn[$entry->entity->panel."\0".$entry->entity->class] = true;
+                }
+            }
+        }
+
+        foreach ($in as $place => $widgets) {
+            $named = array_count_values(array_map(fn (EntityEntry $entry): string => $entry->label, $widgets));
+
+            foreach ($widgets as $entry) {
+                // Two of one name are told apart by their classes, as two rows are.
+                $name = $named[$entry->label] > 1 ? $entry->label.' ('.$entry->entity->class.')' : $entry->label;
+                $row = $this->row($entry, $order);
+                // What the widget says of itself is about its View box. A discovery class of the app's can take that one away, and then the first has it.
+                $speaking = (int) array_search($order['view'], $row['places'], true);
+
+                foreach ($row['boxes'] as $index => $box) {
+                    // A widget with one permission reads its name alone. Where it has more, each box says its own.
+                    $of[$place][] = [
+                        ...$box,
+                        'label' => count($row['boxes']) === 1 ? $name : $name.': '.$box['label'],
+                        'notes' => $index !== $speaking ? [] : array_filter([
+                            'description' => (string) $entry->description,
+                            'mark' => $entry->access?->isUnchecked() ? 'unenforced' : '',
+                        ], fn (string $note): bool => $note !== ''),
+                    ];
+                }
+            }
+        }
+
+        return ['of' => $of, 'drawn' => $drawn];
     }
 
     /**

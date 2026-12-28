@@ -42,6 +42,10 @@ return [
             'label' => 'Kebijakan khusus',
             'text' => 'Kebijakan ini memiliki aturan sendiri, jadi kotak yang dipilih mungkin bukan jawaban sepenuhnya.',
         ],
+        'unenforced' => [
+            'label' => 'Tidak diberlakukan',
+            'text' => 'Tidak ada yang memeriksa izin ini, jadi kotak ini belum menentukan apa pun.',
+        ],
         'detail' => [
             'missing-method' => 'Tidak ada metode kebijakan untuk: :abilities',
             'key-not-named' => 'Metode kebijakan tidak memeriksa izin ini: :abilities',

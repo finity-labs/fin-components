@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `php artisan fin-protector:super-admin` gives a user that role and makes it where it is missing. In an app with no user it has Filament make the first one. `--list` shows who holds the role, and `--revoke` takes it away.
 - While the config names the role, the Roles screen shows "Every permission" for it and does not edit, rename or delete it. Only a super admin can give a role its name, and the role select offers it to a super admin only.
 - `fin-protector:check` warns where the named role does not exist, where nobody holds it, and where Spatie's teams switch it off.
+- The `RequiresPermission` trait closes a page or a widget to everyone who doesn't hold its `view` key: the page answers 403 and is gone from the menu, the widget isn't drawn. The trait lists the class too. A `canAccess()` or `canView()` of your own calls `static::hasPermission()` and adds its rule. A page without the trait behaves as before. See [Declaring permissions](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#closing-a-page-or-a-widget).
+- Two helpers on a class with the trait: `hasPermission()` says whether the user holds an ability, as in `static::hasPermission('export')`, and `permissionKey()` gives its key for a route, an action or a test. A name the class doesn't have is an exception.
+- `fin-protector:check` reads what each page and widget checks. It warns where nothing checks a listed one (`not-enforced`), where a method of its own forgets the trait (`trait-not-called`), where the trait is on a resource or its page (`misplaced-trait`), where the trait's key has no box (`no-box`) and where a page is open in a cluster the trait closes (`open-in-cluster`). A page or a widget with a rule of its own that doesn't name its key is a note (`own-check`).
+- The role editor marks a page or a widget whose permission nothing checks: "Not enforced".
+- A widget that asks for a permission and that only a page shows, in its header, in its footer or on a dashboard's own list, has its box in the page's row in the role editor, or a row of its own where the page has no permission. `check` and `generate --rows` know it like any other widget. See [Declaring permissions](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#a-widget-on-a-page-or-a-resource).
 
 ### Changed
 
@@ -30,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A run of `fin-protector:generate` no longer counts a package's model as one to look at only for the note about policies a panel registers, where the run registers the model's policy.
 - What a run says it closes leaves out a resource that only panels with strict authorization carry. A missing policy refuses everyone there.
 - `Nothing to generate.` is no longer printed where a model's policy could not be made.
+- On a panel with `registerRolePolicy()` a page no longer builds the whole list of permissions to say who may open the Roles screen, unless the config names a discovery class.
+- `same-key` also names a class with the `RequiresPermission` trait that has no box, a page under `exclude` for one.
+- The role editor, `check` and `generate` ask each page which widgets it shows, without opening it. A page of yours that can't answer without a record or a signed-in user is a new `class-failed` warning, which `check --strict` fails on. It can be accepted.
+- A widget only a resource shows has no row of its own any more in the role editor, unless an empty `only` left the resource no permission. Its box stands in the resource's row, and the row's checkbox takes it along. A `group` you gave such a widget no longer places it. Its key and the roles that hold it stay the same.
 
 ### Fixed
 

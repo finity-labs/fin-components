@@ -42,6 +42,10 @@ return [
             'label' => 'Własna policy',
             'text' => 'Policy ma własne reguły, więc samo zaznaczenie może nie przesądzać o wyniku.',
         ],
+        'unenforced' => [
+            'label' => 'Nie jest egzekwowane',
+            'text' => 'Nic nie sprawdza tego uprawnienia, więc to pole na razie o niczym nie decyduje.',
+        ],
         'detail' => [
             'missing-method' => 'Brak metody policy dla: :abilities',
             'key-not-named' => 'Metoda policy nie sprawdza tego uprawnienia: :abilities',

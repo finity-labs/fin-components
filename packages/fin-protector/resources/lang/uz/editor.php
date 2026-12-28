@@ -42,6 +42,10 @@ return [
             'label' => 'Maxsus siyosat',
             'text' => 'Siyosatning o\'z qoidalari bor, shuning uchun belgilangan katakcha to\'liq javob bo\'lmasligi mumkin.',
         ],
+        'unenforced' => [
+            'label' => 'Qo\'llanilmayapti',
+            'text' => 'Bu ruxsatni hech narsa tekshirmaydi, shuning uchun bu katakcha hozircha hech narsani hal qilmaydi.',
+        ],
         'detail' => [
             'missing-method' => 'Quyidagilar uchun siyosat metodi yo\'q: :abilities',
             'key-not-named' => 'Siyosat metodi bu ruxsatni tekshirmaydi: :abilities',

@@ -75,11 +75,12 @@ it('gives each box of a resource row its place among Filament\'s twelve abilitie
             continue;
         }
 
-        expect($row['places'])->toHaveCount(count($row['boxes']));
+        // The boxes of a resource's widgets come after its own, and have no place: no column is theirs.
+        expect($row['places'])->toHaveCount($row['widgets']['from'] ?? count($row['boxes']));
 
         foreach ($row['boxes'] as $index => $cell) {
             // A box nobody can tick names no key by its place; the test after this one has such a box.
-            if (isset($cell[2])) {
+            if (isset($cell[2]) || ! isset($row['places'][$index])) {
                 continue;
             }
 

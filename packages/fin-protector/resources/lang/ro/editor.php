@@ -42,6 +42,10 @@ return [
             'label' => 'Politică personalizată',
             'text' => 'Politica are reguli proprii, așa că o bifă poate să nu fie întregul răspuns.',
         ],
+        'unenforced' => [
+            'label' => 'Neaplicată',
+            'text' => 'Nimic nu verifică această permisiune, deci această căsuță nu decide încă nimic.',
+        ],
         'detail' => [
             'missing-method' => 'Nicio metodă a politicii pentru: :abilities',
             'key-not-named' => 'Metoda politicii nu verifică această permisiune: :abilities',

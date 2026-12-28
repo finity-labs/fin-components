@@ -169,6 +169,7 @@ final class CheckLines
 
         return match ($type) {
             CheckType::CustomRule => self::counted($count, '%d policy method that does not check its key', '%d policy methods that do not check their key'),
+            CheckType::OwnCheck => self::counted($count, '%d page or widget with a check of its own that does not name its key', '%d pages and widgets with a check of their own that does not name their key'),
             CheckType::UndeclaredRow => self::counted($count, '%d row that nothing declares', '%d rows that nothing declares')
                 .sprintf(', %d held by a role: list a key under custom in config/fin-protector.php to declare it', $held),
             CheckType::UnheldKey => self::counted($count, '%d key that no role holds', '%d keys that no role holds'),

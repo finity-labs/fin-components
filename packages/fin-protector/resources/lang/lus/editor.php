@@ -42,6 +42,10 @@ return [
             'label' => 'Policy bik',
             'text' => 'Policy hian mahni dan a nei a, chuvangin box thlan chauh hi chhanna kim a ni lo thei.',
         ],
+        'unenforced' => [
+            'label' => 'Kenkawh a ni lo',
+            'text' => 'Engmahin he phalna hi a endik lo, chuvangin he box hian tunah engmah a rel lo.',
+        ],
         'detail' => [
             'missing-method' => 'Heng atan hian policy method a awm lo: :abilities',
             'key-not-named' => 'Policy method hian he phalna hi a endik lo: :abilities',

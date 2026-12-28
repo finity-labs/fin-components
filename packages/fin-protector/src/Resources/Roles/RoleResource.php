@@ -14,6 +14,7 @@ use Filament\Tables\Table;
 use FinityLabs\FinProtector\Attributes\Permissions;
 use FinityLabs\FinProtector\FinProtectorPlugin;
 use FinityLabs\FinProtector\Policies\RolePolicy;
+use FinityLabs\FinProtector\Registry\KeyResolver;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use FinityLabs\FinProtector\Resources\Roles\Pages\CreateRole;
 use FinityLabs\FinProtector\Resources\Roles\Pages\EditRole;
@@ -134,13 +135,20 @@ class RoleResource extends Resource
     }
 
     /**
-     * The key of each ability of this screen, as the registry built it, so
-     * the shipped policy asks for the keys the editor offers.
+     * The key of each ability of this screen, as the editor shows it, so the
+     * shipped policy asks for the keys the editor offers. Built from this
+     * class alone, so a page of the panel does not read the whole app for
+     * it. What a discovery class of the host's changes only the registry
+     * knows, so with one the registry is read.
      *
      * @return array<string, string>
      */
     public static function permissionKeys(): array
     {
+        if (config('fin-protector.resolvers.discovery') === null) {
+            return app(KeyResolver::class)->ofResource(static::class);
+        }
+
         foreach (app(PermissionRegistry::class)->entities() as $entry) {
             if ($entry->entity->class === static::class) {
                 return $entry->keys;

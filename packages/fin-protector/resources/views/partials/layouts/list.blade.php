@@ -44,7 +44,7 @@
         </div>
         <div class="grid min-w-0 {{ $compact ? 'gap-y-1' : 'gap-4' }}">
             {{-- The group's places, which the script puts in, then the row's other boxes: one line, as many as fit, wrapping where the next does not fit. No gap between the lines: each box has the space above it, pulled back here over the first line. --}}
-            <div class="flex flex-wrap items-start gap-x-4 {{ $compact ? '-mt-1' : '-mt-4' }}" data-places data-boxes></div>
+            <div class="flex flex-wrap items-start gap-x-4 [&>[data-widget]]:basis-full [&>[data-widget]]:justify-items-start {{ $compact ? '-mt-1' : '-mt-4' }}" data-places data-boxes></div>
             <div class="grid gap-y-1" data-under></div>
         </div>
     </div>

@@ -22,8 +22,10 @@ use FinityLabs\FinProtector\Tests\EditorTestCase;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\Pages\EditRoleForm;
 use FinityLabs\FinProtector\Tests\Fixtures\Generator\HostTree;
 use FinityLabs\FinProtector\Tests\GeneratorTestCase;
+use FinityLabs\FinProtector\Tests\HttpTestCase;
 use FinityLabs\FinProtector\Tests\OneGuardTestCase;
 use FinityLabs\FinProtector\Tests\OptionsTestCase;
+use FinityLabs\FinProtector\Tests\PlacesTestCase;
 use FinityLabs\FinProtector\Tests\RolesTestCase;
 use FinityLabs\FinProtector\Tests\SelectTestCase;
 use FinityLabs\FinProtector\Tests\TeamsTestCase;
@@ -47,6 +49,8 @@ uses(RolesTestCase::class)->in('Feature/Roles/SuperAdmin');
 uses(TeamsTestCase::class)->in('Feature/Roles/Teams');
 uses(TenancyTestCase::class)->in('Feature/Roles/Tenancy');
 uses(GeneratorTestCase::class)->in('Feature/Generator', 'Feature/Checks');
+uses(HttpTestCase::class)->in('Feature/PageTrait/*.php');
+uses(PlacesTestCase::class)->in('Feature/PageTrait/Places');
 
 /*
  * tests/Fixtures/packages stands in for a second vendor directory. Composer

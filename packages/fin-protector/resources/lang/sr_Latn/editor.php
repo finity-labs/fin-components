@@ -42,6 +42,10 @@ return [
             'label' => 'Prilagođena policy klasa',
             'text' => 'Policy klasa ima sopstvena pravila, pa označeno polje možda nije ceo odgovor.',
         ],
+        'unenforced' => [
+            'label' => 'Ne primenjuje se',
+            'text' => 'Ništa ne proverava ovu dozvolu, pa ovo polje zasad ništa ne odlučuje.',
+        ],
         'detail' => [
             'missing-method' => 'Nema metode policy klase za: :abilities',
             'key-not-named' => 'Metoda policy klase ne proverava ovu dozvolu: :abilities',

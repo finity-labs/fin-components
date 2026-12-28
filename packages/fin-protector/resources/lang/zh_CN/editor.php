@@ -42,6 +42,10 @@ return [
             'label' => '自定义策略',
             'text' => '该策略有自己的规则，因此仅凭勾选可能无法决定最终结果。',
         ],
+        'unenforced' => [
+            'label' => '未强制执行',
+            'text' => '没有任何代码检查此权限，因此该复选框尚不影响任何授权判断。',
+        ],
         'detail' => [
             'missing-method' => '没有对应策略方法的操作：:abilities',
             'key-not-named' => '策略方法未检查此权限的操作：:abilities',

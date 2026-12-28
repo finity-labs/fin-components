@@ -12,6 +12,7 @@ use FinityLabs\FinProtector\Commands\PolicyStateCommand;
 use FinityLabs\FinProtector\Commands\SuperAdminCommand;
 use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Generator\HostLayout;
+use FinityLabs\FinProtector\Registry\KeyResolver;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use FinityLabs\FinProtector\Roles\SuperAdmin;
 use Illuminate\Contracts\Auth\Access\Gate;
@@ -38,6 +39,9 @@ class FinProtectorServiceProvider extends PackageServiceProvider
         // Scoped, never a singleton: a registry holds text in one language and must not outlive its request or job.
         $this->app->scoped(PermissionRegistry::class);
         $this->app->scoped(PermissionTree::class);
+
+        // The keys one class was given are kept for one request or job too. A worker would otherwise answer the next one from the last one's.
+        $this->app->scoped(KeyResolver::class);
 
         // The generator learns where the host's files are from this binding alone, so a test can put a layout of its own in its place.
         $this->app->scoped(HostLayout::class, static fn (Application $app): HostLayout => HostLayout::fromApplication($app));

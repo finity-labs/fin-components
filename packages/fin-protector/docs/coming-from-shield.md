@@ -124,7 +124,7 @@ Protector's Roles screen is closed until the role model has a policy. Shield reg
 
 ## 6. What Shield did that the app now does
 
-0.1.0 has no counterpart for these. 0.2.0 has one for three of them, said under each. For the others the app does each with plain Laravel and Filament:
+0.1.0 has no counterpart for these. 0.2.0 has one for four of them, said under each. For the others the app does each with plain Laravel and Filament:
 
 - **Policies outside Laravel's discovery.** Shield could register a generated policy whose model Laravel's naming rule does not reach, such as a vendor package's model. Register each with `Gate::policy()` in a service provider. From 0.2.0, `php artisan fin-protector:generate` registers them in a provider of its own, for the cases it can tell ([Bringing a policy into force](https://github.com/finity-labs/fin-protector/blob/main/docs/generating-policies.md#bringing-a-policy-into-force)).
 - **Page and widget checks.** Shield's `HasPageShield` and `HasWidgetShield` traits checked the page's or widget's permission in `canAccess()` and `canView()`. Remove the traits and write the check:
@@ -135,6 +135,8 @@ Protector's Roles screen is closed until the role model has a policy. Shield reg
       return auth()->user()?->can('View:SalesReport') ?? false;
   }
   ```
+
+  From 0.2.0, put Protector's `RequiresPermission` trait in the place of Shield's and write no check. It asks for the key the editor shows, `View:SalesReport` under the step 2 settings, so do it once the roles hold their keys under that name ([Closing a page or a widget](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#closing-a-page-or-a-widget)).
 
   A page or widget of a vendor package that checked through Shield may be open to everyone once Shield is gone. Read how each package checks without it.
 - **Super admin.** Shield's `super_admin` role passed every check through the Gate when its `define_via_gate` was on, or held every permission row when it was off. With the Gate: Spatie's `Gate::before` recipe ([Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#the-first-admin)). Without it: the role keeps the rows it holds, and gets new ones from the Roles screen, where "Select all" covers the whole role. From 0.2.0, name the role your holders have in the config, `'super_admin' => ['role' => 'super_admin']`: they then pass every check that goes through the Gate, also where they only held rows before ([The super admin](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md)).

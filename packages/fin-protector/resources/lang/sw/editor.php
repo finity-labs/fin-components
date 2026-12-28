@@ -42,6 +42,10 @@ return [
             'label' => 'Sera maalum',
             'text' => 'Sera ina kanuni zake maalum, kwa hivyo kuchagua huenda kusiwe jibu kamili.',
         ],
+        'unenforced' => [
+            'label' => 'Haitekelezwi',
+            'text' => 'Hakuna kinachokagua ruhusa hii, kwa hivyo kisanduku hiki hakiamui chochote kwa sasa.',
+        ],
         'detail' => [
             'missing-method' => 'Hakuna mbinu ya sera kwa: :abilities',
             'key-not-named' => 'Mbinu ya sera haikagui ruhusa hii: :abilities',

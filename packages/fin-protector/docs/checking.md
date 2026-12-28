@@ -1,6 +1,6 @@
 # Checking
 
-`php artisan fin-protector:check` lists what is open, broken or left over in an app's permissions. It reads what the app declares, its policies, the calls in the provider `fin-protector:generate` writes and the permission rows. It prints a line for what it finds, a count and an exit code a CI job can use, and it changes nothing. The command is there from 0.2.0.
+`php artisan fin-protector:check` lists what is open, broken or left over in an app's permissions. It reads what the app declares, its policies, what its pages and widgets check, the calls in the provider `fin-protector:generate` writes and the permission rows. It prints a line for what it finds, a count and an exit code a CI job can use, and it changes nothing. The command is there from 0.2.0.
 
 ```bash
 php artisan fin-protector:check
@@ -10,6 +10,7 @@ php artisan fin-protector:check
 
 - **The declarations:** every resource, page and widget the panels have, the custom permissions, the mistakes found on the way and the keys claimed twice ([The registry](https://github.com/finity-labs/fin-protector/blob/main/docs/registry.md)).
 - **The policies:** which policy Laravel has for each resource's model, and that policy's file as text. A package's policy under `vendor` is read too.
+- **The checks of pages and widgets:** the source of each listed page's `canAccess()` and each listed widget's `canView()`, where it is not Filament's own. It is read as text and never run. A class with the [`RequiresPermission` trait](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#closing-a-page-or-a-widget), which is there from 0.2.0 too, is looked at even where it is left out, and so is a page that is not listed in a cluster the trait closes.
 - **The provider:** the `Gate::policy()` calls in `app/Providers/ProtectorPolicyServiceProvider.php`.
 - **The permission rows,** on each guard a panel uses, and, where the config names a [super admin role](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md), whether it is there and held.
 
@@ -119,7 +120,7 @@ An error is an open door, or a policy that cannot do its work. It exits 1.
 | `policy-not-in-force` | A written policy is not the one Laravel gives for the model. | the model | What the line names: `php artisan fin-protector:generate`, the call or the entry to add, `php artisan config:cache` or `composer dump-autoload`. |
 | `policy-class-gone` | A policy class is registered for the model and does not exist. A `Gate::policy()` call in the provider `generate` writes is reported for a model no resource shows too. What is not reported is under [What it does not see](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#what-it-does-not-see). | the model | Take the line out of the provider. Where the line also names `php artisan fin-protector:generate <Name>`, run that afterwards. For a call that is not in that provider: take the call out, or restore the class. |
 | `policy-not-made` | Laravel has a policy for the model and could not make it: the file does not parse, or the constructor throws. The line gives PHP's message. | the model | Mend the policy. The line names the file where it is known, as it is for a file that does not parse. |
-| `same-key` | Two sources have the same key, so they are one permission. | the key | Pin a key of its own on one of them, with `key` or `keys`, or rename the custom key. |
+| `same-key` | Two sources have the same key, so they are one permission. One of the two can be a class with the `RequiresPermission` trait that has no box, a page under `exclude` for one: whoever holds the other's key gets in there too. | the key | Pin a key of its own on one of them, with `key` or `keys`, or rename the custom key. Where a plugin's permission is meant to open the left-out class, list the key under `custom`. |
 | `case-only` | Two keys differ only in case. | the key, in any of its spellings | Pin one spelling on both, or another key on one, or rename the custom key. |
 | `ability-name` | A key is also the name of an ability, so whoever holds it passes that policy check. | the key | Pin a key that is no ability's name, or rename the custom key. |
 
@@ -133,7 +134,7 @@ A method that is not public always refuses everyone. Where another model's polic
 
 ### Warnings
 
-A warning is a mistake that leaves something closed or unlisted, a method that does not check the key the editor shows, or a line that does nothing. It exits 0, and 1 with `--strict`.
+A warning is a mistake that leaves something closed or unlisted, a method that does not check the key the editor shows, a box that decides nothing, or a line that does nothing. It exits 0, and 1 with `--strict`.
 
 | Type | What is wrong | Subject | What settles it |
 |---|---|---|---|
@@ -146,6 +147,11 @@ A warning is a mistake that leaves something closed or unlisted, a method that d
 | `no-super-admin-role` | The super admin role named in the config does not exist. | the role's name | `php artisan fin-protector:super-admin`, which makes it and gives it to a user. |
 | `no-super-admin` | The role is there and nobody holds it. Whether a holder's own row still exists is not looked at. | the role's name | `php artisan fin-protector:super-admin` |
 | `super-admin-with-teams` | A super admin role is named and Spatie's teams are on, so it gives nobody anything. | the role's name | Set `super_admin.role` to `null`, and use Spatie's own `Gate::before` recipe ([Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#the-first-admin)). |
+| `not-enforced` | Nothing checks the key of a listed page or widget: Filament's own method decides, or one that is only `return true;`. The page is open to every panel user, the widget to everyone who opens a page with it. While you [list a page first and close it later](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#a-page-people-use-today), the line is to be expected. | the class | Add the `RequiresPermission` trait. Where the line says so, take the method out first. For a package's class: put one of your own in its place, which extends it and has the trait, or accept the finding. |
+| `trait-not-called` | The class has the trait, and a `canAccess()` or `canView()` in the trait's place does not ask it. A left-out class and a resource's own page are named too: a `no-box` or `misplaced-trait` line beside it then does not mean that the class is closed. | the class | [Call `static::hasPermission()`](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#a-rule-of-your-own-beside-it) in the method. |
+| `misplaced-trait` | The trait is on a resource or on a resource's own page. There is no box for it, so only a super admin gets in. | the class | [Take the trait off](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#where-to-leave-it-off) and add the ability on the resource. |
+| `no-box` | The [trait](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#closing-a-page-or-a-widget) asks for a key the editor has no box for, or for another key than the editor shows. Each such key has a line. | the class | What the line names: take the class out of `exclude` or the panel out of `exclude_panels`, list the key under `custom`, or pin the key the editor shows. Or take the trait off. |
+| `open-in-cluster` | A page that is not listed and that nothing closes stands in a cluster the trait closes. | the class | [Add the trait to the page too](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#what-it-doesnt-close), or accept the finding. |
 | `unmatched-accept-entry` | An accept entry names nothing that was found. | `<type>: <subject>` | Remove the entry. |
 | `invalid-accept-entry` | An accept entry is written wrong, or the `check` block has a key other than `accept`. | the type as written, `check.accept`, or `check.<key>` for such a key | Correct the entry. For a key: rename it to `accept`, move its entries under `accept`, or remove it, as the line says. |
 
@@ -163,7 +169,7 @@ The other fifteen are the mistakes the registry finds while it reads the declara
 | `ineffective-field` | `only` or `except` on a page or a widget. |
 | `misplaced-declaration` | A declaration on a resource's own page. |
 | `model-not-found` | A resource whose model class does not exist. |
-| `class-failed` | A class that does not load, or a method of a class or of a resolver that throws. For a class that does not load, the line says that it was not checked. |
+| `class-failed` | A class that does not load, a method of a class or of a resolver that throws, a page's or widget's own check whose source can't be read, or a page that can't name [its widgets](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#a-widget-on-a-page-or-a-resource) without a record or a user. For a class that does not load, the line says that it was not checked. |
 | `plugin-failed` | A plugin's custom permissions, or one of them, could not be read. |
 | `unmatched-config-entry` | An `exclude`, `exclude_panels` or `overrides` entry that matches nothing. |
 | `unsafe-key` | A key that can have no row: empty, only digits, too long, or with a character a permission name cannot hold. |
@@ -178,6 +184,7 @@ A note never fails a run and cannot be accepted. It tells you something you may 
 | Type | What it is | Its line under `-v` |
 |---|---|---|
 | `custom-rule` | A policy method for a declared ability that does not name its key and is neither `stale-key` nor `answers-yes`, or a `before()` method. | `does not check customer.update`, or `may answer before any method` |
+| `own-check` | A listed page or widget with a check of its own that does not name its key. | `its canAccess() does not check sales-report.view` |
 | `undeclared-row` | A row on a panel's guard that nothing declares. List the key under [`custom`](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md#custom) to declare it. No command deletes it. | `declared by nothing; 1 role`, with how many roles hold it |
 | `unheld-key` | A key whose row no role holds. | `no role holds it` |
 | `unused-policy-file` | A policy file of your app that is in force for no model. Whose policy a file is gets told from names and from what Laravel gives, so this can be wrong. | `in force for no model` |
@@ -303,7 +310,7 @@ php artisan fin-protector:check
 
 Run it where the database is migrated. It fails the job on an open door or a broken policy.
 
-- With `--strict` it also fails on a warning, and where the rows or the roles can't be read. On a fresh database, create the rows first (`php artisan fin-protector:generate --rows`), and where a super admin role is named, seed a user who holds it. Or run a plain check.
+- With `--strict` it also fails on a warning, a page or a widget nothing checks among them, and where the rows or the roles can't be read. On a fresh database, create the rows first (`php artisan fin-protector:generate --rows`), and where a super admin role is named, seed a user who holds it. Or run a plain check.
 - A job with no database checks the code and passes or fails on that. With `--strict` it always fails.
 - The [accept list](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#accepting-a-finding) keeps the job green on what you want as it is.
 - `--json` is for a tool that reads the findings.
@@ -312,7 +319,11 @@ Run it where the database is migrated. It fails the job on an open door or a bro
 
 ## What it does not see
 
-- **A class under `exclude`, or on a panel under `exclude_panels`.** It is not checked, because that is what the two settings mean. A resource you exclude can be open, and the command says nothing of it.
+- **A class under `exclude`, or on a panel under `exclude_panels`.** It is not checked, because that is what the two settings mean. A resource you exclude can be open, and the command says nothing of it. A left-out page or widget with the `RequiresPermission` trait is named all the same: where its key has no box, where the key is also another's, and where nothing asks the trait.
+- **A page's or a widget's check that stands somewhere else,** in `mount()` or in a helper method of the class. The class gets its line as if it had no such check. A warning can be accepted.
+- **What a method makes of the answer.** `static::hasPermission() || true` and a `!` in front of it read as asking. So does an ability in a variable, which counts as `view`.
+- **A widget that only a Blade view of yours names,** or a page only while a condition holds. The same goes for a widget a page puts in its schema with `Livewire::make()`, and for one that only a profile page or a tenant's page shows. Nothing says that its key has no box, or that the key is another class's too. With the trait it stays closed to every role. List the key under `custom`, or put the class in a folder a panel discovers widgets in. The default dashboard then draws it as well. On a login page no key opens it ([Where to leave it off](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#where-to-leave-it-off)).
+- **A page that writes Filament's own check away,** with an empty `mountCanAuthorizeAccess()` for one ([What it doesn't close](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#what-it-doesnt-close)).
 - **A policy that only a panel registers** ([above](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#the-consoles-view)).
 - **A policy method for an ability no resource declares.**
 - **A call in a provider of your own.** Only the provider `generate` writes is read for calls that do nothing.
@@ -323,7 +334,7 @@ Run it where the database is migrated. It fails the job on an open door or a bro
 
 ## It reads only
 
-The command reads only: it writes no file, no row and no cache entry, and starts no process. It asks no question.
+The command reads only: it writes no file, no row and no cache entry, and starts no process. It asks no question. It asks your pages which widgets they show, and what a page's own code does for that answer is done then ([A widget on a page or a resource](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#a-widget-on-a-page-or-a-resource)).
 
 Three things are your app's and not the command's, and it cannot promise anything for them:
 
@@ -333,4 +344,4 @@ Three things are your app's and not the command's, and it cannot promise anythin
 
 ## What it does not do yet
 
-It takes no model or resource name: a run checks the whole app. It mends nothing and deletes no row. It has no line yet for the rows of a model that moved, for a permission that is listed and not enforced, or for who may enter a panel.
+It takes no model or resource name: a run checks the whole app. It mends nothing and deletes no row. It has no line yet for the rows of a model that moved, or for who may enter a panel.

@@ -24,6 +24,8 @@ use Spatie\Permission\PermissionRegistrar;
  * What must be found is worked out from what make() built, wrote, deleted
  * and stored. The checker is never asked. Where the database decides how a
  * row reads, the database is asked whether two names are one row.
+ *
+ * What is found of pages and widgets is AccessFindingsTest's.
  */
 final class EveryFinding
 {

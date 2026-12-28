@@ -42,6 +42,10 @@ return [
             'label' => 'Policy personnalisée',
             'text' => 'La policy a ses propres règles, une case cochée n\'est donc peut-être pas toute la réponse.',
         ],
+        'unenforced' => [
+            'label' => 'Non appliquée',
+            'text' => 'Rien ne vérifie cette permission, cette case ne décide donc encore rien.',
+        ],
         'detail' => [
             'missing-method' => 'Aucune méthode de policy pour : :abilities',
             'key-not-named' => 'La méthode de policy ne vérifie pas cette permission : :abilities',

@@ -12,6 +12,7 @@ use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesEveryOrderKey;
 use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesSomePostKeys;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Orders\OrderResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\PostResource;
+use FinityLabs\FinProtector\Tests\Fixtures\Resources\Posts\Widgets\PostStats;
 use FinityLabs\FinProtector\Tests\Fixtures\Resources\Things\ThingResource;
 use FinityLabs\FinProtector\Tests\Fixtures\Staff\Resources\PostReviews\PostReviewResource;
 use FinityLabs\FinProtector\Tests\Fixtures\User;
@@ -63,9 +64,10 @@ it('marks a resource row by its model\'s policy: none where there is no policy, 
         ->and($staff['Blog / Posts']['mark'])->toBe('custom')
         ->and($staff['- / Posts']['mark'])->toBe('custom')
         ->and($staff['- / Orders'])->not->toHaveKey('mark')
-        // A page, a widget and a custom permission have no policy to read.
-        ->and($admin['Reporting / Reports'])->not->toHaveKey('mark')
-        ->and($admin['Blog / Post statistics'])->not->toHaveKey('mark')
+        // A page, a widget and a custom permission have no policy to read. The page and the widget are open to everyone, and a mark of their own says so: the widget's stands under its box in the row of its resource.
+        ->and($admin['Reporting / Reports']['mark'])->toBe('unenforced')
+        ->and($admin['Blog / Posts']['notes'])->toBe([$admin['Blog / Posts']['widgets']['from'] => ['mark' => 'unenforced']])
+        ->and($tree['labels'][$admin['Blog / Posts']['boxes'][$admin['Blog / Posts']['widgets']['from']][1]])->toBe('Post statistics')
         ->and($admin['- / Export media'])->not->toHaveKey('mark');
 });
 
@@ -145,9 +147,10 @@ it('says under a row which other panels draw its boxes, and names the abilities 
     $admin = finProtectorRowsUnder($tree, 'Admin panel');
     $staff = finProtectorRowsUnder($tree, 'Staff panel');
 
-    expect($admin['Blog / Post statistics']['shared'])->toBe(['Shared with the Staff panel'])
-        ->and($staff['Blog / Post statistics']['shared'])->toBe(['Shared with the Admin panel'])
-        ->and($admin['Blog / Posts']['shared'])->toBe(['Shared with the Staff panel'])
+    // The box of the resource's widget is among them.
+    expect($admin['Blog / Posts']['shared'])->toBe(['Shared with the Staff panel'])
+        ->and($tree['labels'][$admin['Blog / Posts']['boxes'][$admin['Blog / Posts']['widgets']['from']][1]])->toBe('Post statistics')
+        ->and($admin['Dashboard / Revenue chart'])->not->toHaveKey('shared')
         // The package's own Roles row and the test form's: five boxes of six are one permission each.
         ->and($admin['- / Roles']['shared'])->toBe(['List, View, Create, Edit and Delete are shared with the Roles panel'])
         ->and(finProtectorRowsUnder($tree, 'Roles panel')['- / Roles']['shared'])->toBe(['List, View, Create, Edit and Delete are shared with the Admin panel'])
@@ -178,6 +181,8 @@ it('names the row of the same panel that draws a box too, with the abilities whe
 });
 
 it('says the same permission with no abilities when every box of the row is the other row\'s too', function (): void {
+    // Without the widget of Posts, whose box stands in that row and is not in the other one.
+    config()->set('fin-protector.exclude', [PostStats::class]);
     config()->set('fin-protector.overrides', [ThingResource::class => ['only' => ['view']], PostResource::class => ['only' => ['view'], 'keys' => ['view' => 'thing.view']]]);
     FinProtector::forget();
 

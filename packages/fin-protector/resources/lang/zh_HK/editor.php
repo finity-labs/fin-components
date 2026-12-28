@@ -42,6 +42,10 @@ return [
             'label' => '自訂策略',
             'text' => '此策略設有自己的規則，因此剔選與否未必能完全決定結果。',
         ],
+        'unenforced' => [
+            'label' => '未有強制執行',
+            'text' => '沒有任何程式檢查此權限，因此這個方格暫時不會影響任何授權判斷。',
+        ],
         'detail' => [
             'missing-method' => '以下操作沒有策略方法：:abilities',
             'key-not-named' => '以下操作的策略方法沒有檢查此權限：:abilities',

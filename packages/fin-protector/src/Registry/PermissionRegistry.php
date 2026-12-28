@@ -23,20 +23,26 @@ use FinityLabs\FinProtector\Roles\SuperAdmin;
 use FinityLabs\FinProtector\Support\KeyRules;
 use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Contracts\Container\Container;
+use LogicException;
 use Throwable;
 
 /**
  * Every permission the panels offer, read from code. Built on the first
  * read, in the language of that moment, and kept only as long as this
  * object lives, which is one request or one job. It reads no role, no user
- * and no table, and writes nothing. One made with $inspectsPolicies false
- * asks no policy, so every entry's policy is null and no policy class is
- * loaded.
+ * and no table, and writes nothing. A page of the app's that is asked for
+ * its widgets runs its own code for the answer. One made with
+ * $inspectsPolicies false asks no policy, so every entry's policy is null
+ * and no policy class is loaded. It reads no page's and no widget's own
+ * check either, so access is null as well.
  */
 final class PermissionRegistry
 {
     /** @var array<string, array{entities: list<EntityEntry>, permissions: array<string, Permission>, findings: list<Finding>, collisions: list<Collision>, heads: array<string, string>}> by locale */
     private array $built = [];
+
+    /** @var array<string, true> by locale, while it is being read in that language */
+    private array $reading = [];
 
     public function __construct(
         private readonly Container $container,
@@ -129,7 +135,24 @@ final class PermissionRegistry
      */
     private function build(): array
     {
-        return $this->built[$this->container->make('translator')->getLocale()] ??= $this->read();
+        $locale = $this->container->make('translator')->getLocale();
+
+        if (isset($this->built[$locale])) {
+            return $this->built[$locale];
+        }
+
+        // A page's list of widgets, or a declared label, that asks for the permissions would be read again without end. In another language it is another reading, which comes to its own.
+        if (isset($this->reading[$locale])) {
+            throw new LogicException('The permissions were asked for while they are being read.');
+        }
+
+        $this->reading[$locale] = true;
+
+        try {
+            return $this->built[$locale] = $this->read();
+        } finally {
+            unset($this->reading[$locale]);
+        }
     }
 
     /**
@@ -149,10 +172,11 @@ final class PermissionRegistry
             }
         }
 
-        $discovery = $this->resolver('discovery', DiscoversPermissions::class, PanelDiscovery::class, $findings);
-        $builder = $this->resolver('keys', BuildsPermissionKeys::class, KeyBuilder::class, $findings);
-        $groups = $this->resolver('groups', ResolvesGroups::class, GroupResolver::class, $findings);
-        $labels = $this->resolver('labels', ResolvesLabels::class, LabelResolver::class, $findings);
+        $host = $this->container->make(HostResolver::class);
+        $discovery = $host->make('discovery', DiscoversPermissions::class, PanelDiscovery::class, $findings);
+        $builder = $host->make('keys', BuildsPermissionKeys::class, KeyBuilder::class, $findings);
+        $groups = $host->make('groups', ResolvesGroups::class, GroupResolver::class, $findings);
+        $labels = $host->make('labels', ResolvesLabels::class, LabelResolver::class, $findings);
 
         // The template and the two case settings belong to the package's own builder. A host's builder replaces all three.
         if ($builder instanceof KeyBuilder) {
@@ -263,12 +287,17 @@ final class PermissionRegistry
         $described = [];
 
         foreach ($cleaned as $index => $entity) {
-            // A widget that only a resource shows sits in that resource's group, unless a group was declared for it.
+            // A widget that only a resource or a page shows sits in the group of that one, unless a group was declared for it.
             $groupOf = $entity;
 
             if ($entity->type === EntityType::Widget && ! $entity->registeredPlainly && $entity->group === null) {
+                // A page with no permission has no entry, and still has its group.
+                if ($entity->resources === [] && $entity->pages !== []) {
+                    $groupOf = $entity->with(type: EntityType::Page, class: $entity->pages[0]);
+                }
+
                 foreach ($cleaned as $other) {
-                    if ($other->panel === $entity->panel && $other->class === ($entity->resources[0] ?? null)) {
+                    if ($other->panel === $entity->panel && $other->class === ($entity->resources[0] ?? $entity->pages[0] ?? null)) {
                         $groupOf = $other;
                     }
                 }
@@ -287,12 +316,8 @@ final class PermissionRegistry
                         continue;
                     }
 
-                    $key = $entity->keys[$ability] ?? $this->attempt(fn () => $builder->key($entity, $ability), $entity, 'key', $findings);
-
-                    // A discovery class can hand over an exact key as a number. It is read as the text it would be stored as.
-                    if (Text::isNumber($key)) {
-                        $key = (string) $key;
-                    }
+                    // A class by itself gets its key by the same steps, so a check on a request asks for this one.
+                    $key = $this->attempt(fn () => KeyResolver::build($entity, $ability, $builder), $entity, 'key', $findings);
 
                     $abilityLabel = function () use ($entity, $ability, $labels, &$findings): string {
                         return $this->attempt(fn () => $labels->abilityLabel($entity, $ability), $entity, 'abilityLabel', $findings) ?? Text::headline($ability);
@@ -381,6 +406,7 @@ final class PermissionRegistry
             }
         }
 
+        $access = $this->container->make(AccessInspector::class);
         $entities = [];
         $permissions = [];
         $flagged = [];
@@ -388,6 +414,11 @@ final class PermissionRegistry
         foreach ($described as [$entity, $keys, $label, $group, $description, $abilityLabels, $refused]) {
             $policy = $entity->type === EntityType::Resource && $this->inspectsPolicies
                 ? $this->attempt(fn () => $this->policies->inspect($entity->model, $keys), $entity, 'policy', $findings)
+                : null;
+
+            // The same for a page or a widget, by the method Filament asks. One that cannot be read costs its report and is recorded.
+            $report = $entity->type !== EntityType::Resource && $this->inspectsPolicies
+                ? $this->attempt(fn () => $access->inspect($entity->class, $keys['view'] ?? null), $entity, $entity->type === EntityType::Widget ? 'canView' : 'canAccess', $findings)
                 : null;
 
             $owner = $entity->model ?? $entity->class;
@@ -438,7 +469,7 @@ final class PermissionRegistry
                 );
             }
 
-            $entities[] = new EntityEntry($entity, $label, $group, $description, $keys, $abilityLabels, $policy, $entityCollisions, $entityNamed, $refused);
+            $entities[] = new EntityEntry($entity, $label, $group, $description, $keys, $abilityLabels, $policy, $entityCollisions, $entityNamed, $refused, $report);
         }
 
         foreach ($customPermissions as $key => $custom) {
@@ -532,48 +563,6 @@ final class PermissionRegistry
         }
 
         return [$collisions, $others, $named];
-    }
-
-    /**
-     * One of the four replaceable classes: the host's when the config names
-     * one that fits the contract, else the package's own.
-     *
-     * @template TContract of object
-     *
-     * @param  class-string<TContract>  $contract
-     * @param  class-string<TContract>  $default
-     * @param  list<Finding>  $findings
-     *
-     * @return TContract
-     */
-    private function resolver(string $name, string $contract, string $default, array &$findings): object
-    {
-        $class = config('fin-protector.resolvers.'.$name);
-
-        if ($class === null) {
-            return $this->container->make($default);
-        }
-
-        $message = null;
-
-        try {
-            $instance = is_string($class) && class_exists($class) && is_a($class, $contract, true) ? $this->container->make($class) : null;
-        } catch (Throwable $exception) {
-            $instance = null;
-            $message = $exception->getMessage();
-        }
-
-        if ($instance instanceof $contract) {
-            return $instance;
-        }
-
-        $findings[] = new Finding(FindingType::ResolverFailed, 'resolvers.'.$name, [
-            'class' => is_string($class) ? $class : get_debug_type($class),
-            'expected' => $contract,
-            'message' => $message,
-        ]);
-
-        return $this->container->make($default);
     }
 
     /**

@@ -42,6 +42,10 @@ return [
             'label' => 'Pasirinktinė politika',
             'text' => 'Politika turi savų taisyklių, todėl pažymėjimas gali būti ne visas atsakymas.',
         ],
+        'unenforced' => [
+            'label' => 'Netaikomas',
+            'text' => 'Šio leidimo niekas netikrina, todėl šis langelis kol kas nieko nelemia.',
+        ],
         'detail' => [
             'missing-method' => 'Politika neturi metodo šiems veiksmams: :abilities',
             'key-not-named' => 'Politikos metodas netikrina šio leidimo: :abilities',

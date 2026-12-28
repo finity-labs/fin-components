@@ -26,15 +26,15 @@ export default function finProtectorPermissionsField({
 
     // The texts a search looks through, folded once. A row's own text is its
     // label, description, class name and package: no heading names the
-    // package. A box's is its label and its key.
+    // package. A box's is its label, its key and its own description.
     const texts = tree.sections.map((section) => ({
         text: fold(section.label),
         groups: section.groups.map((group) => ({
             text: fold(group.label),
             rows: group.rows.map((row) => ({
                 text: fold(`${row.label}\n${row.description ?? ''}\n${row.class ?? ''}\n${row.package ?? ''}`),
-                boxes: row.boxes.map((box) =>
-                    fold(`${tree.labels[box[1]]}\n${isOffered(box) ? tree.keys[box[0]] : (box[0] ?? '')}`),
+                boxes: row.boxes.map((box, place) =>
+                    fold(`${tree.labels[box[1]]}\n${isOffered(box) ? tree.keys[box[0]] : (box[0] ?? '')}\n${row.notes?.[place]?.description ?? ''}`),
                 ),
             })),
         })),
@@ -238,20 +238,23 @@ export default function finProtectorPermissionsField({
                     group.rows.forEach((row, rowPlace) => {
                         const own = data.rows[rowPlace]
 
-                        if ((types.length && !types.includes(own.type)) || (packages.length && !packages.includes(own.package ?? ''))) {
+                        // A page's or a resource's row holds the boxes of its widgets too. Where the filter takes widgets and not the row's own type, those boxes alone are found.
+                        const from = types.length === 0 || types.includes(own.type) ? 0 : types.includes(own.widgets?.type) ? own.widgets.from : undefined
+
+                        if (from === undefined || (packages.length && !packages.includes(own.package ?? ''))) {
                             return
                         }
 
                         const left = above.filter((word) => !row.text.includes(word))
 
-                        if (left.length === 0) {
+                        if (left.length === 0 && from === 0) {
                             rows.push([rowPlace, null])
 
                             return
                         }
 
                         // What the names above a box do not hold has to be in the box itself, all of it, and only such boxes show.
-                        const boxes = row.boxes.flatMap((box, boxPlace) => (left.every((word) => box.includes(word)) ? [boxPlace] : []))
+                        const boxes = row.boxes.flatMap((box, boxPlace) => (boxPlace >= from && left.every((word) => box.includes(word)) ? [boxPlace] : []))
 
                         if (boxes.length) {
                             rows.push([rowPlace, boxes])
@@ -511,6 +514,9 @@ export default function finProtectorPermissionsField({
 
                 // The cells of Filament's abilities, by their place among the twelve, where the row has cells.
                 const placed = new Map()
+                // The boxes of its widgets go below the row's own: under the cells of a resource, where the page has a row for them, else among its other boxes.
+                const widgets = cells !== null && row.places !== undefined && templates['widget-row'] !== undefined ? clone('widget-row') : null
+                const lines = widgets?.querySelector('[data-widgets]') ?? boxes
 
                 row.boxes.forEach((box, boxIndex) => {
                     if (shown !== null && !shown.includes(boxIndex)) {
@@ -530,15 +536,28 @@ export default function finProtectorPermissionsField({
                     const cell = place >= 0 ? clone('cell') : clone('box')
                     const target = this.fill(cell, box, id, boxIndex, under === notes ? null : under)
 
-                    if (isCustom && notes.length) {
-                        target.setAttribute('aria-describedby', [target.getAttribute('aria-describedby'), ...notes.map((line) => line.id)].filter(Boolean).join(' '))
-                        cell.append(...notes)
+                    // The notes of a custom permission stand under its one box, and those of a widget's box under that box.
+                    const { description, mark } = row.notes?.[boxIndex] ?? {}
+                    const own = isCustom
+                        ? notes
+                        : [
+                              ...(description ? [note('description', description, `${id}-${boxIndex}-description`)] : []),
+                              ...(mark ? [note(`mark-${mark}`, null, `${id}-${boxIndex}-mark`)] : []),
+                          ]
+
+                    if (own.length) {
+                        target.setAttribute('aria-describedby', [target.getAttribute('aria-describedby'), ...own.map((line) => line.id)].filter(Boolean).join(' '))
+                        cell.append(...own)
                     }
 
                     if (place >= 0) {
                         placed.set(place, cell)
                     } else if (slot !== null) {
                         slot.append(cell)
+                    } else if (boxIndex >= row.widgets?.from) {
+                        // The box of a widget stands on a line of its own.
+                        cell.dataset.widget = ''
+                        lines.append(cell)
                     } else {
                         boxes.append(cell)
                     }
@@ -577,6 +596,13 @@ export default function finProtectorPermissionsField({
                             cells.after(lines)
                         }
                     }
+                }
+
+                // The name stands beside both rows, so the widgets begin right under the cells however many notes the name has.
+                if (widgets !== null && lines.childElementCount > 0) {
+                    widgets.firstElementChild.colSpan = 1 + group.columns.length
+                    cells.firstElementChild.rowSpan = 2
+                    cells.after(widgets)
                 }
 
                 // A line under the boxes that got nothing is left out.

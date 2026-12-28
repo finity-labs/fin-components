@@ -42,6 +42,10 @@ return [
             'label' => 'Eigen policy',
             'text' => 'De policy heeft eigen regels, dus een vinkje is misschien niet het hele antwoord.',
         ],
+        'unenforced' => [
+            'label' => 'Niet afgedwongen',
+            'text' => 'Niets controleert deze machtiging, dus dit vakje beslist nog niets.',
+        ],
         'detail' => [
             'missing-method' => 'Geen policy-methode voor: :abilities',
             'key-not-named' => 'De policy-methode controleert deze machtiging niet: :abilities',
