@@ -25,6 +25,13 @@ return [
         'label' => 'Szerepkörök',
         'teams' => 'A csapatonkénti szerepkörök még nem támogatottak, ezért itt nem rendelhetők hozzá szerepkörök.',
     ],
+    'super_admin' => [
+        'heading' => 'Ez a szerepkör minden jogosultsággal rendelkezik.',
+        'description' => 'Ez a config/fin-protector.php fájlban megnevezett szuperadmin szerepkör. Amíg ott szerepel, itt nem szerkeszthető és nem törölhető.',
+        'every' => 'Minden jogosultság',
+        'name' => 'Ez a szuperadmin szerepkör neve. Csak szuperadmin használhatja.',
+        'held' => 'Ez a felhasználó szuperadmin. Ezen csak szuperadmin változtathat.',
+    ],
     'delete' => [
         'nobody' => 'Ezzel a szerepkörrel senki sem rendelkezik.',
         'description' => ':count felhasználó rendelkezik ezzel a szerepkörrel, és törléskor elveszíti.|:count felhasználó rendelkezik ezzel a szerepkörrel, és törléskor elveszíti.',

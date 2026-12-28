@@ -35,7 +35,7 @@ function finProtectorCheckReadsRows(): array
 {
     $rows = [];
 
-    foreach (['permissions' => ['id'], 'roles' => ['id'], 'role_has_permissions' => ['permission_id', 'role_id']] as $table => $order) {
+    foreach (['permissions' => ['id'], 'roles' => ['id'], 'role_has_permissions' => ['permission_id', 'role_id'], 'model_has_roles' => ['role_id', 'model_type', 'model_id']] as $table => $order) {
         $query = DB::table($table);
 
         foreach ($order as $column) {
@@ -48,9 +48,16 @@ function finProtectorCheckReadsRows(): array
     return $rows;
 }
 
-it('reads only: :dataset', function (array $parameters): void {
+it('reads only: :dataset', function (array $parameters, string $closing, bool $namesRole = false): void {
     $host = EveryFinding::make();
     $registrar = app(PermissionRegistrar::class);
+
+    if ($namesRole) {
+        // A role that is there and that nobody holds: the check then asks for both.
+        $registrar->getRoleClass()::query()->create(['name' => 'super_admin', 'guard_name' => 'web']);
+        config()->set('fin-protector.super_admin.role', 'super_admin');
+    }
+
     $loaded = static fn (): mixed => (new ReflectionProperty($registrar, 'permissions'))->getValue($registrar);
     $stores = [Cache::store()->getStore(), $registrar->getCacheStore()];
 
@@ -91,7 +98,7 @@ it('reads only: :dataset', function (array $parameters): void {
 
     // The run did its work: it found what is wrong and read the rows.
     expect($exit)->toBe(1)
-        ->and(end($lines))->toBe('7 errors, 6 warnings, 4 notes.')
+        ->and(end($lines))->toBe($closing)
         ->and($statements)->not->toBe([])
         // The statements.
         ->and(array_values(array_filter($statements, static fn (string $sql): bool => preg_match('/^\s*(select|pragma|show|explain)\b/i', $sql) !== 1)))->toBe([])
@@ -105,8 +112,9 @@ it('reads only: :dataset', function (array $parameters): void {
     // The processes.
     Process::assertNothingRan();
 })->with([
-    'a plain run' => [[]],
-    'with -v' => [['-v' => true]],
-    'with --strict' => [['--strict' => true]],
-    'with --json' => [['--json' => true]],
+    'a plain run' => [[], '7 errors, 6 warnings, 4 notes.'],
+    'with -v' => [['-v' => true], '7 errors, 6 warnings, 4 notes.'],
+    'with --strict' => [['--strict' => true], '7 errors, 6 warnings, 4 notes.'],
+    'with --json' => [['--json' => true], '7 errors, 6 warnings, 4 notes.'],
+    'with a super admin role named that nobody holds' => [[], '7 errors, 7 warnings, 4 notes.', true],
 ]);

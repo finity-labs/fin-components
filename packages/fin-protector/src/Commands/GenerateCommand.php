@@ -8,6 +8,7 @@ use FinityLabs\FinProtector\Checks\Checker;
 use FinityLabs\FinProtector\Checks\CheckFinding;
 use FinityLabs\FinProtector\Checks\RowReading;
 use FinityLabs\FinProtector\Checks\StillOpen;
+use FinityLabs\FinProtector\Checks\SuperAdminReading;
 use FinityLabs\FinProtector\Commands\Concerns\WritesLines;
 use FinityLabs\FinProtector\Enums\PlanAction;
 use FinityLabs\FinProtector\Enums\RegistrationState;
@@ -209,7 +210,7 @@ class GenerateCommand extends Command
         $rowPlans = $this->rowPlanner->plan($named === [] ? null : $named);
 
         // Both are read before anything is written: the process that writes a policy cannot see it afterwards, and a row this run creates is not among the ones it found.
-        $this->found = $named === [] ? $this->laravel->make(Checker::class)->found($plans, $registration, $rowPlans) : null;
+        $this->found = $named === [] ? [...$this->laravel->make(Checker::class)->found($plans, $registration, $rowPlans), ...$this->superAdmin($rowPlans)] : null;
         $this->undeclared = $this->countUndeclared($named === [] ? $rowPlans : $this->rowPlanner->plan(null));
 
         $this->newLine();
@@ -846,6 +847,27 @@ class GenerateCommand extends Command
         $line = $this->lines->undeclared($this->undeclared);
 
         return $line === null ? [] : [$line];
+    }
+
+    /**
+     * What the check says of the super admin role the config names. A run
+     * makes no role, so what is found before it is open after it. Tables of
+     * the roles that cannot be read are no reason for a run to end: it then
+     * says only what takes no table to know.
+     *
+     * @param  list<RowPlan>  $rowPlans
+     *
+     * @return list<CheckFinding>
+     */
+    private function superAdmin(array $rowPlans): array
+    {
+        $reading = $this->laravel->make(SuperAdminReading::class);
+
+        try {
+            return $reading->findings($rowPlans);
+        } catch (Throwable) {
+            return $reading->findings([]);
+        }
     }
 
     /**

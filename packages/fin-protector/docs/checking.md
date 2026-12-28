@@ -11,7 +11,7 @@ php artisan fin-protector:check
 - **The declarations:** every resource, page and widget the panels have, the custom permissions, the mistakes found on the way and the keys claimed twice ([The registry](https://github.com/finity-labs/fin-protector/blob/main/docs/registry.md)).
 - **The policies:** which policy Laravel has for each resource's model, and that policy's file as text. A package's policy under `vendor` is read too.
 - **The provider:** the `Gate::policy()` calls in `app/Providers/ProtectorPolicyServiceProvider.php`.
-- **The permission rows,** on each guard a panel uses.
+- **The permission rows,** on each guard a panel uses, and, where the config names a [super admin role](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md), whether it is there and held.
 
 ### The console's view
 
@@ -143,6 +143,9 @@ A warning is a mistake that leaves something closed or unlisted, a method that d
 | `row-in-another-spelling` | A key's row is stored in another spelling, so a check for the key finds no row. | the key | Pin the stored spelling with `key` or `keys`, or correct the row's name in the database. |
 | `call-outranked` | A call in the provider names a policy, and another registration decides for the model. | the model | Take the line out of the provider. |
 | `not-checked` | The model's policy could not be read or planned, so nothing is said of its methods. | the model | The line gives the reason, or names `php artisan fin-protector:generate --dry-run`, which gives it. |
+| `no-super-admin-role` | The super admin role named in the config does not exist. | the role's name | `php artisan fin-protector:super-admin`, which makes it and gives it to a user. |
+| `no-super-admin` | The role is there and nobody holds it. Whether a holder's own row still exists is not looked at. | the role's name | `php artisan fin-protector:super-admin` |
+| `super-admin-with-teams` | A super admin role is named and Spatie's teams are on, so it gives nobody anything. | the role's name | Set `super_admin.role` to `null`, and use Spatie's own `Gate::before` recipe ([Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#the-first-admin)). |
 | `unmatched-accept-entry` | An accept entry names nothing that was found. | `<type>: <subject>` | Remove the entry. |
 | `invalid-accept-entry` | An accept entry is written wrong, or the `check` block has a key other than `accept`. | the type as written, `check.accept`, or `check.<key>` for such a key | Correct the entry. For a key: rename it to `accept`, move its entries under `accept`, or remove it, as the line says. |
 
@@ -300,7 +303,7 @@ php artisan fin-protector:check
 
 Run it where the database is migrated. It fails the job on an open door or a broken policy.
 
-- With `--strict` it also fails on a warning, and where the rows or the roles can't be read.
+- With `--strict` it also fails on a warning, and where the rows or the roles can't be read. On a fresh database, create the rows first (`php artisan fin-protector:generate --rows`), and where a super admin role is named, seed a user who holds it. Or run a plain check.
 - A job with no database checks the code and passes or fails on that. With `--strict` it always fails.
 - The [accept list](https://github.com/finity-labs/fin-protector/blob/main/docs/checking.md#accepting-a-finding) keeps the job green on what you want as it is.
 - `--json` is for a tool that reads the findings.
@@ -330,4 +333,4 @@ Three things are your app's and not the command's, and it cannot promise anythin
 
 ## What it does not do yet
 
-It takes no model or resource name: a run checks the whole app. It mends nothing and deletes no row. It has no line yet for the rows of a model that moved, for a permission that is listed and not enforced, for who may enter a panel, or for a super admin.
+It takes no model or resource name: a run checks the whole app. It mends nothing and deletes no row. It has no line yet for the rows of a model that moved, for a permission that is listed and not enforced, or for who may enter a panel.

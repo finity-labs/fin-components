@@ -19,6 +19,7 @@ use FinityLabs\FinProtector\Editor\EditorSettings;
 use FinityLabs\FinProtector\Enums\CollisionType;
 use FinityLabs\FinProtector\Enums\EntityType;
 use FinityLabs\FinProtector\Enums\FindingType;
+use FinityLabs\FinProtector\Roles\SuperAdmin;
 use FinityLabs\FinProtector\Support\KeyRules;
 use FinityLabs\FinProtector\Support\Text;
 use Illuminate\Contracts\Container\Container;
@@ -183,6 +184,15 @@ final class PermissionRegistry
 
         foreach ($editor->unknown() as $unknown) {
             $findings[] = new Finding(FindingType::UnknownArgument, 'editor', ['layer' => 'config', 'argument' => $unknown]);
+        }
+
+        // The role whose holders pass every check, read as the Gate's callback reads it.
+        foreach (SuperAdmin::problems() as [$field, $expected]) {
+            $findings[] = new Finding(FindingType::InvalidValue, $field, ['layer' => 'config', 'field' => $field, 'expected' => $expected]);
+        }
+
+        foreach (SuperAdmin::unknown() as $unknown) {
+            $findings[] = new Finding(FindingType::UnknownArgument, 'super_admin', ['layer' => 'config', 'argument' => $unknown]);
         }
 
         // The word over each of Filament's columns, asked once. A throw costs that word, and the package's own is used.

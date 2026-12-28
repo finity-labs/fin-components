@@ -23,7 +23,7 @@ interface ResolvesLabels
 
     /**
      * The word for one of Filament's twelve abilities, heading its column
-     * in the editor. No entry: the same word for every row.
+     * in the editor. No entity: the same word for every row.
      */
     public function standardAbilityLabel(string $ability): string;
 }

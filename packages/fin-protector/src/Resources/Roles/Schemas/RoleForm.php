@@ -15,8 +15,10 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Forms\Components\PermissionsField;
+use FinityLabs\FinProtector\Roles\SuperAdmin;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rules\Unique;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\PermissionRegistrar;
 
 final class RoleForm
@@ -64,8 +66,9 @@ final class RoleForm
     }
 
     /**
-     * The name of a role: required, 255 characters at most, and free on the
-     * guard the closure answers. The form ignores the role being edited. The
+     * The name of a role: required, 255 characters at most, free on the
+     * guard the closure answers, and not the super admin role's unless a
+     * super admin is signed in. The form ignores the role being edited. The
      * dialog of a copy does not, since the source's own name is taken.
      */
     public static function name(Closure $guard, bool $ignoreRecord): TextInput
@@ -74,6 +77,11 @@ final class RoleForm
             ->label(__('fin-protector::roles.form.name'))
             ->required()
             ->maxLength(255)
+            ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
+                if (SuperAdmin::isName($value) && ! SuperAdmin::isSignedIn()) {
+                    $fail(__('fin-protector::roles.super_admin.name'));
+                }
+            })
             // On the role model's whole table, by name and guard, as the database's own index is.
             // Not through the resource's query: a list a host narrowed would pass a name the index then refuses.
             ->unique(
@@ -81,6 +89,29 @@ final class RoleForm
                 ignoreRecord: $ignoreRecord,
                 modifyRuleUsing: static fn (Unique $rule, TextInput $component): Unique => $rule->where('guard_name', (string) $component->evaluate($guard)),
             );
+    }
+
+    /**
+     * Refuses a role that somebody who is no super admin has just stored
+     * under the super admin role's name. A page or a role model of the
+     * host's can change the name after the form was checked, and a number a
+     * request sends for a name is stored as a text, so the row is read again
+     * and neither the form nor the model in hand is asked. Call it after the
+     * save and inside its transaction, which then takes the row back.
+     *
+     * @param  string  $key  the field that shows the error
+     *
+     * @throws ValidationException
+     */
+    public static function assertNameIsFree(Model $role, string $key): void
+    {
+        if (SuperAdmin::role() === null || SuperAdmin::isSignedIn()) {
+            return;
+        }
+
+        if (SuperAdmin::isRole($role->fresh() ?? $role)) {
+            throw ValidationException::withMessages([$key => __('fin-protector::roles.super_admin.name')]);
+        }
     }
 
     /**

@@ -9,9 +9,12 @@ use Filament\Support\Facades\FilamentAsset;
 use FinityLabs\FinProtector\Commands\CheckCommand;
 use FinityLabs\FinProtector\Commands\GenerateCommand;
 use FinityLabs\FinProtector\Commands\PolicyStateCommand;
+use FinityLabs\FinProtector\Commands\SuperAdminCommand;
 use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\Generator\HostLayout;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
+use FinityLabs\FinProtector\Roles\SuperAdmin;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Foundation\Application;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -27,7 +30,7 @@ class FinProtectorServiceProvider extends PackageServiceProvider
             ->hasConfigFile()
             ->hasViews()
             ->hasTranslations()
-            ->hasCommands([GenerateCommand::class, PolicyStateCommand::class, CheckCommand::class]);
+            ->hasCommands([GenerateCommand::class, PolicyStateCommand::class, CheckCommand::class, SuperAdminCommand::class]);
     }
 
     public function packageRegistered(): void
@@ -38,6 +41,11 @@ class FinProtectorServiceProvider extends PackageServiceProvider
 
         // The generator learns where the host's files are from this binding alone, so a test can put a layout of its own in its place.
         $this->app->scoped(HostLayout::class, static fn (Application $app): HostLayout => HostLayout::fromApplication($app));
+
+        // It says yes or nothing, and nobody is a super admin until the config names a role. It is put there before any provider boots, so a rule an app adds in its own provider comes after it, whether in register() or in boot(), and cannot lock a super admin out.
+        $this->callAfterResolving(Gate::class, static function (Gate $gate): void {
+            $gate->before(static fn (object $user): ?bool => SuperAdmin::holds($user) ? true : null);
+        });
     }
 
     public function packageBooted(): void

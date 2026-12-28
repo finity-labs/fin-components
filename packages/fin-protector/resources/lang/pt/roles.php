@@ -25,6 +25,13 @@ return [
         'label' => 'Funções',
         'teams' => 'As funções por equipa ainda não são suportadas, por isso não é possível atribuir funções aqui.',
     ],
+    'super_admin' => [
+        'heading' => 'Esta função tem todas as permissões.',
+        'description' => 'É a função de super admin indicada em config/fin-protector.php. Enquanto lá estiver indicada, não pode ser editada nem eliminada aqui.',
+        'every' => 'Todas as permissões',
+        'name' => 'Este é o nome da função de super admin. Só um super admin o pode usar.',
+        'held' => 'Este utilizador é super admin. Só um super admin pode alterar isso.',
+    ],
     'delete' => [
         'nobody' => 'Ninguém tem esta função.',
         'description' => ':count utilizador tem esta função e perde-a quando for eliminada.|:count utilizadores têm esta função e perdem-na quando for eliminada.',

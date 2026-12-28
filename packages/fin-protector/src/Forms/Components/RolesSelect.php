@@ -6,6 +6,7 @@ namespace FinityLabs\FinProtector\Forms\Components;
 
 use Filament\Forms\Components\Select;
 use FinityLabs\FinProtector\FinProtectorPlugin;
+use FinityLabs\FinProtector\Roles\SuperAdmin;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Spatie\Permission\Guard;
@@ -15,6 +16,7 @@ use Spatie\Permission\Guard;
  * `RolesSelect::make('roles')`. It offers the roles the role resource in
  * force lists, on every guard the user's model signs in on, and a save
  * changes only those: a role the user holds that was not offered stays.
+ * The super admin role is offered to a super admin only.
  * Who may see or use the field is the host's to say, with Filament's own
  * visible() and disabled().
  */
@@ -34,7 +36,13 @@ class RolesSelect extends Select
 
         // The package does not handle roles per team. Filament saves nothing for a disabled field.
         $this->disabled(static fn (): bool => FinProtectorPlugin::roleResourceClass()::refusesTeams());
-        $this->helperText(static fn (): ?string => FinProtectorPlugin::roleResourceClass()::refusesTeams() ? __('fin-protector::roles.select.teams') : null);
+        $this->helperText(static function (RolesSelect $component): ?string {
+            if (FinProtectorPlugin::roleResourceClass()::refusesTeams()) {
+                return __('fin-protector::roles.select.teams');
+            }
+
+            return $component->keepsSuperAdmin() ? __('fin-protector::roles.super_admin.held') : null;
+        });
 
         $this->options(static fn (RolesSelect $component): array => $component->getRoleOptions());
 
@@ -81,7 +89,9 @@ class RolesSelect extends Select
     /**
      * The roles the select offers: the ones the role resource in force
      * lists, on a guard the user's model signs in on. A model that cannot
-     * hold roles is offered none.
+     * hold roles is offered none. The super admin role is left out unless a
+     * super admin is signed in: the options, the loaded state and the save
+     * all read this list, so nobody else gives it or takes it.
      *
      * @return Collection<int, Model>
      */
@@ -97,7 +107,19 @@ class RolesSelect extends Select
             ->whereIn('guard_name', Guard::getNames($user)->all())
             ->orderBy('name')
             ->orderBy('guard_name')
-            ->get();
+            ->get()
+            // Not in the query: a database that compares names without case would drop a role of nearly the same name too.
+            ->reject(static fn (Model $role): bool => SuperAdmin::isRole($role) && ! SuperAdmin::isSignedIn())
+            ->values();
+    }
+
+    /**
+     * Whether the user of the form is a super admin and the one signed in is
+     * not. The field then says why the role is not in the list.
+     */
+    public function keepsSuperAdmin(): bool
+    {
+        return SuperAdmin::holds($this->getRecord()) && ! SuperAdmin::isSignedIn();
     }
 
     /**

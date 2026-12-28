@@ -165,6 +165,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Super admin
+    |--------------------------------------------------------------------------
+    |
+    | The name of one role whose holders pass every check that goes through
+    | Laravel's Gate, wherever it is asked: panels, jobs, commands and plain
+    | routes. Gates that are no permission are among them. Everyone who holds
+    | a role of exactly this name, on any guard, is a super admin from the
+    | moment it stands here, so look at who holds the role first.
+    |
+    | With spatie's teams on, the setting gives nobody anything.
+    |
+    */
+    'super_admin' => [
+        // null: nobody passes every check.
+        'role' => null,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Check
     |--------------------------------------------------------------------------
     |
@@ -185,6 +204,8 @@ return [
     |                   answers-yes, no-row, row-in-another-spelling,
     |                   same-key, case-only, ability-name
     |   model::ability  no-method, for an ability with no key or several
+    |   the role        no-super-admin-role, no-super-admin,
+    |                   super-admin-with-teams
     |   as it is        every declaration mistake: the class, the key or
     |   printed         whatever else stands after the level
     |

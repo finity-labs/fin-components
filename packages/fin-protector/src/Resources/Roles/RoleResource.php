@@ -22,6 +22,7 @@ use FinityLabs\FinProtector\Resources\Roles\Pages\ViewRole;
 use FinityLabs\FinProtector\Resources\Roles\Schemas\RoleForm;
 use FinityLabs\FinProtector\Resources\Roles\Schemas\RoleInfolist;
 use FinityLabs\FinProtector\Resources\Roles\Tables\RolesTable;
+use FinityLabs\FinProtector\Roles\SuperAdmin;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,7 +57,7 @@ class RoleResource extends Resource
      * This screen's own flag. Filament keeps one on its base resource for
      * every resource that declares none, so skipAuthorization() called on
      * another resource of the app would open this screen as well. Set on
-     * this class or on one that extends it, it comes after the two refusals
+     * this class or on one that extends it, it comes after the refusals
      * of getAuthorizationResponse().
      */
     protected static bool $shouldSkipAuthorization = false;
@@ -83,6 +84,11 @@ class RoleResource extends Resource
 
         // With spatie's teams on the list still opens, to say why, and nothing else does.
         if (static::refusesTeams() && $method !== 'viewAny') {
+            return Response::deny();
+        }
+
+        // The super admin role is not edited, deleted or restored while the config names it: not by a super admin, whom the Gate lets pass everything, and not under a host's policy that says yes. The pages, the buttons and a posted action all ask here. A restored role makes its old holders super admins again.
+        if (in_array($method, ['update', 'delete', 'forceDelete', 'restore'], true) && SuperAdmin::isRole($record)) {
             return Response::deny();
         }
 

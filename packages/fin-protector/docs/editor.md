@@ -137,7 +137,7 @@ Up to 500 boxes, every group starts open; above that, every group starts closed.
 A resource row says when its boxes are not the whole answer:
 
 - **No policy**: the model has no policy, so the boxes decide nothing yet. They are kept, saved and counted, and start to decide the day the model gets a policy. On a panel with strict authorization the mark's tooltip adds that the resource answers with an error until the model has one.
-- **Custom policy**: the policy has rules of its own, so a tick may not be the whole answer. A policy reads as custom when one of its methods does not hold the permission's key as a string.
+- **Custom policy**: the policy has rules of its own, so a tick may not be the whole answer. A policy reads as custom when one of its methods does not hold the permission's key as a string. The package's own role policy, the one `registerRolePolicy()` puts in place, gets no mark for that.
 
 The mark is reached with Tab, and its text opens as a Filament tooltip on focus or hover; Escape closes it. With `app.debug` on, the row also lists the policy's class, the abilities with no policy method, the abilities whose method does not check the permission, and whether a `before()` method can answer first. With debug off none of that leaves the server.
 
@@ -177,7 +177,7 @@ The field saves with the form, on the role's own guard.
 
 ## The View page
 
-The role's View page is read only: the name, the guard, the number of users and the last change, then the permissions with Filament's check or a gray cross in place of each box. The search, the filters, the tabs and "Open all" work there, and nothing is sent. To a screen reader a count there reads "161 of 380 held".
+The role's View page is read only: the name, the guard, the number of users and the last change, then the permissions with Filament's check or a gray cross in place of each box. The search, the filters, the tabs and "Open all" work there, and nothing is sent. To a screen reader a count there reads "161 of 380 held". From 0.2.0, the [super admin role](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md#the-role-on-the-roles-screen) has a notice there in place of the permissions.
 
 ## Narrow columns and wide tables
 

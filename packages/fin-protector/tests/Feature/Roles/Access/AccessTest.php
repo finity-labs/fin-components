@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Filament\Actions\Action;
 use Filament\Actions\ReplicateAction;
+use FinityLabs\FinProtector\Enums\PolicyState;
 use FinityLabs\FinProtector\FinProtectorPlugin;
 use FinityLabs\FinProtector\Policies\RolePolicy;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
@@ -300,6 +301,19 @@ it('lets in who holds the six keys when the shipped policy is on, and nobody els
 
     expect(RoleResource::canReplicate($role))->toBeTrue()
         ->and(RoleResource::permissionKeys())->toBe(array_combine(FIN_PROTECTOR_ROLE_ABILITIES, array_map(fn (string $ability): string => 'laravel-permission.role.'.$ability, FIN_PROTECTOR_ROLE_ABILITIES)));
+});
+
+it('reads the shipped policy as a policy, so the roles row carries no mark', function (): void {
+    $this->usesPanel('guarded', finProtectorRolesUser([]));
+
+    // The panel's plugin put the policy there at its boot, and a registry read before that would not know it.
+    app(PermissionRegistry::class)->forget();
+
+    $report = finProtectorEntry(RoleResource::class, 'guarded')?->policy;
+
+    expect($report?->policy)->toBe(RolePolicy::class)
+        ->and($report->state)->toBe(PolicyState::Policy)
+        ->and($report->gaps)->toBe([]);
 });
 
 it('keeps the screen of a skipped panel on the keys another panel\'s row builds, and closes it under the shipped policy once no panel that is read carries it', function (): void {

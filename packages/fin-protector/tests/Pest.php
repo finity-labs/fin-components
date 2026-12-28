@@ -43,6 +43,7 @@ uses(RolesTestCase::class)->in('Feature/Roles/Screen');
 uses(OneGuardTestCase::class)->in('Feature/Roles/OneGuard');
 uses(OptionsTestCase::class)->in('Feature/Roles/Options');
 uses(SelectTestCase::class)->in('Feature/Roles/Select');
+uses(RolesTestCase::class)->in('Feature/Roles/SuperAdmin');
 uses(TeamsTestCase::class)->in('Feature/Roles/Teams');
 uses(TenancyTestCase::class)->in('Feature/Roles/Tenancy');
 uses(GeneratorTestCase::class)->in('Feature/Generator', 'Feature/Checks');

@@ -53,6 +53,9 @@ function finProtectorCheckTypes(): array
         'row-in-another-spelling' => 'warning',
         'call-outranked' => 'warning',
         'not-checked' => 'warning',
+        'no-super-admin-role' => 'warning',
+        'no-super-admin' => 'warning',
+        'super-admin-with-teams' => 'warning',
         'unmatched-accept-entry' => 'warning',
         'invalid-accept-entry' => 'warning',
         'custom-rule' => 'note',
@@ -67,9 +70,9 @@ function finProtectorCheckFinding(CheckType $type, string $subject = 'Subject', 
     return new CheckFinding($type, $subject, 'what is wrong', guard: $guard, accepted: $accepted);
 }
 
-it('has the thirty-six types under these names, in this order', function (): void {
+it('has the thirty-nine types under these names, in this order', function (): void {
     expect(array_map(static fn (CheckType $type): string => $type->value, CheckType::cases()))->toBe(array_keys(finProtectorCheckTypes()))
-        ->and(CheckType::cases())->toHaveCount(36);
+        ->and(CheckType::cases())->toHaveCount(39);
 });
 
 it('gives :dataset its level', function (string $name, string $level): void {
@@ -109,12 +112,14 @@ it('lets every error and warning be accepted but the two about the accept list, 
     ]);
 });
 
-it('says of four types that only a reading of the rows can find them', function (): void {
+it('says of six types that only a reading of the rows can find them', function (): void {
     $rows = array_filter(CheckType::cases(), static fn (CheckType $type): bool => $type->needsRows());
 
     expect(array_values($rows))->toBe([
         CheckType::NoRow,
         CheckType::RowInAnotherSpelling,
+        CheckType::NoSuperAdminRole,
+        CheckType::NoSuperAdmin,
         CheckType::UndeclaredRow,
         CheckType::UnheldKey,
     ]);

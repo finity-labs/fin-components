@@ -25,6 +25,13 @@ return [
         'label' => 'Rollar',
         'teams' => 'Komandalar üzrə rollar hələ dəstəklənmir, ona görə də burada rol təyin etmək olmaz.',
     ],
+    'super_admin' => [
+        'heading' => 'Bu rol bütün icazələrə sahibdir.',
+        'description' => 'Bu, config/fin-protector.php faylında göstərilən super admin roludur. Orada göstərildiyi müddətcə onu burada redaktə etmək və ya silmək olmaz.',
+        'every' => 'Bütün icazələr',
+        'name' => 'Bu, super admin rolunun adıdır. Ondan yalnız super admin istifadə edə bilər.',
+        'held' => 'Bu istifadəçi super admindir. Bunu yalnız super admin dəyişə bilər.',
+    ],
     'delete' => [
         'nobody' => 'Bu rol heç kimdə yoxdur.',
         'description' => ':count istifadəçi bu rola sahibdir və rol silindikdə onu itirir.',

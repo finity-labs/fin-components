@@ -7,6 +7,7 @@ namespace FinityLabs\FinProtector\Registry;
 use FinityLabs\FinProtector\Data\PolicyReport;
 use FinityLabs\FinProtector\Enums\PolicyGap;
 use FinityLabs\FinProtector\Enums\PolicyState;
+use FinityLabs\FinProtector\Policies\RolePolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use ReflectionMethod;
@@ -16,8 +17,10 @@ use Throwable;
  * Reads what a model's policy says about the keys a resource offers. A
  * method covers an ability when its source holds the ability's key as a
  * string. That is a reading of the source and not a proof: a policy that
- * builds the key elsewhere reads as not naming it. The method looked for is
- * the one Laravel calls: camel case where the ability has a dash.
+ * builds the key elsewhere reads as not naming it. The package's own role
+ * policy asks the registry for the key, so its source is not read. The
+ * method looked for is the one Laravel calls: camel case where the ability
+ * has a dash.
  */
 final class PolicyInspector
 {
@@ -44,7 +47,7 @@ final class PolicyInspector
 
             if (! method_exists($policy, $method)) {
                 $gaps[$ability] = PolicyGap::MissingMethod;
-            } elseif (! in_array($key, $this->stringsIn($policy::class, $method), true)) {
+            } elseif ($policy::class !== RolePolicy::class && ! in_array($key, $this->stringsIn($policy::class, $method), true)) {
                 $gaps[$ability] = PolicyGap::KeyNotNamed;
             }
         }

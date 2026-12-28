@@ -25,6 +25,13 @@ return [
         'label' => 'Vai trò',
         'teams' => 'Chưa hỗ trợ vai trò theo nhóm, nên không thể gán vai trò ở đây.',
     ],
+    'super_admin' => [
+        'heading' => 'Vai trò này có mọi quyền.',
+        'description' => 'Đây là vai trò super admin được chỉ định trong config/fin-protector.php. Khi còn được chỉ định ở đó, vai trò này không thể được chỉnh sửa hoặc xóa ở đây.',
+        'every' => 'Mọi quyền',
+        'name' => 'Đây là tên của vai trò super admin. Chỉ super admin mới có thể dùng tên này.',
+        'held' => 'Người dùng này là super admin. Chỉ super admin mới có thể thay đổi điều đó.',
+    ],
     'delete' => [
         'nobody' => 'Không ai có vai trò này.',
         'description' => ':count người dùng có vai trò này và sẽ mất nó khi vai trò bị xóa.',

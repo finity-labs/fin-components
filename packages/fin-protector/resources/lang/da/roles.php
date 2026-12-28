@@ -25,6 +25,13 @@ return [
         'label' => 'Roller',
         'teams' => 'Roller pr. team understøttes ikke endnu, så roller kan ikke tildeles her.',
     ],
+    'super_admin' => [
+        'heading' => 'Denne rolle har alle tilladelser.',
+        'description' => 'Det er superadminrollen, som er angivet i config/fin-protector.php. Så længe den er angivet der, kan den ikke redigeres eller slettes her.',
+        'every' => 'Alle tilladelser',
+        'name' => 'Dette er navnet på superadminrollen. Kun en superadmin kan bruge det.',
+        'held' => 'Denne bruger er superadmin. Kun en superadmin kan ændre det.',
+    ],
     'delete' => [
         'nobody' => 'Ingen har denne rolle.',
         'description' => ':count bruger har denne rolle og mister den, når den slettes.|:count brugere har denne rolle og mister den, når den slettes.',

@@ -88,7 +88,7 @@ function finProtectorLocales(): array
  */
 function finProtectorWordsThatStay(): array
 {
-    return ['before()', 'spatie/laravel-permission', 'spatie', 'key:', 'keys:', 'overrides'];
+    return ['before()', 'spatie/laravel-permission', 'spatie', 'key:', 'keys:', 'overrides', 'config/fin-protector.php'];
 }
 
 /**

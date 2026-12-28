@@ -15,6 +15,7 @@ use FinityLabs\FinProtector\Editor\PermissionTree;
 use FinityLabs\FinProtector\FinProtectorPlugin;
 use FinityLabs\FinProtector\Resources\Roles\RoleActions;
 use FinityLabs\FinProtector\Resources\Roles\Schemas\RoleForm;
+use FinityLabs\FinProtector\Roles\SuperAdmin;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -69,6 +70,8 @@ final class RolesTable
                     ->view('fin-protector::tables.columns.share')
                     ->counts(['permissions' => static fn (Builder $query): Builder => self::offeredOnly($query, $offeredOn())])
                     ->viewData(static fn (Model $record, mixed $state): array => [
+                        // The super admin role has every permission, whatever rows it holds. The column still sorts by the rows.
+                        'every' => SuperAdmin::isRole($record),
                         'held' => (int) $state,
                         // The keys the editor offers on the role's guard, as its View page counts them: on a guard no panel uses, the config's general custom keys.
                         'total' => count($offeredOn()[(string) $record->getAttribute('guard_name')] ?? []),

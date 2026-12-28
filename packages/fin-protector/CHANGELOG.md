@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `php artisan fin-protector:check --json` prints the same result as one object, with every finding in it.
 - A full run of `fin-protector:generate` that leaves an error or a warning open says how many on its last line. A dry run says it beforehand.
 - A run of `fin-protector:generate` says how many permission rows nothing declares. `check -v` lists them.
+- A super admin: `super_admin.role` in the config names one role, and whoever holds it passes every check that goes through Laravel's Gate. What asks Spatie's rows or the model itself is not passed. The default is `null`, so an update makes nobody a super admin, and with Spatie's teams on nobody is one. See [The super admin](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md).
+- `php artisan fin-protector:super-admin` gives a user that role and makes it where it is missing. In an app with no user it has Filament make the first one. `--list` shows who holds the role, and `--revoke` takes it away.
+- While the config names the role, the Roles screen shows "Every permission" for it and does not edit, rename or delete it. Only a super admin can give a role its name, and the role select offers it to a super admin only.
+- `fin-protector:check` warns where the named role does not exist, where nobody holds it, and where Spatie's teams switch it off.
 
 ### Changed
 
@@ -30,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The Roles screen read a policy as custom when it had the method for an ability with a dash (`markPaid` for `mark-paid`), because it looked for a method named like the ability. It now looks for the method Laravel calls.
+- The Roles row in the editor no longer reads "Custom policy" where the package's own role policy decides.
+- The first-admin seeder in the docs lacked its namespace and ended in a fatal error as printed.
 
 ## [0.1.3] - 2026-12-24
 
@@ -72,6 +78,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A save that creates the permission row for a ticked key that has none, on the role's guard, and leaves alone every permission the editor does not list ([docs](https://github.com/finity-labs/fin-protector/blob/main/docs/editor.md#saving)).
 - A Roles screen on each panel that carries the plugin: a list with each role's share of the permissions and its users, Create and Edit pages, a read-only View page, Replicate and Delete, and a guard select where the panels use more than one guard ([docs](https://github.com/finity-labs/fin-protector/blob/main/docs/roles-screen.md)).
 - Access to the Roles screen through a policy on the role model, with the package's own policy switched on by `registerRolePolicy()` and the screen closed while the role model has none ([docs](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#who-may-open-the-roles-screen)).
-- Plugin options per panel for the Roles screen's navigation, labels, cluster and slug, a role resource class of your own, and a `RolesSelect` field that gives and takes away roles on a user form ([docs](https://github.com/finity-labs/fin-protector/blob/main/docs/roles-screen.md#plugin-options)).
+- Plugin options per panel for the Roles screen's navigation, labels, cluster and slug, and for the editor's layout and spacing (`editorLayout()` and `compactEditor()`), a role resource class of your own, and a `RolesSelect` field that gives and takes away roles on a user form ([docs](https://github.com/finity-labs/fin-protector/blob/main/docs/roles-screen.md#plugin-options)).
 - A config file for the default abilities, exclusions, custom permissions, overrides, key settings, ability labels, the four replaceable resolvers and the editor's layout and spacing, where a value the package does not know is reported as a finding ([docs](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md)).
 - The interface in 59 languages; all but English were written without a native speaker's review, and corrections are welcome as pull requests ([docs](https://github.com/finity-labs/fin-protector/blob/main/docs/limits.md#languages)).

@@ -12,10 +12,10 @@ function finProtectorShippedConfig(): array
     return require dirname(__DIR__, 2).'/config/fin-protector.php';
 }
 
-it('ships the ten keys this version reads, with the six basic abilities as the default and the editor drawing the matrix with Filament\'s spacing', function (): void {
+it('ships the eleven keys this version reads, with the six basic abilities as the default and the editor drawing the matrix with Filament\'s spacing', function (): void {
     $shipped = finProtectorShippedConfig();
 
-    expect(array_keys($shipped))->toBe(['default_abilities', 'exclude', 'exclude_panels', 'custom', 'overrides', 'keys', 'ability_labels', 'resolvers', 'editor', 'check'])
+    expect(array_keys($shipped))->toBe(['default_abilities', 'exclude', 'exclude_panels', 'custom', 'overrides', 'keys', 'ability_labels', 'resolvers', 'editor', 'super_admin', 'check'])
         ->and($shipped['default_abilities'])->toBe(['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'])
         ->and($shipped['exclude'])->toBe([])
         ->and($shipped['exclude_panels'])->toBe([])
@@ -25,6 +25,7 @@ it('ships the ten keys this version reads, with the six basic abilities as the d
         ->and($shipped['ability_labels'])->toBe([])
         ->and($shipped['resolvers'])->toBe(['discovery' => null, 'keys' => null, 'groups' => null, 'labels' => null])
         ->and($shipped['editor'])->toBe(['layout' => 'matrix', 'compact' => false])
+        ->and($shipped['super_admin'])->toBe(['role' => null])
         ->and($shipped['check'])->toBe(['accept' => []]);
 });
 
@@ -42,5 +43,5 @@ it('holds strings, booleans, nulls and arrays only, so a cached config can carry
         expect($value === null || is_string($value) || is_bool($value))->toBeTrue();
     });
 
-    expect($leaves)->toBe(15);
+    expect($leaves)->toBe(16);
 });

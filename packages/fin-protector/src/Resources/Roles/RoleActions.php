@@ -100,7 +100,10 @@ final class RoleActions
             ->excludeAttributes(['users_count', 'permissions_count'])
             // The copy and its permissions are one transaction, on the role model's connection: see the action's class.
             ->databaseTransaction()
-            ->after(static function (Model $replica, Model $record): void {
+            ->after(static function (Model $replica, Model $record, ReplicateAction $action): void {
+                // The copy is stored by now and the transaction is still open, so a name that is not free takes it back. The dialog's field has a key of its own.
+                RoleForm::assertNameIsFree($replica, 'mountedActions.'.$action->getNestingIndex().'.data.name');
+
                 app(RolePermissionWriter::class)->copy($record, $replica);
             })
             // Duplicate needs replicate and nothing else. Its maker goes to the copy's edit page if they may edit it,

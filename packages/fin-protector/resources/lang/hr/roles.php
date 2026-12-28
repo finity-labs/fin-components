@@ -25,6 +25,13 @@ return [
         'label' => 'Uloge',
         'teams' => 'Uloge po timovima još nisu podržane, pa se uloge ovdje ne mogu dodijeliti.',
     ],
+    'super_admin' => [
+        'heading' => 'Ova uloga ima sve dozvole.',
+        'description' => 'To je uloga superadmina navedena u config/fin-protector.php. Dok je ondje navedena, ovdje se ne može urediti ni obrisati.',
+        'every' => 'Sve dozvole',
+        'name' => 'Ovo je naziv uloge superadmina. Može ga koristiti samo superadmin.',
+        'held' => 'Ovaj je korisnik superadmin. To može promijeniti samo superadmin.',
+    ],
     'delete' => [
         'nobody' => 'Ovu ulogu nema nitko.',
         'description' => ':count korisnik ima ovu ulogu i izgubit će je kad uloga bude obrisana.|:count korisnika imaju ovu ulogu i izgubit će je kad uloga bude obrisana.|:count korisnika ima ovu ulogu i izgubit će je kad uloga bude obrisana.',

@@ -188,6 +188,7 @@ final class Checker
         private readonly PolicyTargets $targets,
         private readonly PolicyText $policyText,
         private readonly RowReading $reading,
+        private readonly SuperAdminReading $superAdmin,
         private readonly PlanLines $lines,
         private readonly ModelNames $names,
         private readonly HostLayout $layout,
@@ -197,9 +198,10 @@ final class Checker
     /**
      * Everything the check finds, each thing read once: the plans a run of
      * the generator would make for the whole app, what they and the registry
-     * show, the notes, and the rows as skipped where they, or the roles that
-     * hold them, cannot be read. What the config's accept list names is
-     * marked, and what is wrong with the list is found too.
+     * show, the notes, the super admin role the config names, and the rows as
+     * skipped where they, or the roles that hold them, cannot be read. What
+     * the config's accept list names is marked, and what is wrong with the
+     * list is found too.
      */
     public function result(): CheckResult
     {
@@ -207,13 +209,16 @@ final class Checker
         $registration = $this->registrations->plan($plans);
         $rowPlans = $this->rows->plan(null);
 
-        $skipped = $rowNotes = [];
+        $skipped = $rowNotes = $superAdmin = [];
 
         try {
             $rowNotes = $this->rowNotes($rowPlans);
+            $superAdmin = $this->superAdmin->findings($rowPlans);
         } catch (QueryException $thrown) {
             // The permission table answered and the roles did not. No row is judged then, not even one the plans know of.
-            $rowPlans = [];
+            $rowPlans = $rowNotes = [];
+            // What takes no table to know is said all the same.
+            $superAdmin = $this->superAdmin->findings([]);
             $skipped = [['part' => CheckResult::ROWS, 'reason' => sprintf(self::ROLES_NOT_READ, rtrim(Text::oneLine($thrown->getMessage()), '.'))]];
         }
 
@@ -222,6 +227,7 @@ final class Checker
             ...$this->customRules($plans),
             ...$this->unusedFiles($plans),
             ...$rowNotes,
+            ...$superAdmin,
         ];
 
         foreach ($rowPlans as $plan) {

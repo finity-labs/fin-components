@@ -7,13 +7,16 @@ use Acme\Audit\Policies\EntryPolicy;
 use FinityLabs\FinProtector\Data\PolicyReport;
 use FinityLabs\FinProtector\Enums\PolicyGap;
 use FinityLabs\FinProtector\Enums\PolicyState;
+use FinityLabs\FinProtector\Policies\RolePolicy;
 use FinityLabs\FinProtector\Registry\PolicyInspector;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Order;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Post;
 use FinityLabs\FinProtector\Tests\Fixtures\Models\Thing;
 use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesEveryOrderKey;
 use FinityLabs\FinProtector\Tests\Fixtures\Policies\NamesSomePostKeys;
+use FinityLabs\FinProtector\Tests\Fixtures\Roles\OpenRolePolicy;
 use Illuminate\Support\Facades\Gate;
+use Spatie\Permission\Models\Role;
 
 /**
  * ability => key for one base, the way a resource's keys come out of the
@@ -112,6 +115,27 @@ it('reads a policy that lives in a package', function (): void {
         ->and($report->gaps)->toBe(['deleteAny' => PolicyGap::MissingMethod])
         ->and($report->hasBefore)->toBeFalse();
 });
+
+it('takes the package\'s own role policy at its word, and no class but that one', function (string $policy, PolicyState $state, array $gaps): void {
+    Gate::policy(Role::class, $policy);
+
+    $inspector = new PolicyInspector;
+    $report = $inspector->inspect(Role::class, ['viewAny' => 'k.viewAny']);
+
+    expect($report->policy)->toBe($policy)
+        ->and($report->state)->toBe($state)
+        ->and($report->gaps)->toBe($gaps);
+
+    // A method that is not there is a gap under every policy, the package's own included.
+    $asked = $inspector->inspect(Role::class, ['viewAny' => 'k.viewAny', 'publish' => 'k.publish']);
+
+    expect($asked->state)->toBe(PolicyState::Custom)
+        ->and($asked->gaps)->toBe([...$gaps, 'publish' => PolicyGap::MissingMethod]);
+})->with([
+    'the package\'s own' => [RolePolicy::class, PolicyState::Policy, []],
+    'a host\'s that extends it' => [get_class(new class extends RolePolicy {}), PolicyState::Custom, ['viewAny' => PolicyGap::KeyNotNamed]],
+    'a host\'s own' => [OpenRolePolicy::class, PolicyState::Custom, ['viewAny' => PolicyGap::KeyNotNamed]],
+]);
 
 it('counts a method whose source cannot be read as not naming the key', function (): void {
     $policy = eval('return new class { public function view(): bool { return auth()->user()->can("thing.view"); } };');

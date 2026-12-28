@@ -16,11 +16,14 @@ Every role the screen's query finds, with these columns:
 
 Each row has View, Edit, Replicate and Delete as icon buttons, with the action's name as a tooltip. There is no bulk action. The View and Edit pages keep their header buttons: Edit and Replicate on View, and View, Replicate and Delete on Edit.
 
+**The super admin role, from 0.2.0.** While the config names one, its row reads "Every permission" in place of the figures and has View and Replicate only. Sorting by Permissions still goes by the rows it holds. The rest is in [The super admin](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md#the-role-on-the-roles-screen).
+
 ## Creating and editing a role
 
 The form holds the name, the guard and the [role editor](https://github.com/finity-labs/fin-protector/blob/main/docs/editor.md).
 
 - The name is required, 255 characters at most, and unique per guard over the role model's whole table, the role itself left out. In a list you narrowed, the message can name a role the admin cannot see.
+- From 0.2.0, the super admin role's name is refused to everyone but a super admin, here and in the Replicate dialog.
 - A new role gets the guard of the panel it is created in.
 - Where the app's panels use more than one auth guard, the Create page shows a guard select: every panel's guard, in the order the panels are registered, preset to this panel's. Choosing another guard drops the ticks for keys the editor does not offer on that guard. A guard that is no panel's is refused.
 - A role's guard can't be changed after it is created. The Edit page shows the guard and says so.
@@ -36,13 +39,13 @@ The list shows roles of every guard the screen's query finds, so one panel can m
 
 ## Replicate
 
-Filament's Replicate action copies a role, with a dialog for the new name, checked on the source's guard. The copy gets every permission row the source holds, whatever its name or guard, including the rows the editor does not list. The copy fires no Spatie event. Then the page goes to the copy's Edit page, or to the list if you may not edit it.
+Filament's Replicate action copies a role, with a dialog for the new name, checked on the source's guard. The copy gets every permission row the source holds, whatever its name or guard, including the rows the editor does not list. The copy fires no Spatie event. From 0.2.0, a copy of the super admin role under another name gets its rows and makes nobody a super admin. Then the page goes to the copy's Edit page, or to the list if you may not edit it.
 
 Replicate asks for the `replicate` ability and nothing else. The shipped policy checks the Roles screen's `replicate` key. Your own policy on the role model needs a `replicate` method, or Replicate is refused to everyone.
 
 ## Delete
 
-Delete asks for confirmation and says how many users hold the role and lose it, or that nobody holds it. It runs in one transaction, rolled back when anything refuses the deletion.
+Delete asks for confirmation and says how many users hold the role and lose it, or that nobody holds it. It runs in one transaction, rolled back when anything refuses the deletion. From 0.2.0, the super admin role can't be deleted here while the config names it.
 
 A role on a guard with no user model, or whose provider names a user class that is gone, can be deleted from the screen too: the role goes with every row that points at it, and no model event fires. Spatie's own `$role->delete()` throws on such a role, after it has taken the role's permissions off.
 
@@ -87,7 +90,7 @@ class RoleResource extends BaseRoleResource
 {
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('name', '!=', 'Super Admin');
+        return parent::getEloquentQuery()->where('name', '!=', 'importer');
     }
 }
 ```
@@ -99,6 +102,8 @@ FinProtectorPlugin::make()->roleResource(\App\Filament\Resources\RoleResource::c
 - `roleResource()` takes a class that extends `FinityLabs\FinProtector\Resources\Roles\RoleResource`. Anything else is not used: the package's own stays, and the registry reports the name as a finding.
 - The four pages, the table, Replicate, Delete, the role select and the shipped policy use the class set on the panel.
 - `getEloquentQuery()` is the one place to narrow which roles the screen lists and changes. The name's unique rule still looks at the role model's whole table.
+- A `DeleteBulkAction` you add asks for `deleteAny` alone, so from 0.2.0 it would delete the super admin role with the rest. Give it `->authorizeIndividualRecords()` with no argument, which keeps the role. With `'delete'` in it the role goes too. A `RestoreBulkAction` needs the same, or it brings the role back.
+- Where a Create or Edit page of your own overrides `handleRecordCreation()` or `handleRecordUpdate()`, call the parent. From 0.2.0 the check after the save stands there, which keeps the super admin role's name for super admins.
 - Your class takes the Roles row's place in the editor, with the same six keys: the keys follow the role model, not the resource class.
 - The Create and Edit pages, Replicate and Delete each write in one transaction on the role model's connection. With Spatie's tables on a connection other than the default, what your class writes on the default connection is outside that transaction.
 
@@ -125,3 +130,4 @@ RolesSelect::make('roles'),
 - On an edit page the roles are written before the user's own fields: unless the page opens a transaction, a save that fails on those fields leaves the roles changed.
 - It is disabled while Spatie's teams are on.
 - **It asks no policy.** Whoever may change the field can give any role it offers. Say who may see or change it with Filament's `visible()` and `disabled()`.
+- **One role is kept back, from 0.2.0:** the super admin role is offered to a super admin only. On anybody else's save it stays with whoever holds it, and a line under the field says that this user is a super admin. It guards the role and not the account ([What is not guarded](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md#what-is-not-guarded)).

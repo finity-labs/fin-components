@@ -25,6 +25,13 @@ return [
         'label' => 'Roolit',
         'teams' => 'Tiimikohtaisia rooleja ei vielä tueta, joten rooleja ei voi määrittää tässä.',
     ],
+    'super_admin' => [
+        'heading' => 'Tällä roolilla on kaikki käyttöoikeudet.',
+        'description' => 'Se on superadmin-rooli, joka on nimetty tiedostossa config/fin-protector.php. Niin kauan kuin se on nimetty siellä, sitä ei voi muokata tai poistaa tässä.',
+        'every' => 'Kaikki käyttöoikeudet',
+        'name' => 'Tämä on superadmin-roolin nimi. Vain superadmin voi käyttää sitä.',
+        'held' => 'Tämä käyttäjä on superadmin. Vain superadmin voi muuttaa sen.',
+    ],
     'delete' => [
         'nobody' => 'Kenelläkään ei ole tätä roolia.',
         'description' => ':count käyttäjällä on tämä rooli, ja hän menettää sen, kun rooli poistetaan.|:count käyttäjällä on tämä rooli, ja he menettävät sen, kun rooli poistetaan.',

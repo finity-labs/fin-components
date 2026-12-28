@@ -7,11 +7,12 @@ What 0.1.0 does not do, what is planned, what it was tested on, the state of its
 - **Being listed enforces nothing.** The registry knows every permission, and the editor gives and takes away Spatie's rows. Whether a user may do something is decided by the app's own code: the model's policy for a resource, `canAccess()` on a page, `canView()` on a widget, `canAccessPanel()` for a panel. On a panel without strict authorization, a resource whose model has no policy is open to every user of the panel, as Filament decides, whatever the boxes say.
 - **No policies are generated.** Write a model's policy by hand, checking the keys the editor shows ([Declaring permissions](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#writing-the-checks)).
 - **No trait for pages and widgets.** Each checks its own key in `canAccess()` or `canView()`.
-- **No super admin.** Use Spatie's `Gate::before` recipe ([Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#the-first-admin)).
+- **No super admin.** Use Spatie's `Gate::before` recipe ([Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#the-first-admin)). From 0.2.0 a role named in the config makes one ([The super admin](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md)).
 - **No commands.** Nothing to install, generate or seed with artisan. The editor creates a permission row when a box is ticked and saved.
 - **No roles per team.** With Spatie's teams on, the Roles screen lists and writes nothing, and says why ([The Roles screen](https://github.com/finity-labs/fin-protector/blob/main/docs/roles-screen.md#teams-and-tenancy)).
 - **Not next to Shield.** Having both installed is not supported ([Coming from Shield](https://github.com/finity-labs/fin-protector/blob/main/docs/coming-from-shield.md)).
 - **No row for a relation manager.** A model reached only through a relation manager has no resource and no row. A custom permission covers it.
+- **The Roles list can count one too many.** On a database that compares names without case, such as MySQL with its usual collations, a role that holds a row whose name differs from an offered key only in case is counted one higher in the Roles list than in the editor. It happens after the case of the keys was changed while the old rows exist. `fin-protector:check`, from 0.2.0, names those rows.
 - **Filament 5 only.** Filament 4 is not supported.
 
 ## Planned

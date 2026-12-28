@@ -25,6 +25,13 @@ return [
         'label' => 'Role',
         'teams' => 'Role dla zespołów nie są jeszcze obsługiwane, więc nie można tu przypisywać ról.',
     ],
+    'super_admin' => [
+        'heading' => 'Ta rola ma wszystkie uprawnienia.',
+        'description' => 'To rola superadmina wskazana w config/fin-protector.php. Dopóki jest tam wskazana, nie można jej tu edytować ani usunąć.',
+        'every' => 'Wszystkie uprawnienia',
+        'name' => 'To jest nazwa roli superadmina. Może jej użyć tylko superadmin.',
+        'held' => 'Ten użytkownik jest superadminem. Może to zmienić tylko superadmin.',
+    ],
     'delete' => [
         'nobody' => 'Nikt nie ma tej roli.',
         'description' => ':count użytkownik ma tę rolę i straci ją po jej usunięciu.|:count użytkownicy mają tę rolę i stracą ją po jej usunięciu.|:count użytkowników ma tę rolę i straci ją po jej usunięciu.',

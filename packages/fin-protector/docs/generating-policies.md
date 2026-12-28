@@ -541,7 +541,7 @@ The next run in the same app:
 
 ### What is still open
 
-A run settles what it can write. Where it leaves an error or a warning that `php artisan fin-protector:check` reports, its last line gives both numbers. In a real run and in production it reads `Still open: 0 errors, 1 warning. Run php artisan fin-protector:check.` A dry run says it beforehand. The end of a dry run:
+A run settles what it can write. Where it leaves an error or a warning that `php artisan fin-protector:check` reports, the ones about the super admin role included, its last line gives both numbers. In a real run and in production it reads `Still open: 0 errors, 1 warning. Run php artisan fin-protector:check.` A dry run says it beforehand. The end of a dry run:
 
 ```text
   Dry run: nothing was written.

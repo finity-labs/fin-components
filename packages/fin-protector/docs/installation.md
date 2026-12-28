@@ -89,9 +89,9 @@ This copies it to `public/js/finity-labs/fin-protector/components/permissions-fi
 
 ## Who may open the Roles screen
 
-The screen is closed until the role model has a policy. Closed means it is hidden from the navigation and its address answers 403, with debug on or off. An ability the policy has no method for is refused to everyone.
+The screen is closed until the role model has a policy. Closed means it is hidden from the navigation and its address answers 403, with debug on or off. An ability the policy has no method for is refused to everyone. A [super admin](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md) needs that policy too: the screen looks for it before it asks the Gate.
 
-`->registerRolePolicy()` puts the package's own policy, `FinityLabs\FinProtector\Policies\RolePolicy`, on the role model Spatie is configured with, when the panel boots for a request. It never replaces a policy you registered for the class or for one of its parents, or one Laravel finds by its naming rule. The policy is put there per panel request, so outside a panel (a job, a command, a plain route) the role model has no policy from the package. The shipped policy reads its keys from the registry, so with the option on, a panel request builds the registry once. On a panel whose plugin does not ask for it, the shipped policy opens nothing, even on a long-running worker that still holds it from an earlier request to another panel.
+`->registerRolePolicy()` puts the package's own policy, `FinityLabs\FinProtector\Policies\RolePolicy`, on the role model Spatie is configured with, when the panel boots for a request. It takes a `bool`, `true` when left out: `->registerRolePolicy(false)` leaves the policy off. It never replaces a policy you registered for the class or for one of its parents, or one Laravel finds by its naming rule. The policy is put there per panel request, so outside a panel (a job, a command, a plain route) the role model has no policy from the package. The shipped policy reads its keys from the registry, so with the option on, a panel request builds the registry once. On a panel whose plugin does not ask for it, the shipped policy opens nothing, even on a long-running worker that still holds it from an earlier request to another panel.
 
 The shipped policy has six methods. Each checks the Roles screen's own permission for its ability:
 
@@ -112,11 +112,29 @@ Filament's `skipAuthorization()` called on another resource does not open this s
 
 ## The first admin
 
-In a new app nobody holds the Roles screen's permissions, and 0.1.0 has no super admin and no command for one. Two ways in.
+In a new app nobody holds the Roles screen's permissions. There are three ways in, and which one is yours depends on the version and on the app.
 
-**A seeder** that gives one role the six permissions of the Roles screen and assigns it to you:
+**The command, from 0.2.0.** Name the super admin role in `config/fin-protector.php` ([publish it](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#publishing-the-config-and-the-languages) first):
 
 ```php
+'super_admin' => [
+    'role' => 'super_admin',
+],
+```
+
+Then give the role to a user. In an app with no user, the command has Filament make the first one:
+
+```bash
+php artisan fin-protector:super-admin
+```
+
+That user passes every check that goes through the Gate, and so does everyone else who holds the role. [The super admin](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md) says what that opens and what it doesn't.
+
+**A seeder, on every version,** for an app that wants no super admin. It gives one role the six permissions of the Roles screen and assigns it to you:
+
+```php
+namespace Database\Seeders;
+
 use App\Models\User;
 use FinityLabs\FinProtector\Resources\Roles\RoleResource;
 use Illuminate\Database\Seeder;
@@ -142,9 +160,11 @@ class FirstAdminSeeder extends Seeder
 }
 ```
 
+Put the class into `database/seeders/FirstAdminSeeder.php` and run `php artisan db:seed --class=FirstAdminSeeder`.
+
 Use your panel's guard in place of `web`, and your own class in place of `RoleResource` if the plugin names one. Once you are in, give the role the rest on the Roles screen.
 
-**Spatie's super admin**, a `Gate::before` callback that lets one role through every check ([Spatie's docs](https://spatie.be/docs/laravel-permission/v8/basic-usage/super-admin)):
+**Spatie's super admin, on 0.1,** and from 0.2.0 for an app with Spatie's teams on, where the config's role gives nobody anything. It is a `Gate::before` callback that lets one role through every check ([Spatie's docs](https://spatie.be/docs/laravel-permission/v8/basic-usage/super-admin)):
 
 ```php
 use Illuminate\Support\Facades\Gate;
@@ -155,7 +175,9 @@ Gate::before(function ($user, $ability) {
 });
 ```
 
-The Roles screen checks for a policy on the role model before it asks the Gate, so this way too needs `->registerRolePolicy()` or a policy of your own.
+From 0.2.0, don't keep the callback beside a role named in the config: only the named role is protected on the Roles screen. To change over, put the callback's role into the config and take the callback out.
+
+The Roles screen checks for a policy on the role model before it asks the Gate, so all three ways need `->registerRolePolicy()` or a policy of your own.
 
 ## Publishing the config and the languages
 
@@ -165,6 +187,20 @@ php artisan vendor:publish --tag=fin-protector-translations
 ```
 
 The config is `config/fin-protector.php`; [Configuration](https://github.com/finity-labs/fin-protector/blob/main/docs/configuration.md) describes each key. The package ships in 59 languages. The language files land in `lang/vendor/fin-protector/{locale}/`. A case for zero in `roles.delete.description` or `editor.findings.heading` is never read: for zero the package shows `roles.delete.nobody` and `editor.findings.none`.
+
+The views have a tag too:
+
+```bash
+php artisan vendor:publish --tag=fin-protector-views
+```
+
+It puts them into `resources/views/vendor/fin-protector/`, and the theme's CSS then needs a second line:
+
+```css
+@source '../../../../resources/views/vendor/fin-protector/**/*';
+```
+
+A published view does not follow an update of the package. Publish the views only to change one, and compare it with the package's after an update.
 
 ## Dark mode
 

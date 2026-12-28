@@ -1,6 +1,6 @@
 # Configuration
 
-Every key of `config/fin-protector.php`: the abilities every resource starts with, what to leave out, custom permissions, overrides for classes you can't edit, how keys are built, ability labels, your own resolvers, the editor's layout and spacing, and the findings `fin-protector:check` accepts.
+Every key of `config/fin-protector.php`: the abilities every resource starts with, what to leave out, custom permissions, overrides for classes you can't edit, how keys are built, ability labels, your own resolvers, the editor's layout and spacing, the super admin role, and the findings `fin-protector:check` accepts.
 
 ## Publishing
 
@@ -243,6 +243,18 @@ How the role editor draws the permissions. Pictures of each layout and spacing a
 A value either setting does not know is a finding, shown with debug on in the editor, and the matrix or Filament's spacing is drawn. A name under `editor` other than the two is a finding too, and so is an `editor` that is not an array. A file with no `editor` block gets the matrix and Filament's spacing, with no finding.
 
 On a panel that carries the plugin, its `->editorLayout()` and `->compactEditor()` win over these two ([The role editor](https://github.com/finity-labs/fin-protector/blob/main/docs/editor.md#per-panel)).
+
+## super_admin
+
+```php
+'super_admin' => [
+    'role' => null,
+],
+```
+
+From 0.2.0. The name of one role whose holders pass every check that goes through Laravel's Gate. `null`, the default, names none, and nobody is a super admin. Look at who holds the role before you name it. [The super admin](https://github.com/finity-labs/fin-protector/blob/main/docs/super-admin.md) says what it passes, what it doesn't, and how to give the role to a user.
+
+A `role` that is neither text nor `null`, and a `super_admin` that is no array, name nobody and are an `InvalidValue` finding. A name under `super_admin` other than `role` is an `UnknownArgument` finding. A file with no `super_admin` block names nobody, with no finding.
 
 ## check
 

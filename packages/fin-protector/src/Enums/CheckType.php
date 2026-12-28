@@ -45,6 +45,9 @@ enum CheckType: string
     case RowInAnotherSpelling = 'row-in-another-spelling';
     case CallOutranked = 'call-outranked';
     case NotChecked = 'not-checked';
+    case NoSuperAdminRole = 'no-super-admin-role';
+    case NoSuperAdmin = 'no-super-admin';
+    case SuperAdminWithTeams = 'super-admin-with-teams';
     case UnmatchedAcceptEntry = 'unmatched-accept-entry';
     case InvalidAcceptEntry = 'invalid-accept-entry';
 
@@ -106,13 +109,14 @@ enum CheckType: string
     }
 
     /**
-     * Whether only a reading of the permission rows can find the type. Where
-     * the rows were not read, its absence says nothing.
+     * Whether only a reading of the permission rows, or of the roles beside
+     * them, can find the type. Where the rows were not read, its absence says
+     * nothing.
      */
     public function needsRows(): bool
     {
         return match ($this) {
-            self::NoRow, self::RowInAnotherSpelling, self::UndeclaredRow, self::UnheldKey => true,
+            self::NoRow, self::RowInAnotherSpelling, self::NoSuperAdminRole, self::NoSuperAdmin, self::UndeclaredRow, self::UnheldKey => true,
             default => false,
         };
     }

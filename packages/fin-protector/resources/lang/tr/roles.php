@@ -25,6 +25,13 @@ return [
         'label' => 'Roller',
         'teams' => 'Takım bazında roller henüz desteklenmiyor, bu yüzden burada rol atanamaz.',
     ],
+    'super_admin' => [
+        'heading' => 'Bu rol tüm yetkilere sahip.',
+        'description' => 'Bu, config/fin-protector.php dosyasında belirtilen süper admin rolüdür. Orada belirtildiği sürece burada düzenlenemez ve silinemez.',
+        'every' => 'Tüm yetkiler',
+        'name' => 'Bu, süper admin rolünün adıdır. Onu yalnızca bir süper admin kullanabilir.',
+        'held' => 'Bu kullanıcı bir süper admin. Bunu yalnızca bir süper admin değiştirebilir.',
+    ],
     'delete' => [
         'nobody' => 'Bu role kimse sahip değil.',
         'description' => ':count kullanıcı bu role sahip ve rol silindiğinde onu kaybeder.',

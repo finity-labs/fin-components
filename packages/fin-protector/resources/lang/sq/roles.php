@@ -25,6 +25,13 @@ return [
         'label' => 'Rolet',
         'teams' => 'Rolet sipas ekipit nuk mbështeten ende, ndaj rolet nuk mund të caktohen këtu.',
     ],
+    'super_admin' => [
+        'heading' => 'Ky rol i ka të gjitha lejet.',
+        'description' => 'Është roli i super adminit i përcaktuar në config/fin-protector.php. Për sa kohë është i përcaktuar atje, nuk mund të modifikohet ose të fshihet këtu.',
+        'every' => 'Të gjitha lejet',
+        'name' => 'Ky është emri i rolit të super adminit. Vetëm një super admin mund ta përdorë.',
+        'held' => 'Ky përdorues është super admin. Vetëm një super admin mund ta ndryshojë këtë.',
+    ],
     'delete' => [
         'nobody' => 'Askush nuk e ka këtë rol.',
         'description' => ':count përdorues e ka këtë rol dhe e humbet kur roli fshihet.|:count përdorues e kanë këtë rol dhe e humbasin kur roli fshihet.',
