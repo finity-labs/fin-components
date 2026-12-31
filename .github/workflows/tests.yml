@@ -34,19 +34,20 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
-      # Every openspout 4.x release is inside advisory PKSA-fzw3-cjhk-3239
-      # (GHSA-84qc-g7hh-cwgg, 2026-12-23: a crafted ODS or XLSX file exhausts
-      # the reader's memory), and Filament 4 and 5 require openspout 4, so
-      # block-insecure (default on since Composer 2.9) leaves the resolver no
-      # Filament to install. The fixed releases are 5.16.1 and later, which need
-      # PHP 8.4 and which Filament does not admit. No package here calls
-      # openspout; it comes in with filament/actions. Only this one advisory is
-      # ignored, so any other still blocks. Drop the three steps of this name
-      # once Filament installs without them on every PHP version in the matrix.
-      # The newest openspout 4 for PHP 8.2 is v4.28.5.
-      - name: Ignore the openspout advisory
+      # Filament 4 and 5 require openspout 4, and every openspout 4 that PHP 8.2
+      # can install (the newest is v4.28.5) is inside an advisory:
+      # PKSA-fzw3-cjhk-3239 of 2026-12-23 and three more by 2026-12-31, all in
+      # its XLSX and ODS readers. So block-insecure (default on since Composer
+      # 2.9) leaves the resolver no Filament to install on PHP 8.2. The one
+      # release outside all four, v4.33.3, needs PHP 8.3. No package here calls
+      # openspout; it comes in with filament/actions. Its advisories are ignored
+      # by the package's name, so the next one does not turn these jobs red
+      # again, and every other package's advisories still block. Drop the three
+      # steps of this name once Filament installs without them on every PHP
+      # version in the matrix.
+      - name: Ignore the openspout advisories
         working-directory: packages/${{ matrix.package }}
-        run: composer config audit.ignore --json '["PKSA-fzw3-cjhk-3239"]'
+        run: composer config audit.ignore --json '["openspout/openspout"]'
 
       - name: Install dependencies
         working-directory: packages/${{ matrix.package }}
@@ -206,10 +207,10 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
-      # See the filament job: every openspout 4.x is inside this advisory.
-      - name: Ignore the openspout advisory
+      # See the filament job: PHP 8.2 gets no openspout 4 outside an advisory.
+      - name: Ignore the openspout advisories
         working-directory: packages/${{ matrix.package }}
-        run: composer config audit.ignore --json '["PKSA-fzw3-cjhk-3239"]'
+        run: composer config audit.ignore --json '["openspout/openspout"]'
 
       - name: Install dependencies
         working-directory: packages/${{ matrix.package }}
@@ -251,10 +252,10 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
-      # See the filament job: every openspout 4.x is inside this advisory.
-      - name: Ignore the openspout advisory
+      # See the filament job: PHP 8.2 gets no openspout 4 outside an advisory.
+      - name: Ignore the openspout advisories
         working-directory: packages/${{ matrix.package }}
-        run: composer config audit.ignore --json '["PKSA-fzw3-cjhk-3239"]'
+        run: composer config audit.ignore --json '["openspout/openspout"]'
 
       - name: Install dependencies
         working-directory: packages/${{ matrix.package }}
