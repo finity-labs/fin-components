@@ -112,9 +112,9 @@ it('reads only: :dataset', function (array $parameters, string $closing, bool $n
     // The processes.
     Process::assertNothingRan();
 })->with([
-    'a plain run' => [[], '7 errors, 6 warnings, 4 notes.'],
-    'with -v' => [['-v' => true], '7 errors, 6 warnings, 4 notes.'],
-    'with --strict' => [['--strict' => true], '7 errors, 6 warnings, 4 notes.'],
-    'with --json' => [['--json' => true], '7 errors, 6 warnings, 4 notes.'],
-    'with a super admin role named that nobody holds' => [[], '7 errors, 7 warnings, 4 notes.', true],
+    'a plain run' => [[], '7 errors, 6 warnings, 5 notes.'],
+    'with -v' => [['-v' => true], '7 errors, 6 warnings, 5 notes.'],
+    'with --strict' => [['--strict' => true], '7 errors, 6 warnings, 5 notes.'],
+    'with --json' => [['--json' => true], '7 errors, 6 warnings, 5 notes.'],
+    'with a super admin role named that nobody holds' => [[], '7 errors, 7 warnings, 5 notes.', true],
 ]);

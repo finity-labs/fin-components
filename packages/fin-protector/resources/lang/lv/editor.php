@@ -52,6 +52,10 @@ return [
             'before' => 'Politikai ir before() metode, kas var atbildēt pirmā.',
         ],
     ],
+    'access' => [
+        'label' => 'Piekļuve panelim',
+        'closed' => 'Šī loma nevar atvērt šo paneli.',
+    ],
     'shared' => [
         'label' => 'Kopīgots',
         'all' => 'Kopīgots: :panels',

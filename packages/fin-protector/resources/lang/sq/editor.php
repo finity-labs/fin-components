@@ -52,6 +52,10 @@ return [
             'before' => 'Politika ka një metodë before(), e cila mund të përgjigjet e para.',
         ],
     ],
+    'access' => [
+        'label' => 'Qasja në panel',
+        'closed' => 'Ky rol nuk mund ta hapë këtë panel.',
+    ],
     'shared' => [
         'label' => 'Ndarë',
         'all' => 'Ndarë me: :panels',

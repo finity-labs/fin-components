@@ -12,13 +12,14 @@ function finProtectorShippedConfig(): array
     return require dirname(__DIR__, 2).'/config/fin-protector.php';
 }
 
-it('ships the eleven keys this version reads, with the six basic abilities as the default and the editor drawing the matrix with Filament\'s spacing', function (): void {
+it('ships the twelve keys this version reads, with the six basic abilities as the default and the editor drawing the matrix with Filament\'s spacing', function (): void {
     $shipped = finProtectorShippedConfig();
 
-    expect(array_keys($shipped))->toBe(['default_abilities', 'exclude', 'exclude_panels', 'custom', 'overrides', 'keys', 'ability_labels', 'resolvers', 'editor', 'super_admin', 'check'])
+    expect(array_keys($shipped))->toBe(['default_abilities', 'exclude', 'exclude_panels', 'panels', 'custom', 'overrides', 'keys', 'ability_labels', 'resolvers', 'editor', 'super_admin', 'check'])
         ->and($shipped['default_abilities'])->toBe(['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny'])
         ->and($shipped['exclude'])->toBe([])
         ->and($shipped['exclude_panels'])->toBe([])
+        ->and($shipped['panels'])->toBe([])
         ->and($shipped['custom'])->toBe([])
         ->and($shipped['overrides'])->toBe([])
         ->and($shipped['keys'])->toBe(['format' => '{folders}.{model}.{ability}', 'case' => 'kebab', 'ability_case' => null])
@@ -29,8 +30,11 @@ it('ships the eleven keys this version reads, with the six basic abilities as th
         ->and($shipped['check'])->toBe(['accept' => []]);
 });
 
-it('merges the shipped file under its own key', function (): void {
-    expect(config('fin-protector'))->toBe(finProtectorShippedConfig());
+it('merges the shipped file under its own key, and the test base says of its panels that they ask for nothing', function (): void {
+    $merged = config('fin-protector');
+
+    expect($merged['panels'])->toBe(['admin' => ['access' => false], 'staff' => ['access' => false]])
+        ->and([...$merged, 'panels' => []])->toBe(finProtectorShippedConfig());
 });
 
 it('holds strings, booleans, nulls and arrays only, so a cached config can carry it', function (): void {

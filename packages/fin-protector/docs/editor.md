@@ -148,6 +148,8 @@ From 0.2.0 a page's or a widget's row can say one:
 
 Everyone who opens the editor sees it, with debug on or off. A page that is [listed first and closed later](https://github.com/finity-labs/fin-protector/blob/main/docs/declaring-permissions.md#a-page-people-use-today) has it in between. A page or a widget with a rule of its own has none, and `php artisan fin-protector:check -v` names it. A finding you accept in the config keeps its mark, because the box still decides nothing.
 
+From 0.2.0 the first row of a panel's tab is "Panel access", the permission that opens the panel ([Panel access](https://github.com/finity-labs/fin-protector/blob/main/docs/panel-access.md)). It has the same mark while the user model's `canAccessPanel()` does not ask for it. While a role has another box ticked on the tab and not this one, the tab says "This role can't open this panel." Until the user model asks for the permission, the line tells what will be so on the day it does. The line follows the boxes as you tick, with no request, and shows on the View page too.
+
 A mark is reached with Tab, and its text opens as a Filament tooltip on focus or hover; Escape closes it. With `app.debug` on, a resource's row also lists the policy's class, the abilities with no policy method, the abilities whose method does not check the permission, and whether a `before()` method can answer first. With debug off none of that leaves the server.
 
 ## Shared rows

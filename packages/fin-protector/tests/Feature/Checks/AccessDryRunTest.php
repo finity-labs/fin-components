@@ -54,7 +54,9 @@ function finProtectorAccessRun(HostTree $tree, array $parameters): array
 }
 
 /**
- * What a check finds, as type and subject, without what it says of rows.
+ * What a check finds, as type and subject, without what it says of rows and
+ * without the note on each panel of the test base, which asks for no access
+ * permission.
  *
  * @return array{0: int, 1: list<array{0: string, 1: string}>, 2: int}
  */
@@ -64,7 +66,7 @@ function finProtectorAccessSaid(HostTree $tree): array
 
     [$exit, , $printed] = finProtectorCheck(['--json' => true]);
     $object = json_decode($printed, true, flags: JSON_THROW_ON_ERROR);
-    $findings = array_filter($object['findings'], static fn (array $finding): bool => ! in_array($finding['type'], ['no-row', 'unheld-key'], true));
+    $findings = array_filter($object['findings'], static fn (array $finding): bool => ! in_array($finding['type'], ['no-row', 'unheld-key', 'panel-open'], true));
 
     return [$exit, array_values(array_map(static fn (array $finding): array => [$finding['type'], $finding['subject']], $findings)), $object['accepted']];
 }

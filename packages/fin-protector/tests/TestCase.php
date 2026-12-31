@@ -63,6 +63,28 @@ class TestCase extends Orchestra
     }
 
     /**
+     * The tests of the phases before panel access see the panels as they saw
+     * them: no panel asks for a permission, unless a test case says it does.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (! $this->panelsAskForAccess()) {
+            config(['fin-protector.panels' => array_map(static fn (): array => ['access' => false], Filament::getPanels())]);
+        }
+    }
+
+    /**
+     * Whether this test case leaves the panels as an app finds them: each
+     * asking for its built access permission.
+     */
+    protected function panelsAskForAccess(): bool
+    {
+        return false;
+    }
+
+    /**
      * A redirecting component leaves Livewire's back-button-cache static set
      * for the next request in the process, so it is cleared as each test app
      * boots.

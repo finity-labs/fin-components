@@ -58,7 +58,9 @@ const FIN_PROTECTOR_ACCESS_PIN_ONE = 'pin a key of its own on one of them, with 
  * One check, with every key's row in place: its exit code, its counts, and
  * what it found, each as [type, subject, text, way out] in the order of
  * type and subject. Left out are the two notes on rows: the keys no role
- * holds, and the rows an earlier check in the test left behind.
+ * holds, and the rows an earlier check in the test left behind. Left out
+ * too is the note on each panel of the test base, which asks for no access
+ * permission: the counts below still have it.
  *
  * @param  array<string, mixed>  $parameters
  *
@@ -74,7 +76,7 @@ function finProtectorAccessCheck(array $parameters = []): array
     $found = [];
 
     foreach ($object['findings'] as $finding) {
-        if (! in_array($finding['type'], ['unheld-key', 'undeclared-row'], true)) {
+        if (! in_array($finding['type'], ['unheld-key', 'undeclared-row', 'panel-open'], true)) {
             $found[] = [$finding['type'], $finding['subject'], $finding['text'], $finding['way_out']];
         }
     }
@@ -168,8 +170,8 @@ it('says of every page and widget what its permission is worth, once for a class
 
     // Everything the check found stands above: what is not named there got no line.
     expect($check['found'])->toBe($expected)
-        // With these alone a plain run passes and a strict one does not. The notes are one kind here, beside the one on the keys nobody holds.
-        ->and([$check['exit'], $check['errors'], $check['warnings'], $check['notes'], $check['accepted']])->toBe([0, 0, 18, 2, 0])
+        // With these alone a plain run passes and a strict one does not. The notes are one kind here, beside the one on the keys nobody holds and the one on the two panels that ask for no access permission.
+        ->and([$check['exit'], $check['errors'], $check['warnings'], $check['notes'], $check['accepted']])->toBe([0, 0, 18, 3, 0])
         ->and(finProtectorAccessCheck(['--strict' => true])['exit'])->toBe(1);
 });
 
@@ -187,7 +189,8 @@ it('prints a warning on a line of its own, and the notes on one line, or on one 
 
     expect($plain)->toContain($warning)
         ->toContain('Note 2 pages and widgets with a check of their own that does not name their key')
-        ->toContain('0 errors, 1 warning, 2 notes.')
+        ->toContain('Note 2 panels that ask for no access permission')
+        ->toContain('0 errors, 1 warning, 3 notes.')
         ->and(array_intersect($plain, $rules))->toBe([])
         ->and($verbose)->toContain($warning, ...$rules);
 
@@ -498,7 +501,7 @@ it('takes each of them by its class in the accept list, and no note', function (
 
     $check = finProtectorAccessCheck(['--strict' => true]);
 
-    expect([$check['exit'], $check['errors'], $check['warnings'], $check['notes'], $check['accepted']])->toBe([0, 0, 0, 2, 18]);
+    expect([$check['exit'], $check['errors'], $check['warnings'], $check['notes'], $check['accepted']])->toBe([0, 0, 0, 3, 18]);
 
     // A class can have two findings, and each is accepted for itself.
     config()->set('fin-protector.check.accept', [...$accept, 'no-box' => [Pages\LeftOut::class, ClosedProfile::class], 'own-check' => [Pages\ListedRule::class]]);

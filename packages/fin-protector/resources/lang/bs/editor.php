@@ -52,6 +52,10 @@ return [
             'before' => 'Policy klasa ima metodu before(), koja može odgovoriti prva.',
         ],
     ],
+    'access' => [
+        'label' => 'Pristup panelu',
+        'closed' => 'Ova uloga ne može otvoriti ovaj panel.',
+    ],
     'shared' => [
         'label' => 'Dijeljeno',
         'all' => 'Dijeljeno: :panels',

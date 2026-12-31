@@ -52,6 +52,10 @@ return [
             'before' => 'La policy a une méthode before(), qui peut répondre en premier.',
         ],
     ],
+    'access' => [
+        'label' => 'Accès au panneau',
+        'closed' => 'Ce rôle ne peut pas ouvrir ce panneau.',
+    ],
     'shared' => [
         'label' => 'Partagé',
         'all' => 'Partagé avec : :panels',

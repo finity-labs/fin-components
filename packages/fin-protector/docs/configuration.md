@@ -48,6 +48,23 @@ Panel ids to leave out whole. Nothing on a listed panel is read, so it gets no r
 - A listed panel's guard is still offered in the role form's guard select.
 - A discovery class of your own that does not wrap the package's does not get the list.
 - From 0.2.0 a page or a widget there that has the `RequiresPermission` trait stays closed, and `php artisan fin-protector:check` says where its key has no box.
+- From 0.2.0 the panel itself keeps its access permission, and the editor has no box for it, unless the key is also a `custom` entry's or another panel's. Set `'access' => false` under `panels` for a panel that should be open, or `->accessPermission(false)` where the plugin names the key.
+
+## panels
+
+```php
+'panels' => [
+    'admin' => ['access' => 'ViewAdminPanel'],
+    'customer' => ['access' => false],
+],
+```
+
+From 0.2.0. Settings for one panel, by panel id. Every panel has a permission that opens it, with a key built from `keys`. It decides nothing until your user model asks for it ([Panel access](https://github.com/finity-labs/fin-protector/blob/main/docs/panel-access.md)).
+
+- `access` names another key for it, stored exactly as written. `false` leaves the panel without one. With the package's trait on the user model, everyone who signs in on its guard gets in. With a `canAccessPanel()` of your own, that method decides.
+- The plugin's `->accessPermission()` on a panel wins over the entry here, also over a `false`.
+- An id that names no panel is a finding. So is a field other than `access`, and a value that is neither text nor `false`: the built key stays in force then.
+- A text that is empty or only digits can have no row. Once your user model asks for it, the panel is closed to everyone but a super admin. `check` says so.
 
 ## custom
 

@@ -365,6 +365,11 @@
             </template>
         @endforeach
 
+        {{-- Under the row that opens a panel, while its box is not ticked and another box of the tab is: the script shows and hides it as the boxes change, with no request. --}}
+        <template x-ref="closed">
+            <p class="text-xs font-medium text-warning-600 dark:text-warning-400" data-fin-protector-note="closed" role="status" hidden>{{ __('fin-protector::editor.access.closed') }}</p>
+        </template>
+
         {{-- The row's checkbox: two states, ticked when every box it acts on is. Named "Select all" with the row's name. --}}
         <template x-ref="bulk">
             <span class="flex" data-fin-protector-bulk="row">

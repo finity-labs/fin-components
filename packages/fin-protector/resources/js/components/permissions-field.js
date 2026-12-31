@@ -100,6 +100,9 @@ export default function finProtectorPermissionsField({
 
     const isTicked = (key) => selected.has(tree.keys[key])
 
+    // The tab each group stands on, by the group's id.
+    const sectionOf = new Map(tree.sections.flatMap((section, place) => section.groups.map((group) => [group.id, place])))
+
     return {
         state,
 
@@ -468,6 +471,14 @@ export default function finProtectorPermissionsField({
                     notes.push(note(`mark-${row.mark}`, null, `${id}-mark`))
                 }
 
+                // The row that opens the panel: the line that says the role cannot open it, hidden until syncRows() has looked at the tab's boxes.
+                if (row.opens && isOffered(row.boxes[0])) {
+                    const closed = note('closed', null, `${id}-closed`)
+
+                    closed.dataset.finProtectorClosed = `${sectionOf.get(group.id)}:${row.boxes[0][0]}`
+                    notes.push(closed)
+                }
+
                 // One icon for all a row shares, with a line each in it, written before its tooltip starts and reads them.
                 if (row.shared?.length) {
                     const shared = note('shared', null, `${id}-shared`)
@@ -747,6 +758,17 @@ export default function finProtectorPermissionsField({
                 const inputs = [...check.closest('[data-fin-protector-row]').querySelectorAll('input[data-key]')]
 
                 check.querySelector('input').checked = inputs.every((input) => input.checked)
+            })
+
+            this.syncClosed()
+        },
+
+        // The line under a row that opens a panel shows while that box is unticked and another box of its tab is ticked.
+        syncClosed() {
+            this.$root.querySelectorAll('[data-fin-protector-closed]').forEach((line) => {
+                const [section, key] = line.dataset.finProtectorClosed.split(':').map(Number)
+
+                line.hidden = isTicked(key) || !scopes.sections[section].keys.some((other) => other !== key && isTicked(other))
             })
         },
 

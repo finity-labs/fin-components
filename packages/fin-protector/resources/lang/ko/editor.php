@@ -52,6 +52,10 @@ return [
             'before' => '정책에 before() 메서드가 있어 먼저 응답할 수 있습니다.',
         ],
     ],
+    'access' => [
+        'label' => '패널 접근',
+        'closed' => '이 역할은 이 패널을 열 수 없습니다.',
+    ],
     'shared' => [
         'label' => '공유됨',
         'all' => ':panels과 공유됨',

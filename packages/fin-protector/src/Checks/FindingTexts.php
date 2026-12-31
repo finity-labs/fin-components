@@ -172,6 +172,10 @@ final class FindingTexts
                 $named.' from the plugin'.self::clause(' ', $details, 'plugin'),
                 'correct what the plugin hands over',
             ],
+            'option' => [
+                $named.' on the plugin in the panel provider',
+                'correct the call on the plugin',
+            ],
             'discovery' => [
                 $named.' from the discovery class',
                 'correct the discovery class under resolvers in '.self::CONFIG,

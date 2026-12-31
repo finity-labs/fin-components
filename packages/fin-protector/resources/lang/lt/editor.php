@@ -52,6 +52,10 @@ return [
             'before' => 'Politika turi before() metodą, kuris gali atsakyti pirmas.',
         ],
     ],
+    'access' => [
+        'label' => 'Prieiga prie skydelio',
+        'closed' => 'Ši rolė negali atidaryti šio skydelio.',
+    ],
     'shared' => [
         'label' => 'Bendrinama',
         'all' => 'Bendrinama: :panels',

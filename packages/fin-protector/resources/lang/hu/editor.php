@@ -52,6 +52,10 @@ return [
             'before' => 'A policy tartalmaz before() metódust, amely előbb válaszolhat.',
         ],
     ],
+    'access' => [
+        'label' => 'Hozzáférés a panelhez',
+        'closed' => 'Ez a szerepkör nem tudja megnyitni ezt a panelt.',
+    ],
     'shared' => [
         'label' => 'Megosztott',
         'all' => 'Megosztva: :panels',

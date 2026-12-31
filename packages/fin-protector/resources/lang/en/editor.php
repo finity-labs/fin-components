@@ -52,6 +52,10 @@ return [
             'before' => 'The policy has a before() method, which can answer first.',
         ],
     ],
+    'access' => [
+        'label' => 'Panel access',
+        'closed' => 'This role can\'t open this panel.',
+    ],
     'shared' => [
         'label' => 'Shared',
         'all' => 'Shared with the :panels',

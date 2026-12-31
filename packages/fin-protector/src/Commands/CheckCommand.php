@@ -12,9 +12,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * Says what is missing or wrong in the app's permissions: one line per
- * finding with what settles it, the worst first, then a count. It reads only
- * and asks nothing, so it runs the same in a terminal, in a pipeline and in
- * production, and no switch turns it off.
+ * finding with what settles it, the worst first, then a count. It changes
+ * nothing and asks nothing at the terminal, so it runs the same in a
+ * terminal, in a pipeline and in production, and no switch turns it off.
+ * It only reads, but for one thing: where a user model does not ask for a
+ * panel's permission yet, it calls that model's own canAccessPanel() for
+ * every user, in transactions it rolls back. What that method does beyond
+ * the model's own connection is not taken back.
  *
  * It ends with 1 where it found an error that is not accepted in the config,
  * and else with 0. With --strict a warning that is not accepted, or row

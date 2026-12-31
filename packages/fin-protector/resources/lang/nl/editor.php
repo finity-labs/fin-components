@@ -52,6 +52,10 @@ return [
             'before' => 'De policy heeft een before()-methode, die als eerste kan antwoorden.',
         ],
     ],
+    'access' => [
+        'label' => 'Toegang tot het paneel',
+        'closed' => 'Deze rol kan dit paneel niet openen.',
+    ],
     'shared' => [
         'label' => 'Gedeeld',
         'all' => 'Gedeeld met :panels',

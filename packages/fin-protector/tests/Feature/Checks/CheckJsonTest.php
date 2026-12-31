@@ -41,8 +41,8 @@ function finProtectorCheckJsonRun(array $parameters = []): array
 
 /**
  * A host with nothing to find: a model whose policy is whole, on both
- * panels, with a row for each key and a role that holds each. What is named
- * is then taken away or added:
+ * panels, whose access permission is in force, with a row for each key and
+ * a role that holds each. What is named is then taken away or added:
  *
  * - "open": a second model whose resource has no policy, an error
  * - "row": the first model's view key loses its row on web, a warning
@@ -52,6 +52,8 @@ function finProtectorCheckJsonRun(array $parameters = []): array
  */
 function finProtectorCheckJsonHost(string ...$with): string
 {
+    finProtectorPanelsInForce();
+
     $tree = HostTree::make();
     $invoice = $tree->model('Models\\Invoice');
     $tag = $tree->model('Models\\Tag');
@@ -134,6 +136,7 @@ function finProtectorCheckJsonFinding(CheckFinding $finding): array
         'text' => $finding->text,
         'way_out' => $finding->wayOut,
         'accepted' => $finding->accepted,
+        'count' => $finding->count,
     ];
 }
 
@@ -181,7 +184,7 @@ it('has the keys a reader may count on, in one order', function (): void {
         ->and($object['findings'])->toBeList()->not->toBe([]);
 
     foreach ($object['findings'] as $finding) {
-        expect(array_keys($finding))->toBe(['level', 'type', 'subject', 'guard', 'file', 'text', 'way_out', 'accepted'])
+        expect(array_keys($finding))->toBe(['level', 'type', 'subject', 'guard', 'file', 'text', 'way_out', 'accepted', 'count'])
             ->and($finding['level'])->toBeIn(['error', 'warning', 'note'])
             ->and($finding['accepted'])->toBeBool();
     }

@@ -52,6 +52,10 @@ return [
             'before' => 'La política tiene un método before(), que puede responder primero.',
         ],
     ],
+    'access' => [
+        'label' => 'Acceso al panel',
+        'closed' => 'Este rol no puede abrir este panel.',
+    ],
     'shared' => [
         'label' => 'Compartido',
         'all' => 'Compartido con: :panels',

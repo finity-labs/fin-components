@@ -107,13 +107,16 @@ function finProtectorCheckNoDbRows(): void
 
 /**
  * A host whose two panels each carry the resource of a model with a whole
- * policy. With $wrong it has one error and one warning of the code's own as
+ * policy, and whose access permission is in force, so the check has
+ * nothing to say of them. With $wrong it has one error and one warning of the code's own as
  * well: a model with no policy, and a config entry that matches nothing.
  *
  * @return string the model with no policy
  */
 function finProtectorCheckNoDbHost(bool $wrong = false): string
 {
+    finProtectorPanelsInForce();
+
     $tree = HostTree::make();
     $invoice = $tree->model('Models\\Invoice');
     $tag = $tree->model('Models\\Tag');

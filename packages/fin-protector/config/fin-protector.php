@@ -49,6 +49,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Panels
+    |--------------------------------------------------------------------------
+    |
+    | Settings for one panel, by panel id. Every panel has a permission that
+    | opens it, with a key built from the key settings below. "access" names
+    | another key, stored exactly as written, or is false for a panel that
+    | has none. The plugin's accessPermission() wins over an entry here.
+    |
+    */
+    'panels' => [
+        // 'admin' => ['access' => 'open-admin'],
+        // 'customer' => ['access' => false],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Custom permissions
     |--------------------------------------------------------------------------
     |
@@ -208,6 +224,9 @@ return [
     |                   super-admin-with-teams
     |   the class       not-enforced, trait-not-called, misplaced-trait,
     |                   no-box, open-in-cluster
+    |   the panel       not-enforced, no-box, panel-closed, panel-unheld,
+    |                   users-refused, user-model-not-read
+    |   the user model  no-filament-user
     |   as it is        every declaration mistake: the class, the key or
     |   printed         whatever else stands after the level
     |

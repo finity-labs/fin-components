@@ -52,6 +52,10 @@ return [
             'before' => 'Policy hian before() method a nei a, chu chuan a hmaah a chhang thei.',
         ],
     ],
+    'access' => [
+        'label' => 'Panel luh theihna',
+        'closed' => 'He chanvo hian he panel hi a hawng thei lo.',
+    ],
     'shared' => [
         'label' => 'Hman tlan',
         'all' => ':panels nen hman tlan a ni',

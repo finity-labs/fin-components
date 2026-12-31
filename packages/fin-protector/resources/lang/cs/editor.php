@@ -52,6 +52,10 @@ return [
             'before' => 'Policy má metodu before(), která může odpovědět jako první.',
         ],
     ],
+    'access' => [
+        'label' => 'Přístup do panelu',
+        'closed' => 'Tato role nemůže tento panel otevřít.',
+    ],
     'shared' => [
         'label' => 'Sdíleno',
         'all' => 'Sdíleno: :panels',

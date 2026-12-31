@@ -21,6 +21,7 @@ final class CheckFinding
      * @param  string|null  $model  the model it is about. Never printed
      * @param  string|null  $method  the policy's method it is about
      * @param  int|null  $roles  how many roles hold the row
+     * @param  int|null  $count  how many users the finding counted: the ones a panel's permission would refuse
      */
     public function __construct(
         public readonly CheckType $type,
@@ -33,6 +34,7 @@ final class CheckFinding
         public readonly ?string $method = null,
         public readonly ?int $roles = null,
         public readonly bool $accepted = false,
+        public readonly ?int $count = null,
     ) {}
 
     public function level(): CheckLevel

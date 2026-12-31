@@ -61,6 +61,11 @@ function finProtectorCheckTypes(): array
         'misplaced-trait' => 'warning',
         'no-box' => 'warning',
         'open-in-cluster' => 'warning',
+        'panel-unheld' => 'warning',
+        'users-refused' => 'warning',
+        'no-filament-user' => 'warning',
+        'user-model-not-read' => 'warning',
+        'panel-closed' => 'warning',
         'unmatched-accept-entry' => 'warning',
         'invalid-accept-entry' => 'warning',
         'custom-rule' => 'note',
@@ -68,6 +73,7 @@ function finProtectorCheckTypes(): array
         'undeclared-row' => 'note',
         'unheld-key' => 'note',
         'unused-policy-file' => 'note',
+        'panel-open' => 'note',
     ];
 }
 
@@ -76,9 +82,9 @@ function finProtectorCheckFinding(CheckType $type, string $subject = 'Subject', 
     return new CheckFinding($type, $subject, 'what is wrong', guard: $guard, accepted: $accepted);
 }
 
-it('has the forty-five types under these names, in this order', function (): void {
+it('has the fifty-one types under these names, in this order', function (): void {
     expect(array_map(static fn (CheckType $type): string => $type->value, CheckType::cases()))->toBe(array_keys(finProtectorCheckTypes()))
-        ->and(CheckType::cases())->toHaveCount(45);
+        ->and(CheckType::cases())->toHaveCount(51);
 });
 
 it('gives :dataset its level', function (string $name, string $level): void {
@@ -116,10 +122,11 @@ it('lets every error and warning be accepted but the two about the accept list, 
         CheckType::UndeclaredRow,
         CheckType::UnheldKey,
         CheckType::UnusedPolicyFile,
+        CheckType::PanelOpen,
     ]);
 });
 
-it('says of six types that only a reading of the rows can find them', function (): void {
+it('says of eight types that only a reading of the rows can find them', function (): void {
     $rows = array_filter(CheckType::cases(), static fn (CheckType $type): bool => $type->needsRows());
 
     expect(array_values($rows))->toBe([
@@ -127,6 +134,8 @@ it('says of six types that only a reading of the rows can find them', function (
         CheckType::RowInAnotherSpelling,
         CheckType::NoSuperAdminRole,
         CheckType::NoSuperAdmin,
+        CheckType::PanelUnheld,
+        CheckType::UsersRefused,
         CheckType::UndeclaredRow,
         CheckType::UnheldKey,
     ]);
@@ -154,6 +163,7 @@ it('makes a finding of a type, a subject and a text, with nothing else set', fun
         'method' => null,
         'roles' => null,
         'accepted' => false,
+        'count' => null,
     ])
         ->and($finding->level())->toBe(CheckLevel::Error)
         ->and(finProtectorCheckFinding(CheckType::NoRow)->level())->toBe(CheckLevel::Warning)

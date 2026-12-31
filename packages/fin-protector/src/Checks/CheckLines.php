@@ -174,6 +174,7 @@ final class CheckLines
                 .sprintf(', %d held by a role: list a key under custom in config/fin-protector.php to declare it', $held),
             CheckType::UnheldKey => self::counted($count, '%d key that no role holds', '%d keys that no role holds'),
             CheckType::UnusedPolicyFile => self::counted($count, '%d policy file in force for no model', '%d policy files in force for no model'),
+            CheckType::PanelOpen => self::counted($count, '%d panel that asks for no access permission', '%d panels that ask for no access permission'),
             // A kind added later has a line before it has words of its own.
             default => $count.' '.$type->value,
         };

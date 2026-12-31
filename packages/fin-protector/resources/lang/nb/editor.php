@@ -52,6 +52,10 @@ return [
             'before' => 'Policyen har en before()-metode, som kan svare først.',
         ],
     ],
+    'access' => [
+        'label' => 'Tilgang til panelet',
+        'closed' => 'Denne rollen kan ikke åpne dette panelet.',
+    ],
     'shared' => [
         'label' => 'Delt',
         'all' => 'Delt med :panels',

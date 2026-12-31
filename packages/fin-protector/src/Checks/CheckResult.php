@@ -119,7 +119,7 @@ final class CheckResult
      * and the accepted ones among them. The keys and their order are
      * public.
      *
-     * @return array{version: int, errors: int, warnings: int, notes: int, accepted: int, skipped: list<array{part: string, reason: string}>, findings: list<array{level: string, type: string, subject: string, guard: string|null, file: string|null, text: string, way_out: string, accepted: bool}>}
+     * @return array{version: int, errors: int, warnings: int, notes: int, accepted: int, skipped: list<array{part: string, reason: string}>, findings: list<array{level: string, type: string, subject: string, guard: string|null, file: string|null, text: string, way_out: string, accepted: bool, count: int|null}>}
      */
     public function toArray(): array
     {
@@ -139,6 +139,7 @@ final class CheckResult
                 'text' => $finding->text,
                 'way_out' => $finding->wayOut,
                 'accepted' => $finding->accepted,
+                'count' => $finding->count,
             ], $this->findings),
         ];
     }

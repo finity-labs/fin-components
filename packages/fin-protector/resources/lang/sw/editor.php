@@ -52,6 +52,10 @@ return [
             'before' => 'Sera ina mbinu ya before(), ambayo inaweza kujibu kwanza.',
         ],
     ],
+    'access' => [
+        'label' => 'Ufikiaji wa paneli',
+        'closed' => 'Jukumu hili haliwezi kufungua paneli hii.',
+    ],
     'shared' => [
         'label' => 'Inashirikiwa',
         'all' => 'Inashirikiwa na :panels',

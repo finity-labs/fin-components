@@ -52,6 +52,10 @@ return [
             'before' => 'Policyssa on before()-metodi, joka voi vastata ensin.',
         ],
     ],
+    'access' => [
+        'label' => 'Pääsy paneeliin',
+        'closed' => 'Tämä rooli ei voi avata tätä paneelia.',
+    ],
     'shared' => [
         'label' => 'Jaettu',
         'all' => 'Jaettu: :panels',

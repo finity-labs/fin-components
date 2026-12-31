@@ -415,13 +415,14 @@ it('fails a run on such a call, accepts it by the model the call names, and has 
 
     expect($exit)->toBe(1)
         ->and($lines[0])->toStartWith("Error {$forgotten} ")
-        ->and(end($lines))->toBe('1 error, 0 warnings, 0 notes.')
-        ->and($said)->toHaveCount(1)
+        // Beside the error stands the note on each of the test base's two panels, which ask for no access permission.
+        ->and(end($lines))->toBe('1 error, 0 warnings, 1 note.')
+        ->and(array_column($said, 'type'))->toBe(['policy-class-gone', 'panel-open', 'panel-open'])
         ->and([$said[0]['level'], $said[0]['type'], $said[0]['subject'], $said[0]['file'], $said[0]['way_out']])->toBe(['error', 'policy-class-gone', $forgotten, FIN_PROTECTOR_PROVIDER, 'take the line out of '.FIN_PROTECTOR_PROVIDER]);
 
     config()->set('fin-protector.check.accept', ['policy-class-gone' => ['\\'.strtolower($forgotten)]]);
 
     [$exit, $lines] = finProtectorCheck(['--strict' => true]);
 
-    expect($exit)->toBe(0)->and(end($lines))->toBe('0 errors, 0 warnings, 0 notes. 1 accepted.');
+    expect($exit)->toBe(0)->and(end($lines))->toBe('0 errors, 0 warnings, 1 note. 1 accepted.');
 });

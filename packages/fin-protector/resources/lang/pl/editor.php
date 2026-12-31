@@ -52,6 +52,10 @@ return [
             'before' => 'Policy ma metodę before(), która może odpowiedzieć jako pierwsza.',
         ],
     ],
+    'access' => [
+        'label' => 'Dostęp do panelu',
+        'closed' => 'Ta rola nie może otworzyć tego panelu.',
+    ],
     'shared' => [
         'label' => 'Współdzielone',
         'all' => 'Współdzielone: :panels',

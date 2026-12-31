@@ -52,6 +52,10 @@ return [
             'before' => 'Polisi ini mempunyai kaedah before(), yang boleh menjawab terlebih dahulu.',
         ],
     ],
+    'access' => [
+        'label' => 'Akses panel',
+        'closed' => 'Peranan ini tidak boleh membuka panel ini.',
+    ],
     'shared' => [
         'label' => 'Dikongsi',
         'all' => 'Dikongsi dengan :panels',

@@ -52,6 +52,10 @@ return [
             'before' => 'Politikanın, ilk yanıtı verebilen bir before() metodu var.',
         ],
     ],
+    'access' => [
+        'label' => 'Panel erişimi',
+        'closed' => 'Bu rol bu paneli açamaz.',
+    ],
     'shared' => [
         'label' => 'Paylaşılan',
         'all' => ':panels ile paylaşılıyor',

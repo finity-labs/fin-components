@@ -164,6 +164,8 @@ final class EveryFinding
             CheckType::UnheldKey->value => count($this->unheld) + $this->onCounter,
             // The orphan, and the file whose call is outranked.
             CheckType::UnusedPolicyFile->value => 2,
+            // The two panels of the test base, which ask for no access permission.
+            CheckType::PanelOpen->value => 2,
         ];
     }
 

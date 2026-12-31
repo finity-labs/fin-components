@@ -21,6 +21,9 @@ final class KeyBuilder implements BuildsPermissionKeys
 
     public const CASES = ['kebab', 'snake', 'camel', 'pascal'];
 
+    /** The ability a panel's access permission is built with. */
+    public const PANEL_ABILITY = 'access';
+
     private const PLACEHOLDERS = ['folders', 'model', 'ability'];
 
     /** The folder a class of each type is expected in. What follows it is the class's own folders. */
@@ -59,6 +62,16 @@ final class KeyBuilder implements BuildsPermissionKeys
         }
 
         return $this->fill(array_map($this->cased(...), $folders), $this->cased($name), $ability);
+    }
+
+    /**
+     * The key of a panel's access permission: the panel as the name and
+     * access as the ability, with no folders, under the template and the two
+     * case settings. So admin gives admin-panel.access as the settings ship.
+     */
+    public function panel(string $id): string
+    {
+        return $this->fill([], $this->cased($id.' panel'), $this->abilityCased(self::PANEL_ABILITY));
     }
 
     /**

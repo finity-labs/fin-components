@@ -52,6 +52,10 @@ return [
             'before' => 'La policy ha un metodo before(), che può rispondere per primo.',
         ],
     ],
+    'access' => [
+        'label' => 'Accesso al pannello',
+        'closed' => 'Questo ruolo non può aprire questo pannello.',
+    ],
     'shared' => [
         'label' => 'Condiviso',
         'all' => 'Condiviso con: :panels',

@@ -53,6 +53,11 @@ enum CheckType: string
     case MisplacedTrait = 'misplaced-trait';
     case NoBox = 'no-box';
     case OpenInCluster = 'open-in-cluster';
+    case PanelUnheld = 'panel-unheld';
+    case UsersRefused = 'users-refused';
+    case NoFilamentUser = 'no-filament-user';
+    case UserModelNotRead = 'user-model-not-read';
+    case PanelClosed = 'panel-closed';
     case UnmatchedAcceptEntry = 'unmatched-accept-entry';
     case InvalidAcceptEntry = 'invalid-accept-entry';
 
@@ -62,6 +67,7 @@ enum CheckType: string
     case UndeclaredRow = 'undeclared-row';
     case UnheldKey = 'unheld-key';
     case UnusedPolicyFile = 'unused-policy-file';
+    case PanelOpen = 'panel-open';
 
     /**
      * The type of a mistake the registry recorded.
@@ -96,7 +102,8 @@ enum CheckType: string
             self::OwnCheck,
             self::UndeclaredRow,
             self::UnheldKey,
-            self::UnusedPolicyFile => CheckLevel::Note,
+            self::UnusedPolicyFile,
+            self::PanelOpen => CheckLevel::Note,
 
             default => CheckLevel::Warning,
         };
@@ -123,7 +130,7 @@ enum CheckType: string
     public function needsRows(): bool
     {
         return match ($this) {
-            self::NoRow, self::RowInAnotherSpelling, self::NoSuperAdminRole, self::NoSuperAdmin, self::UndeclaredRow, self::UnheldKey => true,
+            self::NoRow, self::RowInAnotherSpelling, self::NoSuperAdminRole, self::NoSuperAdmin, self::UndeclaredRow, self::UnheldKey, self::PanelUnheld, self::UsersRefused => true,
             default => false,
         };
     }

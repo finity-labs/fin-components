@@ -52,6 +52,10 @@ return [
             'before' => 'Razred policy ima metodo before(), ki lahko odgovori prva.',
         ],
     ],
+    'access' => [
+        'label' => 'Dostop do plošče',
+        'closed' => 'Ta vloga ne more odpreti te plošče.',
+    ],
     'shared' => [
         'label' => 'Deljeno',
         'all' => 'Deljeno: :panels',

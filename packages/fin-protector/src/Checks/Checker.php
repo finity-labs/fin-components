@@ -194,6 +194,7 @@ final class Checker
         private readonly HostLayout $layout,
         private readonly AcceptList $accepted,
         private readonly AccessReading $access,
+        private readonly PanelReading $panels,
     ) {}
 
     /**
@@ -214,7 +215,7 @@ final class Checker
 
         try {
             $rowNotes = $this->rowNotes($rowPlans);
-            $superAdmin = $this->superAdmin->findings($rowPlans);
+            $superAdmin = [...$this->superAdmin->findings($rowPlans), ...$this->panels->people($rowPlans)];
         } catch (QueryException $thrown) {
             // The permission table answered and the roles did not. No row is judged then, not even one the plans know of.
             $rowPlans = $rowNotes = [];
@@ -227,6 +228,7 @@ final class Checker
             ...$this->found($plans, $registration, $rowPlans),
             ...$this->customRules($plans),
             ...$this->access->notes(),
+            ...$this->panels->notes(),
             ...$this->unusedFiles($plans),
             ...$rowNotes,
             ...$superAdmin,
@@ -284,7 +286,7 @@ final class Checker
             );
         }
 
-        array_push($findings, ...$this->goneCalls($calls, $plans, $registration), ...$this->outranked($calls, $plans), ...$this->rowsOf($rowPlans), ...$this->access->findings());
+        array_push($findings, ...$this->goneCalls($calls, $plans, $registration), ...$this->outranked($calls, $plans), ...$this->rowsOf($rowPlans), ...$this->access->findings(), ...$this->panels->findings());
 
         return self::eachOnce($findings);
     }

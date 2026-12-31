@@ -52,6 +52,10 @@ return [
             'before' => 'Kebijakan ini memiliki metode before(), yang dapat menjawab lebih dulu.',
         ],
     ],
+    'access' => [
+        'label' => 'Akses panel',
+        'closed' => 'Peran ini tidak dapat membuka panel ini.',
+    ],
     'shared' => [
         'label' => 'Digunakan bersama',
         'all' => 'Digunakan bersama dengan :panels',

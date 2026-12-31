@@ -33,13 +33,13 @@ A super admin needs no permission row. What counts is whether the code asks the 
 | `$user->hasPermissionTo()`, `checkPermissionTo()`, `hasAnyPermission()`, `@haspermission` | does not pass, unless the role holds the row: Spatie answers from the permission rows |
 | `$user->hasRole('editor')`, the `role:` middleware, `@role` | does not pass: they ask for another role by its name |
 | An action's `->hidden()` or `->visible(false)`, a rule in the model or in the action | holds for a super admin too |
-| `canAccessPanel()` | is your user model's own. A super admin gets in where it says yes or asks the Gate. |
+| `canAccessPanel()` | is your user model's own. A super admin gets in where it says yes or asks the Gate. From 0.2.0 the [`HasPanelAccess` trait](https://github.com/finity-labs/fin-protector/blob/main/docs/panel-access.md#the-trait) asks the Gate, so with it a super admin opens every panel. |
 | A panel with `strictAuthorization()` | a missing policy or policy method still throws |
 | The Roles screen | stays closed while the role model has no policy ([Installation](https://github.com/finity-labs/fin-protector/blob/main/docs/installation.md#who-may-open-the-roles-screen)) |
 
 **It passes every gate, also one that is no permission.** Telescope's `viewTelescope` is such a gate, so a super admin can open Telescope outside the local environment.
 
-**Your app's own `Gate::before` is not asked for a super admin,** because Protector's rule answers first. A rule like "a banned user may do nothing" belongs in `canAccessPanel()`, in a middleware or on the action.
+**Your app's own `Gate::before` is not asked for a super admin,** because Protector's rule answers first. A rule like "a banned user may do nothing" belongs in `canAccessPanel()`, in a middleware or on the action. From 0.2.0, with the `HasPanelAccess` trait, write `canAccessPanel()` yourself for that and call `$this->hasPanelPermission($panel)` beside the rule ([A rule of your own](https://github.com/finity-labs/fin-protector/blob/main/docs/panel-access.md#a-rule-of-your-own)).
 
 ## A rule that must hold for a super admin too
 

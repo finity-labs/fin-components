@@ -52,6 +52,10 @@ return [
             'before' => 'Siyosatda before() metodi bor, u birinchi bo\'lib javob berishi mumkin.',
         ],
     ],
+    'access' => [
+        'label' => 'Panelga kirish',
+        'closed' => 'Bu rol bu panelni ocha olmaydi.',
+    ],
     'shared' => [
         'label' => 'Umumiy',
         'all' => ':panels bilan umumiy',

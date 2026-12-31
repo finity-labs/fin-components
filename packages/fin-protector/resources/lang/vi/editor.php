@@ -52,6 +52,10 @@ return [
             'before' => 'Chính sách có phương thức before(), phương thức này có thể trả lời trước.',
         ],
     ],
+    'access' => [
+        'label' => 'Truy cập panel',
+        'closed' => 'Vai trò này không thể mở panel này.',
+    ],
     'shared' => [
         'label' => 'Dùng chung',
         'all' => 'Dùng chung với :panels',

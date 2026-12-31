@@ -57,6 +57,9 @@ function finProtectorMarkHost(): HostTree
         app(PanelRegistry::class)->register((new $provider(app()))->panel(Panel::make()));
     }
 
+    // The two are put on after the test base said of its panels that they ask for nothing, so it is said of them here.
+    config()->set('fin-protector.panels', [...config('fin-protector.panels'), 'desk' => ['access' => false], 'counter' => ['access' => false]]);
+
     return Host::every();
 }
 

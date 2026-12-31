@@ -21,6 +21,7 @@ final class Permission
      * @param  list<string>  $panels
      * @param  list<string>  $sources  the classes that offer it, or "plugin:id" and "config" for a custom permission
      * @param  list<string>  $collidesWith  what else claims this permission, named as in Collision::$sources: for each class that offers it every claimant but its own model or class, and for a key a plugin or the config names every claimant, that source included. Empty when nothing else claims it
+     * @param  list<string>  $accessOf  the panels this permission opens: it is their access permission
      * @param  list<Collision>  $abilityNameCollisions  the collisions over a key that is an ability's name which this permission is a side of: it is that key, or it is a model's own permission for that ability. Those are two permissions, so they are not in $collidesWith
      */
     public function __construct(
@@ -36,5 +37,6 @@ final class Permission
         public readonly ?PolicyState $policyState = null,
         public readonly array $collidesWith = [],
         public readonly array $abilityNameCollisions = [],
+        public readonly array $accessOf = [],
     ) {}
 }

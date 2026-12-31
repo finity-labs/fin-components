@@ -58,7 +58,7 @@ it('finds exactly what the host holds, in print order, and counts its notes by k
     expect($result)->toBeInstanceOf(CheckResult::class)
         ->and($found)->toBe($host->expected())
         ->and($kinds)->toEqual($host->expectedNotes())
-        ->and([$result->errors(), $result->warnings(), $result->notes(), $result->accepted()])->toBe([7, 6, 4, 0])
+        ->and([$result->errors(), $result->warnings(), $result->notes(), $result->accepted()])->toBe([7, 6, 5, 0])
         ->and($result->skipped)->toBe([])
         ->and($result->findings)->toBe(CheckResult::inOrder($result->findings));
 });

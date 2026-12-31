@@ -52,6 +52,10 @@ return [
             'before' => 'Siyasətin birinci cavab verə bilən before() metodu var.',
         ],
     ],
+    'access' => [
+        'label' => 'Panelə giriş',
+        'closed' => 'Bu rol bu paneli aça bilməz.',
+    ],
     'shared' => [
         'label' => 'Paylaşılan',
         'all' => ':panels ilə paylaşılır',

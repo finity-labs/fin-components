@@ -290,7 +290,7 @@ Each entry takes `label`, `group` and `description`, all optional. A permission 
 
 A page or a widget that only an excluded resource shows is left out with it, and so is a widget that only an excluded page shows. An `exclude` entry for one of them is fine. An `overrides` entry for one of them lists nothing, and is reported as matching nothing.
 
-`exclude_panels` lists panel ids. Nothing on a listed panel is read, so it gets no rows:
+`exclude_panels` lists panel ids. Nothing on a listed panel is read, so it gets no rows. From 0.2.0 the panel keeps its own access permission ([A left-out panel](https://github.com/finity-labs/fin-protector/blob/main/docs/panel-access.md#a-left-out-panel)):
 
 ```php
 'exclude_panels' => ['customer'],

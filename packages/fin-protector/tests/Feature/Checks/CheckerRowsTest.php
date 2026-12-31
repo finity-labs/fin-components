@@ -168,6 +168,9 @@ it('reads a row in another spelling on a column that takes the two for one name,
 
     expect(array_map(static fn (CheckFinding $finding): array => [$finding->type->value, $finding->subject], $result))->toBe([
         ['row-in-another-spelling', $keys['view']],
+        // The test base's two panels ask for no access permission, and each has a note.
+        ['panel-open', 'counter'],
+        ['panel-open', 'desk'],
         ['unheld-key', $keys['viewAny']],
     ])
         ->and($result[0]->text)->toContain(strtoupper($keys['view']))
@@ -235,7 +238,8 @@ it('names the rows as the one skipped part where the tables are missing, and sti
         ->and(app(RowPlanner::class)->plan(null))->toHaveCount(2)
         ->and($result->skipped[0]['reason'])->toBe(app(PlanLines::class)->whyNoRows(app(RowPlanner::class)->plan(null)[0]))
         ->and(array_filter($result->findings, static fn (CheckFinding $finding): bool => $finding->type->needsRows()))->toBe([])
-        ->and(array_map(static fn (CheckFinding $finding): CheckType => $finding->type, $result->findings))->toBe($openModel ? [CheckType::NoPolicy] : [])
+        // What takes no table to know is still said: the note on each of the test base's two panels, which ask for no access permission.
+        ->and(array_map(static fn (CheckFinding $finding): CheckType => $finding->type, $result->findings))->toBe([...($openModel ? [CheckType::NoPolicy] : []), CheckType::PanelOpen, CheckType::PanelOpen])
         ->and($result->isEmpty())->toBeFalse()
         ->and([$result->exitCode(false), $result->exitCode(true)])->toBe($openModel ? [1, 1] : [0, 1]);
 })->with(['a model with no policy' => [true], 'nothing else to find' => [false]]);
@@ -262,7 +266,8 @@ it('names the rows as skipped where no database answers, with the driver\'s mess
 
     $result = app(Checker::class)->result();
 
-    expect($result->findings)->toBe([])
+    // Nothing but the note on each of the test base's two panels, which takes no database to know.
+    expect(array_map(static fn (CheckFinding $finding): array => [$finding->type->value, $finding->subject], $result->findings))->toBe([['panel-open', 'counter'], ['panel-open', 'desk']])
         ->and($result->skipped)->toHaveCount(1)
         ->and($result->skipped[0]['part'])->toBe('rows')
         ->and($result->skipped[0]['reason'])->toContain('/nonexistent/fin-protector rows.sqlite')->not->toContain("\n");

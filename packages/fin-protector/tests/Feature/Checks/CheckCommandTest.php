@@ -47,9 +47,9 @@ function finProtectorCheckCmdRun(array $parameters = []): array
 }
 
 /**
- * A host with nothing to find: a model whose policy is whole, a row for
- * each of its keys, and a role that holds them. What is named is then taken
- * away or added:
+ * A host with nothing to find: a model whose policy is whole, panels whose
+ * access permission is in force, a row for each key, and a role that holds
+ * them. What is named is then taken away or added:
  *
  * - "open": a second model whose resource has no policy, an error
  * - "row": the first model's view key loses its row, a warning
@@ -59,6 +59,8 @@ function finProtectorCheckCmdRun(array $parameters = []): array
  */
 function finProtectorCheckCmdHost(string ...$with): array
 {
+    finProtectorPanelsInForce();
+
     $tree = HostTree::make();
     $invoice = $tree->model('Models\\Invoice');
     $tag = $tree->model('Models\\Tag');
@@ -144,7 +146,7 @@ it('prints what the check found, in the order and the words of its lines, and cl
             ...array_map(finProtectorCheckCmdOnScreen(...), $lines->lines($result, $verbose)),
             $lines->closing($result),
         ])
-        ->and(end($printed))->toBe('7 errors, 6 warnings, 4 notes.');
+        ->and(end($printed))->toBe('7 errors, 6 warnings, 5 notes.');
 
     // What the host was given to find, each on a line of its own but for the keys with no row on a plain run.
     $withoutRow = 0;
@@ -164,7 +166,7 @@ it('prints what the check found, in the order and the words of its lines, and cl
     $notes = array_filter($printed, static fn (string $line): bool => str_starts_with($line, CheckLevel::Note->word().' '));
 
     expect(in_array($guardLine, $printed, true))->toBe(! $verbose)
-        ->and($notes)->toHaveCount($verbose ? array_sum($host->expectedNotes()) : 4);
+        ->and($notes)->toHaveCount($verbose ? array_sum($host->expectedNotes()) : 5);
 
     if ($verbose) {
         expect($printed)->toContain("Note {$host->names['heldRow']} [web] declared by nothing; 1 role")
@@ -217,7 +219,7 @@ it('stands apart from what is above and below it, and sets the count apart from 
             ->and(array_filter($above, static fn (string $line): bool => ! str_starts_with($line, '  ')))->toBe([]);
     }
 })->with([
-    'every finding' => ['every finding', '7 errors, 6 warnings, 4 notes.'],
+    'every finding' => ['every finding', '7 errors, 6 warnings, 5 notes.'],
     'plain note lines only' => ['notes only', '0 errors, 0 warnings, 1 note.'],
     'nothing at all' => ['nothing', 'Nothing found.'],
 ]);

@@ -653,7 +653,8 @@ it('notes a method with a rule of the developer\'s own and a before() method, an
         [$class.'::before', 'may answer before any method', 'before', 'app/Policies/PostPolicy.php', $model, ''],
         [$class.'::view', "does not check {$keys['view']}", 'view', 'app/Policies/PostPolicy.php', $model, ''],
     ])
-        ->and([$result->errors(), $result->warnings(), $result->notes()])->toBe([0, 0, 2])
+        // Three kinds of note: the policy's own rules, the keys no role holds, and the test base's panels, which ask for no access permission.
+        ->and([$result->errors(), $result->warnings(), $result->notes()])->toBe([0, 0, 3])
         ->and([$result->exitCode(false), $result->exitCode(true)])->toBe([0, 0]);
 });
 
@@ -920,7 +921,8 @@ it('finds a resource whose model class does not exist once', function (): void {
     $found = finProtectorPolicyFound();
 
     expect(finProtectorPolicyList($found))->toBe([['model-not-found', $class]])
-        ->and(finProtectorPolicyList(array_filter(app(Checker::class)->result()->findings, static fn (CheckFinding $finding): bool => ! $finding->type->needsRows())))->toBe([['model-not-found', $class]]);
+        // The whole check adds the note on each of the test base's two panels, which ask for no access permission.
+        ->and(array_values(finProtectorPolicyList(array_filter(app(Checker::class)->result()->findings, static fn (CheckFinding $finding): bool => ! $finding->type->needsRows()))))->toBe([['model-not-found', $class], ['panel-open', 'counter'], ['panel-open', 'desk']]);
 });
 
 it('makes one finding of two that are alike in type, subject, guard and text', function (): void {
@@ -985,8 +987,8 @@ it('gives the forecast for a tree of its shape: four errors, eight warnings and 
     ksort($kinds);
 
     expect($result)->toBeInstanceOf(CheckResult::class)
-        ->and($kinds)->toBe(['answers-yes' => 8, 'custom-rule' => 8, 'no-method' => 4, 'unused-policy-file' => 1])
-        ->and([$result->errors(), $result->warnings(), $result->notes()])->toBe([4, 8, 2])
+        ->and($kinds)->toBe(['answers-yes' => 8, 'custom-rule' => 8, 'no-method' => 4, 'panel-open' => 2, 'unused-policy-file' => 1])
+        ->and([$result->errors(), $result->warnings(), $result->notes()])->toBe([4, 8, 3])
         ->and(implode(' ', array_column(finProtectorPolicyOf($result->findings, CheckType::NoMethod), 'wayOut')))->not->toContain('generate')
         ->and(array_column(finProtectorPolicyOf($result->findings, CheckType::UnusedPolicyFile), 'subject'))->toBe(['app/Policies/JournalPolicy.php'])
         ->and(array_intersect(array_column($result->findings, 'subject'), [$excluded, $draft]))->toBe([])

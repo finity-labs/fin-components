@@ -164,6 +164,8 @@ Put the class into `database/seeders/FirstAdminSeeder.php` and run `php artisan 
 
 Use your panel's guard in place of `web`, and your own class in place of `RoleResource` if the plugin names one. Once you are in, give the role the rest on the Roles screen.
 
+From 0.2.0, with the `HasPanelAccess` trait on the user model, the first admin needs the panel's own permission too: add its key to `$keys`, `admin-panel.access` for a panel `admin` under the shipped key settings, or make the user a super admin ([Panel access](https://github.com/finity-labs/fin-protector/blob/main/docs/panel-access.md)).
+
 **Spatie's super admin, on 0.1,** and from 0.2.0 for an app with Spatie's teams on, where the config's role gives nobody anything. It is a `Gate::before` callback that lets one role through every check ([Spatie's docs](https://spatie.be/docs/laravel-permission/v8/basic-usage/super-admin)):
 
 ```php

@@ -52,6 +52,10 @@ return [
             'before' => '该策略有 before() 方法，可能会先给出结果。',
         ],
     ],
+    'access' => [
+        'label' => '面板访问',
+        'closed' => '此角色无法打开此面板。',
+    ],
     'shared' => [
         'label' => '共享',
         'all' => '已与 :panels 共享',

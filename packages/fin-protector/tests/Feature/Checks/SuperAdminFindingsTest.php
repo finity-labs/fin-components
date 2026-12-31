@@ -151,7 +151,7 @@ function finProtectorFindingsSays(string $type, bool $accepted = false): array
 {
     [$text, $wayOut] = FIN_PROTECTOR_FINDINGS_SAID[$type];
 
-    return ['level' => 'warning', 'type' => $type, 'subject' => 'super_admin', 'guard' => null, 'file' => null, 'text' => $text, 'way_out' => $wayOut, 'accepted' => $accepted];
+    return ['level' => 'warning', 'type' => $type, 'subject' => 'super_admin', 'guard' => null, 'file' => null, 'text' => $text, 'way_out' => $wayOut, 'accepted' => $accepted, 'count' => null];
 }
 
 it('warns where the named super admin role gives nobody anything, and a run of the generator counts the same', function (string $state, ?string $type, int $warnings, int $strict, int $statements, array $accept = []): void {
@@ -261,7 +261,8 @@ it('ends neither the check nor a run of the generator where the tables of the ro
     expect($check['exit'])->toBe(0)
         ->and($check['skipped'])->toBe(['rows'])
         ->and($check['role'])->toBe($type === null ? [] : [finProtectorFindingsSays($type)])
-        ->and([$check['errors'], $check['warnings'], $check['notes']])->toBe([0, $type === null ? 0 : 1, 0]);
+        // The one kind of note is on the test base's two panels, which ask for no access permission.
+        ->and([$check['errors'], $check['warnings'], $check['notes']])->toBe([0, $type === null ? 0 : 1, 1]);
 
     finProtectorFindingsWork($tree);
 

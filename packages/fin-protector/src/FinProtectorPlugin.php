@@ -53,6 +53,8 @@ class FinProtectorPlugin implements Plugin
 
     protected bool|Closure|null $compactEditor = null;
 
+    protected string|false|null $accessPermission = null;
+
     /**
      * The plugin that is putting its resource on a panel right now. Filament
      * asks a resource for its cluster at that moment, before the panel is one
@@ -375,5 +377,27 @@ class FinProtectorPlugin implements Plugin
         $compact = $this->evaluate($this->compactEditor);
 
         return $compact === null ? null : $compact === true;
+    }
+
+    /**
+     * The permission that opens this panel, stored as written, or false for
+     * a panel that asks for none and is open to everyone of its guard. It
+     * wins over the config's panels block. Left unset, or set to null, the
+     * config decides, and without an entry there the key is built.
+     */
+    public function accessPermission(string|false|null $key): static
+    {
+        $this->accessPermission = $key;
+
+        return $this;
+    }
+
+    /**
+     * The key set on this panel, false where the panel asks for none, null
+     * where nothing is set.
+     */
+    public function getAccessPermission(): string|false|null
+    {
+        return $this->accessPermission;
     }
 }

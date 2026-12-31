@@ -16,6 +16,7 @@ use FinityLabs\FinProtector\Enums\PolicyGap;
 use FinityLabs\FinProtector\Enums\PolicyState;
 use FinityLabs\FinProtector\Registry\LabelResolver;
 use FinityLabs\FinProtector\Registry\PackageLocator;
+use FinityLabs\FinProtector\Registry\PanelAccessInspector;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -206,8 +207,41 @@ final class PermissionTree
             }
         }
 
+        // A panel's access permission: one box, first on the panel's own tab and above every group, whatever else names its key.
+        $inspector = app(PanelAccessInspector::class);
+
+        foreach ($this->registry->permissions() as $key => $permission) {
+            foreach ($permission->accessOf as $panel) {
+                if (! isset($panels[$panel])) {
+                    continue;
+                }
+
+                $label = $permission->ability === null ? $permission->label : __('fin-protector::editor.access.label');
+
+                $panels[$panel]['ungrouped'][] = [
+                    'label' => $label,
+                    'type' => 'custom',
+                    'opens' => true,
+                    'unasked' => ! PanelAccessInspector::asks($inspector->inspect(Filament::getPanel($panel), (string) $key)),
+                    'description' => $permission->ability === null ? $permission->description : null,
+                    'package' => null,
+                    'boxes' => [['key' => (string) $key, 'label' => $label, 'refused' => null]],
+                ];
+            }
+        }
+
         foreach ($this->registry->permissions() as $key => $permission) {
             $own = $permission->panels;
+
+            // The row above stands for it where a panel it opens is on this guard: there a key from the config alone has no box under General.
+            // On a guard with none of those panels it is what it was declared as.
+            if (array_intersect($permission->accessOf, array_map(strval(...), array_keys($panels))) !== []) {
+                $own = array_values(array_diff($own, $permission->accessOf));
+
+                if ($own === [] || $permission->ability !== null) {
+                    continue;
+                }
+            }
 
             if ($permission->ability !== null) {
                 // A key an entry also builds is drawn in that entry's row, where that row is drawn for this guard.
@@ -274,7 +308,10 @@ final class PermissionTree
             }
 
             usort($groups, $byLabel);
-            array_unshift($groups, ['label' => null, 'rows' => $section['ungrouped']]);
+            // The row that opens the panel is a group of its own, the first and with no heading: every layout draws a row of one box after its group's other rows.
+            $opens = static fn (array $row): bool => $row['opens'] ?? false;
+            array_unshift($groups, ['label' => null, 'rows' => array_values(array_filter($section['ungrouped'], static fn (array $row): bool => ! $opens($row)))]);
+            array_unshift($groups, ['label' => null, 'rows' => array_values(array_filter($section['ungrouped'], $opens))]);
 
             $out = ['label' => $heading, 'panel' => $panelId, 'groups' => []];
 
@@ -372,6 +409,15 @@ final class PermissionTree
                     // Asked of the same report the check reads, so the mark and its finding stand for the same pages and widgets.
                     if (($row['access'] ?? null) instanceof AccessReport && $row['access']->isUnchecked()) {
                         $line['mark'] = 'unenforced';
+                    }
+
+                    // The row that opens the panel says so, for the line under it, and carries the mark while the user model does not ask for it.
+                    if ($row['opens'] ?? false) {
+                        $line['opens'] = true;
+
+                        if ($row['unasked']) {
+                            $line['mark'] = 'unenforced';
+                        }
                     }
 
                     $rows[] = $line;

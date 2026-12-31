@@ -219,6 +219,10 @@ final class PermissionRegistry
             $findings[] = new Finding(FindingType::UnknownArgument, 'super_admin', ['layer' => 'config', 'argument' => $unknown]);
         }
 
+        // The panels block and the plugins' accessPermission(), read as the user model's trait reads them.
+        $access = $this->container->make(PanelAccess::class);
+        $findings = [...$findings, ...$access->problems()];
+
         // The word over each of Filament's columns, asked once. A throw costs that word, and the package's own is used.
         $heads = [];
 
@@ -388,6 +392,44 @@ final class PermissionRegistry
             }
         }
 
+        // The access permission of each panel that is read and asks for one. A key a custom entry names too is that permission, and the entry keeps its texts. Panels pinned to one key share it and are one owner.
+        /** @var array<string, list<string>> $accessOf key => the panels it opens and has a box on */
+        $accessOf = [];
+        /** @var array<string, list<string>> $builtFor key => the panels whose key was built and came out as this one */
+        $builtFor = [];
+        $leftOut = KeyResolver::listOf('exclude_panels');
+
+        foreach ($panels as $id => $panel) {
+            $key = $access->key($panel);
+
+            if ($key === null) {
+                continue;
+            }
+
+            // A panel under exclude_panels has no box and is still asked for its key, so the key it builds counts here like any other panel's.
+            if ($access->of($panel)['source'] === 'built') {
+                $builtFor[$key][] = (string) $id;
+            }
+
+            if (! in_array((string) $id, $leftOut, true)) {
+                $accessOf[$key][] = (string) $id;
+            }
+        }
+
+        foreach ($builtFor + $accessOf as $key => $ignored) {
+            $built = $builtFor[$key] ?? [];
+            $opens = $accessOf[$key] ?? [];
+
+            // Two panels whose ids build the same key did not choose to share it: each is an owner, and the key is a collision.
+            if (count($built) > 1) {
+                foreach ($built as $id) {
+                    $owners[$key]['panel:'.$id] = true;
+                }
+            } elseif ($opens !== [] && ! isset($customPermissions[$key])) {
+                $owners[$key]['panel:'.(array_values(array_intersect($built, $opens))[0] ?? $opens[0])] = true;
+            }
+        }
+
         $owners = array_map(array_keys(...), $owners);
         [$collisions, $others, $named] = $this->detectCollisions($owners, $described);
 
@@ -490,6 +532,29 @@ final class PermissionRegistry
                 policyState: $existing?->policyState,
                 collidesWith: array_values(array_unique($others[$key] ?? [])),
                 abilityNameCollisions: array_values(($flagged[$key] ?? []) + (isset($named[$key]) ? [$key => $named[$key]] : [])),
+            );
+        }
+
+        foreach ($accessOf as $key => $opens) {
+            $key = (string) $key;
+            $existing = $permissions[$key] ?? null;
+            $sources = array_map(static fn (string $id): string => 'panel:'.$id, $opens);
+
+            $permissions[$key] = new Permission(
+                key: $key,
+                ability: $existing?->ability,
+                label: $existing->label ?? __('fin-protector::editor.access.label'),
+                entityLabel: $existing?->entityLabel,
+                group: $existing?->group,
+                description: $existing?->description,
+                model: $existing?->model,
+                // Where something else declares the key too, its panels stay as that declared them: a key from the config alone is still offered on every guard.
+                panels: $existing !== null ? $existing->panels : $opens,
+                sources: array_values(array_unique([...($existing->sources ?? []), ...$sources])),
+                policyState: $existing?->policyState,
+                collidesWith: $existing !== null ? $existing->collidesWith : array_values(array_unique($others[$key] ?? [])),
+                abilityNameCollisions: $existing !== null ? $existing->abilityNameCollisions : array_values(isset($named[$key]) ? [$key => $named[$key]] : []),
+                accessOf: $opens,
             );
         }
 

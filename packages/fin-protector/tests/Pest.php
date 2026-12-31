@@ -18,13 +18,16 @@ use FinityLabs\FinProtector\Registry\PanelDiscovery;
 use FinityLabs\FinProtector\Registry\PermissionRegistry;
 use FinityLabs\FinProtector\Roles\PermissionRows;
 use FinityLabs\FinProtector\Tests\AccessTestCase;
+use FinityLabs\FinProtector\Tests\AlikePanelsTestCase;
 use FinityLabs\FinProtector\Tests\EditorTestCase;
 use FinityLabs\FinProtector\Tests\Fixtures\Editor\Pages\EditRoleForm;
 use FinityLabs\FinProtector\Tests\Fixtures\Generator\HostTree;
+use FinityLabs\FinProtector\Tests\Fixtures\PanelAccess\Member;
 use FinityLabs\FinProtector\Tests\GeneratorTestCase;
 use FinityLabs\FinProtector\Tests\HttpTestCase;
 use FinityLabs\FinProtector\Tests\OneGuardTestCase;
 use FinityLabs\FinProtector\Tests\OptionsTestCase;
+use FinityLabs\FinProtector\Tests\PanelAccessTestCase;
 use FinityLabs\FinProtector\Tests\PlacesTestCase;
 use FinityLabs\FinProtector\Tests\RolesTestCase;
 use FinityLabs\FinProtector\Tests\SelectTestCase;
@@ -50,6 +53,8 @@ uses(TeamsTestCase::class)->in('Feature/Roles/Teams');
 uses(TenancyTestCase::class)->in('Feature/Roles/Tenancy');
 uses(GeneratorTestCase::class)->in('Feature/Generator', 'Feature/Checks');
 uses(HttpTestCase::class)->in('Feature/PageTrait/*.php');
+uses(PanelAccessTestCase::class)->in('Feature/PanelAccess/*.php');
+uses(AlikePanelsTestCase::class)->in('Feature/PanelAccess/Alike');
 uses(PlacesTestCase::class)->in('Feature/PageTrait/Places');
 
 /*
@@ -409,6 +414,23 @@ function finProtectorNewProcess(HostTree $tree): void
     $tree->renewLoader();
 
     app(PermissionRegistry::class)->forget();
+}
+
+/**
+ * Puts the panels of the test in force, for a host that is to leave the
+ * check nothing to find: each panel asks for its built access permission,
+ * and the user model of every guard has the trait. The test base says of
+ * its panels that they ask for nothing, and the check has a note for each
+ * such panel. A test calls this before it puts the rows in place, so the
+ * panels' rows are made with the others.
+ */
+function finProtectorPanelsInForce(): void
+{
+    foreach (array_keys((array) config('auth.providers')) as $provider) {
+        config()->set('auth.providers.'.$provider.'.model', Member::class);
+    }
+
+    config()->set('fin-protector.panels', []);
 }
 
 /**

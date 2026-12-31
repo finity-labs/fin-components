@@ -52,6 +52,10 @@ return [
             'before' => 'Politica are o metodă before(), care poate răspunde prima.',
         ],
     ],
+    'access' => [
+        'label' => 'Acces la panou',
+        'closed' => 'Acest rol nu poate deschide acest panou.',
+    ],
     'shared' => [
         'label' => 'Partajat',
         'all' => 'Partajat cu :panels',
